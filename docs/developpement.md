@@ -23,4 +23,13 @@ Sans `frontend/dist/`, le serveur démarre quand même : l'API répond et la pag
 
 Style : `ruff` (lignes de 130 caractères, apostrophes ; configuration dans `pyproject.toml`). Les dépendances sont dans `requirements*.txt`, que `pyproject.toml` relit.
 
-La CI (GitHub Actions) vérifie les workflows, le lint, les tests, la construction de l'interface et le démarrage des deux variantes de l'image. L'image Docker construit l'interface dans une première étape Node.js ; l'image finale ne contient que `frontend/dist/`. Une release se publie en poussant un tag : `git tag v1.2.3 && git push origin v1.2.3` construit et publie les images sur `ghcr.io/remi-deher/bunko`.
+La CI (GitHub Actions) vérifie les workflows, le lint, les tests, la construction de l'interface et le démarrage des deux variantes de l'image. L'image Docker construit l'interface dans une première étape Node.js ; l'image finale ne contient que `frontend/dist/`. Une release se publie en poussant un tag : `git tag v1.2.3 && git push origin v1.2.3` construit et publie les images sur `ghcr.io/remi-deher/bunko` et, si Docker Hub est configuré, sur `docker.io/<DOCKERHUB_USERNAME>/bunko` (mêmes étiquettes : `1.2.3`, `1.2`, `latest`, et leurs variantes `-slim`).
+
+Configuration de Docker Hub (une fois, dans *Settings › Secrets and variables › Actions* du dépôt GitHub) :
+
+| Nom | Type | Valeur |
+| --- | --- | --- |
+| `DOCKERHUB_USERNAME` | variable | nom d'utilisateur Docker Hub |
+| `DOCKERHUB_TOKEN` | secret | jeton d'accès personnel Docker Hub, droits *Read & Write* (Account settings › Personal access tokens) |
+
+Sans la variable, la publication sur Docker Hub est simplement ignorée.

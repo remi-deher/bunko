@@ -1,7 +1,9 @@
 name: Release
 
 # Publication : `git tag v1.2.3 && git push origin v1.2.3`.
-# Les images sont poussées vers ghcr.io/<propriétaire>/bunko (variante complète et variante « slim »).
+# Les images sont poussées vers ghcr.io/<propriétaire>/bunko (variante complète et variante « slim »),
+# et vers Docker Hub (docker.io/<DOCKERHUB_USERNAME>/bunko) si la variable DOCKERHUB_USERNAME est définie.
+# Docker Hub : variable de dépôt DOCKERHUB_USERNAME, secret DOCKERHUB_TOKEN (jeton d'accès « Read & Write »).
 on:
   push:
     tags: ['v*']
@@ -39,11 +41,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Connexion à Docker Hub
+        if: vars.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Étiquettes et métadonnées
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/bunko
+          images: |
+            ghcr.io/${{ github.repository_owner }}/bunko
+            name=docker.io/${{ vars.DOCKERHUB_USERNAME }}/bunko,enable=${{ vars.DOCKERHUB_USERNAME != '' }}
           # full : 1.2.3, 1.2, latest ; slim : 1.2.3-slim, 1.2-slim, slim.
           flavor: |
             latest=false
