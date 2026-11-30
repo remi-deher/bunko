@@ -107,6 +107,12 @@ class ContractsAndEnums(unittest.TestCase):
             {'chapter': '2', 'started': 1, 'image': 3, 'images': 10},
         )
 
+    def test_openapi_reports_package_version(self):
+        from bunko import __version__
+
+        self.assertEqual(create_app().openapi()['info']['version'], __version__)
+        self.assertRegex(__version__, r'^\d+\.\d+\.\d+$')
+
     def test_openapi_exposes_typed_contracts_for_all_json_routes(self):
         schema = create_app().openapi()
         components = schema['components']['schemas']
