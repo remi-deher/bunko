@@ -21,7 +21,8 @@ services:
       # FORWARDED_ALLOW_IPS: "*"                      # derrière un proxy : fait confiance à l'adresse transmise (X-Forwarded-For).
     volumes:
       - /mnt/tank/apps/bunko/data:/data # À ADAPTER : base SQLite, couvertures, mot de passe généré
-      - /mnt/tank/media/mangas:/library # À ADAPTER : images et livres téléchargés
+      - /mnt/tank/media/mangas:/library # À ADAPTER : images et livres téléchargés (bibliothèque par défaut)
+      # - /mnt/tank/media/bd:/bd         # autre bibliothèque : montez un dataset, puis choisissez-le dans l'interface
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
       interval: 30s
