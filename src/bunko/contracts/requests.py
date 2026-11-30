@@ -101,3 +101,12 @@ class SettingIn(BaseModel):
 
 class LoginIn(BaseModel):
     password: str = Field(max_length=256)
+
+
+class SetupIn(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class PasswordChangeIn(BaseModel):
+    current: str = Field(max_length=256)
+    new: str = Field(max_length=256)

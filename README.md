@@ -88,7 +88,7 @@ services:
     environment:
       PUID: "1000"                            # uid de l'utilisateur propriétaire des fichiers (`id -u`)
       PGID: "1000"                            # gid correspondant (`id -g`)
-      # BUNKO_PASSWORD: "choisissez-un-mot-de-passe"
+      # BUNKO_PASSWORD: "choisissez-un-mot-de-passe"   # sinon : assistant au premier accès
     volumes:
       - ./data:/data                          # base SQLite, couvertures
       - ./library:/library                    # images et livres (bibliothèque par défaut)
@@ -121,7 +121,7 @@ python -m venv .venv
 .venv/bin/bunko --port 8000
 ```
 
-La base est créée dans `data/` et les téléchargements dans `library/` (variable `MANGA_LIBRARY_DIR` pour changer d'emplacement). Le mot de passe généré est écrit dans `data/.password`.
+La base est créée dans `data/` et les téléchargements dans `library/` (variable `MANGA_LIBRARY_DIR` pour changer d'emplacement). Au premier accès, un assistant fait choisir le mot de passe (voir [Configuration](docs/configuration.md#mot-de-passe)).
 
 </details>
 

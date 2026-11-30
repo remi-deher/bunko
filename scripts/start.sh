@@ -20,4 +20,4 @@ else
     bunko-local >/dev/null
 fi
 printf '\nBunko : http://127.0.0.1:%s\n' "${BUNKO_PORT:-8000}"
-printf 'Mot de passe : BUNKO_PASSWORD du fichier .env, sinon dans data/.password (ou `docker logs bunko`).\n'
+printf 'Mot de passe : BUNKO_PASSWORD du fichier .env, sinon choisissez-le maintenant dans l’assistant qui s’ouvre au premier accès.\n'

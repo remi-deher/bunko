@@ -30,6 +30,9 @@ class AckOut(BaseModel):
 class AuthSessionOut(BaseModel):
     auth: bool
     authenticated: bool
+    setup_required: bool = False  # aucun mot de passe : l'assistant de premier lancement doit s'ouvrir
+    password_source: Literal['env', 'file', 'none'] | None = None  # None quand l'authentification est désactivée
+    min_length: int = 8
 
 
 class IdOut(BaseModel):

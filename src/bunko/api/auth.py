@@ -6,14 +6,17 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from bunko.auth import COOKIE_NAME, AuthConfig
-from bunko.contracts import AckOut, AuthSessionOut, LoginIn
+from bunko.auth import COOKIE_NAME, MIN_PASSWORD_LENGTH, AuthConfig
+from bunko.contracts import AckOut, AuthSessionOut, LoginIn, PasswordChangeIn, SetupIn
+from bunko.errors import ConflictError, InvalidInputError
 
 router = APIRouter(prefix='/api/auth', tags=['auth'])
 
 # Accessible sans session : la page de connexion et ses ressources, la sonde de santé.
 # Les fichiers construits par Vite (/assets/, noms à empreinte) ne contiennent que du code public, sans aucune donnée.
-PUBLIC_PATHS = frozenset({'/healthz', '/login.html', '/favicon.svg', '/api/auth/login', '/api/auth/session'})
+PUBLIC_PATHS = frozenset(
+    {'/healthz', '/login.html', '/setup.html', '/favicon.svg', '/api/auth/login', '/api/auth/session', '/api/auth/setup'}
+)
 PUBLIC_PREFIXES = ('/assets/',)
 
 
@@ -25,10 +28,56 @@ def _client_key(request: Request) -> str:
     return request.client.host if request.client else 'inconnu'
 
 
+def _open_session(auth: AuthConfig, request: Request, response: Response) -> None:
+    response.set_cookie(
+        COOKIE_NAME,
+        auth.issue_token(),
+        max_age=auth.session_days * 86400,
+        httponly=True,
+        samesite='lax',
+        secure=auth.secure_cookie(request.url.scheme, request.headers.get('x-forwarded-proto')),
+        path='/',
+    )
+
+
 @router.get('/session', response_model=AuthSessionOut)
 def session(request: Request):
     auth = _config(request)
-    return {'auth': auth.enabled, 'authenticated': auth.valid_token(request.cookies.get(COOKIE_NAME))}
+    return {
+        'auth': auth.enabled,
+        'authenticated': auth.valid_token(request.cookies.get(COOKIE_NAME)),
+        'setup_required': auth.setup_required,
+        'password_source': auth.source if auth.enabled else None,
+        'min_length': MIN_PASSWORD_LENGTH,
+    }
+
+
+@router.post('/setup', response_model=AckOut)
+def setup(body: SetupIn, request: Request, response: Response):
+    """Premier lancement : choisit le mot de passe (refusé dès qu'il en existe un) et ouvre une session."""
+    auth = _config(request)
+    auth.setup(body.password)
+    _open_session(auth, request, response)
+    return {'ok': True}
+
+
+@router.post('/password', response_model=AckOut)
+def change_password(body: PasswordChangeIn, request: Request, response: Response):
+    """Change le mot de passe : toutes les autres sessions sont fermées, celle-ci est renouvelée."""
+    auth = _config(request)
+    key = _client_key(request)
+    wait = auth.throttle.retry_after(key)
+    if wait:
+        return JSONResponse(
+            {'detail': f'Trop d’essais. Réessayez dans {wait} s.'}, status_code=429, headers={'Retry-After': str(wait)}
+        )
+    if auth.enabled and auth.source == 'file' and not auth.check_password(body.current):
+        auth.throttle.fail(key)
+        raise InvalidInputError('Mot de passe actuel incorrect.')
+    auth.change_password(body.current, body.new)
+    auth.throttle.reset(key)
+    _open_session(auth, request, response)
+    return {'ok': True}
 
 
 @router.post('/login', response_model=AckOut)
@@ -40,19 +89,13 @@ def login(body: LoginIn, request: Request, response: Response):
         return JSONResponse(
             {'detail': f'Trop d’essais. Réessayez dans {wait} s.'}, status_code=429, headers={'Retry-After': str(wait)}
         )
+    if auth.setup_required:
+        raise ConflictError('Aucun mot de passe n’est encore défini : terminez la configuration initiale.')
     if auth.enabled and not auth.check_password(body.password):
         auth.throttle.fail(key)
         return JSONResponse({'detail': 'Mot de passe incorrect.'}, status_code=401)
     auth.throttle.reset(key)
-    response.set_cookie(
-        COOKIE_NAME,
-        auth.issue_token(),
-        max_age=auth.session_days * 86400,
-        httponly=True,
-        samesite='lax',
-        secure=auth.secure_cookie(request.url.scheme, request.headers.get('x-forwarded-proto')),
-        path='/',
-    )
+    _open_session(auth, request, response)
     return {'ok': True}
 
 
@@ -81,7 +124,10 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
             return
         if path.startswith('/api/'):
-            response: JSONResponse | _Redirect = JSONResponse({'detail': 'Connexion requise.'}, status_code=401)
+            detail = 'Configuration initiale requise.' if self.auth.setup_required else 'Connexion requise.'
+            response: JSONResponse | _Redirect = JSONResponse({'detail': detail}, status_code=401)
+        elif self.auth.setup_required:
+            response = _Redirect('/setup.html')
         else:
             target = path + (('?' + scope['query_string'].decode()) if scope.get('query_string') else '')
             response = _Redirect('/login.html?next=' + quote(target, safe='/'))

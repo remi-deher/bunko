@@ -1,11 +1,10 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Brand } from '../components/layout/Brand.jsx';
-import { Alert, Button, Field, Panel } from '../components/ui/index.js';
+import { AuthLayout } from '../components/layout/AuthLayout.jsx';
+import { Alert, Button, Panel, PasswordField } from '../components/ui/index.js';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import { destination } from './destination.js';
-import './login.css';
 
 /* Page de connexion : envoie le mot de passe, puis revient à la page demandée. */
 const back = () => destination(new URLSearchParams(location.search).get('next'), location.origin);
@@ -14,7 +13,11 @@ function LoginPage() {
   const [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const field = useRef(null);
   useEffect(() => {
-    fetch('/api/auth/session').then(r => r.json()).then(s => { if (s.authenticated) location.replace(back()); }).catch(() => { /* la page reste utilisable */ });
+    fetch('/api/auth/session').then(r => r.json()).then(s => {
+      if (s.setup_required) location.replace('/setup.html');  // aucun mot de passe encore : assistant
+      else if (s.authenticated) location.replace(back());
+    }).catch(() => { /* la page reste utilisable */ });
+    field.current?.focus();
   }, []);
 
   async function submit(e) {
@@ -25,6 +28,7 @@ function LoginPage() {
     try {
       const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
       if (response.ok) { location.replace(back()); return; }
+      if (response.status === 409) { location.replace('/setup.html'); return; }
       let detail = null;
       try { detail = (await response.json()).detail; } catch { /* réponse non JSON */ }
       setError(detail || `Erreur ${response.status}.`);
@@ -35,18 +39,14 @@ function LoginPage() {
   }
 
   return (
-    <main class="login">
-      <Brand tone="light" />
-      <Panel as="form" class="login__form" onSubmit={submit} noValidate>
+    <AuthLayout>
+      <Panel as="form" onSubmit={submit} noValidate>
         <h1>Connexion</h1>
-        <Field label="Mot de passe" for="password">
-          <input ref={field} class="input" id="password" name="password" type="password" autocomplete="current-password" required autoFocus
-            value={password} onInput={e => setPassword(e.currentTarget.value)} />
-        </Field>
+        <PasswordField id="password" label="Mot de passe" value={password} onInput={setPassword} inputRef={field} name="password" />
         {error && <Alert>{error}</Alert>}
         <Button type="submit" block disabled={busy}>Se connecter</Button>
       </Panel>
-    </main>
+    </AuthLayout>
   );
 }
 

@@ -6,7 +6,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | --- | --- | --- |
 | `PUID`, `PGID` | image Docker : utilisateur propriétaire des fichiers écrits (le conteneur démarre en root puis abandonne ses droits) | `568` |
 | `BUNKO_CHOWN_LIBRARY=1` | image Docker : applique `PUID:PGID` à `/library` au démarrage (récursif) ; sinon seuls `/data` et le profil sont modifiés, et le démarrage échoue avec un message clair si `/library` n'est pas inscriptible | `0` |
-| `BUNKO_PASSWORD` / `BUNKO_PASSWORD_FILE` | mot de passe de l'interface (8 caractères minimum) | généré, conservé dans `data/.password` (`/data/.password` en Docker) et affiché une fois dans les journaux |
+| `BUNKO_PASSWORD` / `BUNKO_PASSWORD_FILE` | impose le mot de passe de l'interface (8 caractères minimum) ; il ne se change alors pas depuis l'interface | aucun : choisi dans l'assistant de premier lancement, puis modifiable dans Paramètres › Sécurité (voir ci-dessous) |
 | `BUNKO_AUTH=off` | désactive l'authentification (réseau de confiance uniquement) | actif |
 | `BUNKO_COOKIE_SECURE` | `1` derrière HTTPS, `0` sinon | `auto` (suit `X-Forwarded-Proto`) |
 | `BUNKO_SESSION_DAYS` | durée d'une session | `30` |
@@ -18,6 +18,16 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL=1` | émule WebGL par logiciel (SwiftShader), nécessaire sans GPU : EpsilonSoft refuse de charger ses résultats sans cela | activé dans l'image Docker |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
+
+### Mot de passe
+
+Sans `BUNKO_PASSWORD`, le premier lancement ouvre un **assistant** : toute page mène à `/setup.html`, où l'on choisit le mot de passe. La **première personne** qui termine l'assistant le définit ; ensuite l'assistant est fermé et seule la connexion reste possible. Terminez donc cette étape avant d'exposer le port, ou fixez `BUNKO_PASSWORD`.
+
+Le mot de passe se change ensuite dans **Paramètres › Sécurité** (le mot de passe actuel est demandé). Le changer déconnecte tous les autres appareils ; la session en cours est conservée. Seule une empreinte scrypt est enregistrée, dans `data/.password-hash` (`/data/.password-hash` en Docker, droits `0600`).
+
+Mot de passe oublié : arrêtez Bunko, supprimez `data/.password-hash`, puis redémarrez : l'assistant s'ouvre de nouveau.
+
+Les versions précédentes généraient un mot de passe conservé en clair dans `data/.password`. Ce fichier est supprimé au démarrage et l'assistant s'ouvre pour en choisir un nouveau (sauf si `BUNKO_PASSWORD` est défini).
 
 Le conteneur démarré avec `user:` ou `--user` n'est pas root : `PUID`/`PGID` sont alors ignorés et les dossiers montés doivent déjà lui appartenir.
 

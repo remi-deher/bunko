@@ -16,7 +16,7 @@ services:
       PUID: "568" # À ADAPTER : propriétaire des fichiers écrits
       PGID: "568" # À ADAPTER : groupe des fichiers écrits
       TZ: Europe/Paris
-      # BUNKO_PASSWORD: "choisissez-un-mot-de-passe"  # 8 caractères minimum ; sinon généré, lisible dans les journaux de l'app.
+      # BUNKO_PASSWORD: "choisissez-un-mot-de-passe"  # 8 caractères minimum ; sinon choisi dans l'assistant au premier accès.
       # BUNKO_COOKIE_SECURE: "1"                      # à activer derrière un proxy HTTPS.
       # FORWARDED_ALLOW_IPS: "*"                      # derrière un proxy : fait confiance à l'adresse transmise (X-Forwarded-For).
     volumes:

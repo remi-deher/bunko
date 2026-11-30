@@ -8,6 +8,10 @@ Découvrir (recherche sur les deux sources, avec l'état de chaque source) → f
 
 L'état d'un chapitre n'est « Téléchargé » que si le suivi enregistré le confirme **et** que le fichier existe ; un fichier seul est signalé « À vérifier ». Deux colonnes sont ajoutées automatiquement à SQLite au premier lancement (`series.cover`, `jobs.progress`), sans toucher aux données existantes.
 
+## Premier lancement et paramètres
+
+Au premier accès, un assistant fait choisir le mot de passe de l'interface (sauf si `BUNKO_PASSWORD` est défini). La page **Paramètres** regroupe ensuite la section **Sécurité** (changer le mot de passe, se déconnecter) et l'**Affichage** (thème automatique, clair ou sombre). Détails : [Configuration](configuration.md#mot-de-passe).
+
 ## Bibliothèques
 
 Les séries peuvent être rangées dans plusieurs dossiers, chacun correspondant à une bibliothèque : voir [Bibliothèques](bibliotheques.md).

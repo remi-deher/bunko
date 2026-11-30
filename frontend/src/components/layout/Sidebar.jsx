@@ -11,6 +11,7 @@ const LINKS = [
   { page: 'decouvrir', label: 'Découvrir', icon: 'discover' },
   { page: 'bibliotheque', label: 'Bibliothèque', icon: 'library' },
   { page: 'telechargements', label: 'Téléchargements', icon: 'download' },
+  { page: 'parametres', label: 'Paramètres', icon: 'settings' },
 ];
 // La fiche d’une série appartient à la bibliothèque dans la navigation.
 const sectionOf = page => page === 'serie' || page === 'groupe' ? 'bibliotheque' : page;

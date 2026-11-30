@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 
 /* ---------- Routage par ancre (#/bibliotheque, #/serie/<url>, #/groupe/<id>…) ---------- */
-export const ROUTES = ['decouvrir', 'bibliotheque', 'serie', 'groupe', 'telechargements'];
+export const ROUTES = ['decouvrir', 'bibliotheque', 'serie', 'groupe', 'telechargements', 'parametres'];
 
 export function parseHash(hash) {
   const [name, ...rest] = hash.replace(/^#\/?/, '').split('/');

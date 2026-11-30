@@ -12,7 +12,7 @@ src/bunko/
 ├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
 └─ sources/    contrat découplé (base.py, contracts.py) et un module par site (Mangas Origines, EpsilonSoft)
 frontend/      interface Preact construite par Vite (sources dans src/, résultat dans dist/, servi par FastAPI)
-├─ index.html  login.html          points d'entrée (application, connexion)
+├─ index.html  login.html  setup.html   points d'entrée (application, connexion, assistant de premier lancement)
 └─ src/
    ├─ main.jsx  App.jsx            démarrage et choix de la page selon l'ancre
    ├─ styles/                      échelle de valeurs (tokens.css) et réglages globaux (base.css)
@@ -20,8 +20,9 @@ frontend/      interface Preact construite par Vite (sources dans src/, résulta
    ├─ components/layout/           coquille, barre latérale, page et section
    ├─ lib/                         API, logique pure, état persistant, bus d'événements, flux SSE
    ├─ state/                       état partagé en signaux (sources, bibliothèque, routeur, thème, session)
-   ├─ features/                    une fonctionnalité par dossier : discover, library, series, jobs, reader
-   └─ login/                       page de connexion
+   ├─ features/                    une fonctionnalité par dossier : discover, library, series, jobs, reader, settings
+   ├─ login/                       page de connexion
+   └─ setup/                       assistant de premier lancement
 ```
 
 Côté interface, l'état partagé est fait de signaux (`@preact/signals`) : `state/app.js` (sources, séries, bibliothèques), `state/router.js` (page affichée), `features/series/store.js` (fiche ouverte, sélection), `features/jobs/jobs.js` (file de téléchargements). L'état persistant (progression, chapitres lus, réglages) est `S` dans `lib/store.js`. Les composants et l'échelle de valeurs sont décrits dans [Interface](interface.md).

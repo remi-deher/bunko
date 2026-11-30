@@ -1,0 +1,6 @@
+.settings-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); max-width: 720px; }
+.settings-panel--row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.settings-panel__intro { display: grid; gap: var(--space-1); flex: 1 1 280px; min-width: 0; }
+.settings-panel__intro h3 { font-size: var(--text-base); }
+.settings-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); max-width: 420px; }
+.section__title h2 .icon { vertical-align: -3px; color: var(--accent); }
