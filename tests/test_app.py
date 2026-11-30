@@ -6,7 +6,6 @@ os.environ.update(
     BUNKO_AUTH='off',
     HOME=TMP,
     MANGA_DATA=str(Path(TMP) / 'data'),
-    MANGA_IMPORT_LIBRARY=str(Path(TMP) / 'none.json'),
     MANGA_SCRIPT=str(Path(__file__).parent / 'fakes' / 'fake_script.py'),
 )
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
@@ -81,9 +80,8 @@ class T(unittest.TestCase):
         self.assertEqual(d['states']['1']['state'], 'aucun')
         self.assertEqual(len(d['books']), 2)
         # suivi confirmé -> téléchargé ; suivi sans fichier -> incertain
-        (Path(TMP) / 'data/suivi-scripts.json').write_text(
-            json.dumps({'demo': {'completed': {'2': {'formats': ['cbz']}, '3': {'formats': ['cbz']}}}})
-        )
+        with database.connect() as c:
+            database.import_tracking_blob(c, {'demo': {'completed': {'2': {'formats': ['cbz']}, '3': {'formats': ['cbz']}}}})
         d = self.c.get('/api/series/detail', params={'url': URL}).json()
         self.assertEqual(d['states']['2']['state'], 'telecharge')
         self.assertEqual(d['states']['3']['state'], 'incertain')
@@ -663,14 +661,14 @@ class ZGroups(unittest.TestCase):
         ep = home / 'Mangas/epsilonsoft/grp/livres'
         ep.mkdir(parents=True, exist_ok=True)
         (ep / 'chapitre-003.cbz').write_bytes(b'yy')
-        f = home / 'data/suivi-scripts.json'
-        try:
-            d = json.loads(f.read_text())
-        except (OSError, ValueError):
-            d = {}
-        d['grp'] = {'completed': {'1': {'formats': ['cbz']}}}
-        d['epsilonsoft:grp'] = {'completed': {'3': {'formats': ['cbz']}}}
-        f.write_text(json.dumps(d))
+        with database.connect() as c:
+            database.import_tracking_blob(
+                c,
+                {
+                    'grp': {'completed': {'1': {'formats': ['cbz']}}},
+                    'epsilonsoft:grp': {'completed': {'3': {'formats': ['cbz']}}},
+                },
+            )
         cls.files = (mo / 'chapitre-001.cbz', ep / 'chapitre-003.cbz')
 
     @classmethod

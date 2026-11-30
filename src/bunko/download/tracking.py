@@ -1,26 +1,22 @@
-"""Fichier de suivi : chapitres terminés et livres créés, par série (lu aussi par l'application)."""
+"""Suivi des chapitres terminés et des livres créés, par série : stocké dans la base SQLite de l'application."""
 
-import json
-import os
-from pathlib import Path
-
-from bunko.download.images import atomic_target
-
-LIBRARY_PATH = Path(os.environ.get('MANGA_LEGACY_LIBRARY', str(Path.home() / '.local/share/mangas-origines/bibliotheque.json')))
+from bunko import db
+from bunko.db import connect
 
 
-def load_library():
-    if not LIBRARY_PATH.exists():
-        return {}
-    with LIBRARY_PATH.open(encoding='utf-8') as f:
-        data = json.load(f)
-    if not isinstance(data, dict):
-        raise ValueError('bibliothèque invalide : dictionnaire attendu')
-    return data
+def load_library(slug):
+    """Suivi existant de la série, sous la forme `{slug: {'completed': {...}, 'books': {...}}}`."""
+    with connect() as c:
+        db.ensure_schema(c)
+        completed, books = db.load_tracking_entry(c, slug)
+    entry = {'completed': completed}
+    if books:
+        entry['books'] = books
+    return {slug: entry}
 
 
 def save_library(library):
-    def write(temp):
-        temp.write_text(json.dumps(library, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-
-    atomic_target(LIBRARY_PATH, write)
+    """Enregistre le suivi (upsert) ; seuls les livres listés dans `removed_books` sont supprimés."""
+    with connect() as c:
+        for slug, entry in library.items():
+            db.save_tracking_entry(c, slug, entry.get('completed', {}), entry.get('books', {}), entry.pop('removed_books', ()))

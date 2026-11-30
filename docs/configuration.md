@@ -16,7 +16,6 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL=1` | émule WebGL par logiciel (SwiftShader), nécessaire sans GPU : EpsilonSoft refuse de charger ses résultats sans cela | activé dans l'image Docker |
-| `MANGA_IMPORT_LIBRARY` | chemin d'un ancien fichier JSON de suivi (scripts d'avant Bunko) à importer au démarrage ; sans cette variable, rien n'est importé | aucun |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
 
 Le conteneur démarré avec `user:` ou `--user` n'est pas root : `PUID`/`PGID` sont alors ignorés et les dossiers montés doivent déjà lui appartenir.
@@ -33,3 +32,13 @@ Chromium vient des paquets Debian ; l'image de base est figée par empreinte et 
 ### Authentification
 
 Un mot de passe unique, vérifié à `/api/auth/login`, donne un cookie de session signé (`HttpOnly`, `SameSite=Lax`, `Secure` sous HTTPS). Toute l'API et l'interface en dépendent, sauf `/healthz` et la page de connexion. Cinq échecs en cinq minutes depuis une même adresse bloquent les essais suivants (429). Changer le mot de passe ferme toutes les sessions. L'interface n'est pas faite pour être exposée telle quelle sur Internet : placez-la derrière un proxy HTTPS (et réglez `BUNKO_COOKIE_SECURE` et `FORWARDED_ALLOW_IPS`).
+
+## Reprendre le suivi d'anciens scripts
+
+Le suivi des chapitres téléchargés est enregistré dans la base SQLite de Bunko. Si vous venez d'anciens scripts de téléchargement qui tenaient un fichier JSON (`{série: {url, completed, books}}`), importez-le une fois :
+
+```bash
+bunko import-legacy chemin/vers/ancien-suivi.json
+```
+
+L'import ajoute les séries et les chapitres manquants sans rien écraser. Dans Docker : `docker compose exec bunko python -m bunko import-legacy /data/ancien-suivi.json` (après avoir déposé le fichier dans le dossier de données).

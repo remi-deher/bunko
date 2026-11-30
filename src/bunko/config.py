@@ -13,20 +13,10 @@ DB_PATH = DATA / 'bibliotheque.sqlite3'
 COVERS = DATA / 'covers'
 
 
-# Le moteur de téléchargement lit ce fichier de suivi (écrit dans le dossier de données).
-os.environ['MANGA_LEGACY_LIBRARY'] = str(DATA / 'suivi-scripts.json')
-
-
 def library_root() -> Path:
     """Dossier racine de stockage des mangas (`MANGA_LIBRARY_DIR`, sinon `~/Mangas` évalué à l'appel)."""
     override = os.environ.get('MANGA_LIBRARY_DIR')
     return Path(override) if override else Path.home() / 'Mangas'
-
-
-def import_library_path() -> Path | None:
-    """Ancien fichier de suivi à importer au premier lancement : `MANGA_IMPORT_LIBRARY`, sinon aucun (lu à chaque appel)."""
-    value = os.environ.get('MANGA_IMPORT_LIBRARY')
-    return Path(value) if value else None
 
 
 def series_override(prefix: str, slug: str) -> Path | None:

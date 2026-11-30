@@ -165,6 +165,31 @@ class Db(unittest.TestCase):
             chs = {r['chapter']: r['formats'] for r in db.list_tracked_chapters(c, 's1')}
             self.assertEqual(chs['1'], '["pdf"]')
 
+    def test_tracking_entry_roundtrip_keeps_lecture_and_removes_only_named_books(self):
+        completed = {'1': {'formats': ['cbz'], 'lecture': 'manga', 'destination': '/livres'}}
+        books = {'a': {'chapters': ['1', '2'], 'formats': ['cbz']}, 'b': {'chapters': ['3'], 'formats': ['pdf']}}
+        with db.connect() as c:
+            db.save_tracking_entry(c, 's2', completed, books)
+            self.assertEqual(db.load_tracking_entry(c, 's2'), (completed, books))
+            # une autre tâche a créé le livre « c » entre-temps : un enregistrement sans lui ne doit pas l'effacer
+            db.save_tracking_entry(c, 's2', {}, {'c': {'chapters': ['4'], 'formats': ['cbz']}})
+            db.save_tracking_entry(c, 's2', completed, {'a': books['a']}, removed_books=['b'])
+            _, got = db.load_tracking_entry(c, 's2')
+            self.assertEqual(sorted(got), ['a', 'c'])
+
+    def test_ensure_schema_does_not_touch_running_jobs(self):
+        with db.connect() as c:
+            db.ensure_schema(c)
+            jid = db.insert_job(c, 'https://x/', '1', 'cbz', 'webtoon', 'chapitre', None)
+            c.execute("UPDATE jobs SET status='en cours' WHERE id=?", (jid,))
+        with db.connect() as c:
+            db.ensure_schema(c)  # appelé par le sous-processus de téléchargement
+            self.assertEqual(db.get_job(c, jid)['status'], 'en cours')
+        db.init()  # démarrage de l'application : les tâches inachevées sont interrompues
+        with db.connect() as c:
+            self.assertEqual(db.get_job(c, jid)['status'], 'interrompu')
+            c.execute('DELETE FROM jobs WHERE id=?', (jid,))
+
 
 if __name__ == '__main__':
     unittest.main()

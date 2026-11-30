@@ -13,7 +13,6 @@ from pathlib import Path
 TMP = tempfile.mkdtemp()
 os.environ.setdefault('BUNKO_AUTH', 'off')
 os.environ.setdefault('MANGA_DATA', str(Path(TMP) / 'data'))
-os.environ.setdefault('MANGA_IMPORT_LIBRARY', str(Path(TMP) / 'none.json'))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from fastapi.testclient import TestClient
