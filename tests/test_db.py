@@ -1,6 +1,7 @@
 """Couche d'accès SQLite : règles « ne jamais écraser », ordre des membres, annulation."""
 
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -9,9 +10,10 @@ from pathlib import Path
 # Pas d'effet de bord sur les autres tests : dossier de données par défaut jetable, et base propre à cette classe.
 os.environ.setdefault('MANGA_DATA', tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
-from rayon import db
+from bunko import db
 
 A, B, C = 'https://a.example/s/1', 'https://b.example/s/2', 'https://c.example/s/3'
+FA, FB = 'https://f.example/s/a', 'https://f.example/s/b'  # tests du suivi : séparés des séries des tests de groupes
 
 
 class Db(unittest.TestCase):
@@ -95,6 +97,73 @@ class Db(unittest.TestCase):
             db.mark_read(c, 'u', '1')
             self.assertTrue(db.has_reading(c, 'u'))
             self.assertEqual(len([r for r in db.list_read_chapters(c) if r['url'] == 'u']), 1)
+
+    def test_follow_columns_and_ordering(self):
+        with db.connect() as c:
+            db.save_chapters(c, FA, 'fa', 'FA', ['1'], None, None)
+            db.save_chapters(c, FB, 'b', 'B', ['1'], None, None)
+            row = db.get_series(c, FA)
+            self.assertEqual((row['follow'], row['auto_download'], row['last_check'], row['last_new']), (0, 0, None, None))
+            self.assertEqual(db.list_followed(c), [])
+            db.set_follow(c, FA, True, auto_download=True)
+            db.set_follow(c, FB, True)
+            db.mark_checked(c, FB, 100.0)
+            self.assertEqual([r['url'] for r in db.list_followed(c)], [FA, FB])  # jamais vérifiée d'abord
+            self.assertEqual(db.get_series(c, FA)['auto_download'], 1)
+            db.set_follow(c, FA, False, auto_download=True)  # couper le suivi coupe aussi le téléchargement auto
+            self.assertEqual((db.get_series(c, FA)['follow'], db.get_series(c, FA)['auto_download']), (0, 0))
+            db.mark_new_chapters(c, FB, 200.0)
+            self.assertEqual(db.get_series(c, FB)['last_new'], 200.0)
+
+    def test_follow_columns_added_to_existing_database(self):
+        old = db.DB_PATH
+        db.DB_PATH = Path(self.tmp.name) / 'legacy.sqlite3'
+        try:
+            conn = sqlite3.connect(db.DB_PATH)
+            conn.execute(
+                'CREATE TABLE series(url TEXT PRIMARY KEY,slug TEXT NOT NULL,title TEXT NOT NULL,'
+                "chapters TEXT NOT NULL DEFAULT '[]',updated REAL NOT NULL)"
+            )
+            conn.execute("INSERT INTO series(url,slug,title,updated) VALUES('u','s','T',1)")
+            conn.commit()
+            conn.close()
+            db.init()
+            with db.connect() as c:
+                row = db.get_series(c, 'u')
+                self.assertEqual((row['title'], row['follow'], row['auto_download']), ('T', 0, 0))
+        finally:
+            db.DB_PATH = old
+
+    def test_wal_mode_and_connection_closed(self):
+        with db.connect() as c:
+            mode = c.execute('PRAGMA journal_mode').fetchone()[0]
+        self.assertEqual(mode.lower(), 'wal')
+        with self.assertRaises(sqlite3.ProgrammingError):
+            c.execute('SELECT 1')
+
+    def test_tracking_tables_import_and_replace_rules(self):
+        blob1 = {
+            's1': {
+                'completed': {'1': {'formats': ['cbz']}},
+                'books': {'livre-chapitres-1-2': {'chapters': ['1', '2'], 'formats': ['cbz']}},
+            }
+        }
+        blob2 = {
+            's1': {
+                'completed': {'1': {'formats': ['pdf']}, '2': {'formats': ['cbz']}},
+                'books': {'livre-chapitres-1-2': {'chapters': ['1', '2'], 'formats': ['cbz', 'pdf']}},
+            }
+        }
+        with db.connect() as c:
+            db.import_tracking_blob(c, blob1, replace=True)
+            db.import_tracking_blob(c, blob2, replace=False)  # ne remplace pas chapitre 1 ni le livre existant
+            chs = {r['chapter']: r['formats'] for r in db.list_tracked_chapters(c, 's1')}
+            bks = {r['name']: r['formats'] for r in db.list_tracked_books(c, 's1')}
+            self.assertEqual(chs, {'1': '["cbz"]', '2': '["cbz"]'})
+            self.assertEqual(bks['livre-chapitres-1-2'], '["cbz"]')
+            db.import_tracking_blob(c, blob2, replace=True)  # remplace
+            chs = {r['chapter']: r['formats'] for r in db.list_tracked_chapters(c, 's1')}
+            self.assertEqual(chs['1'], '["pdf"]')
 
 
 if __name__ == '__main__':

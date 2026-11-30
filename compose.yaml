@@ -1,16 +1,18 @@
+# Développement et usage local : construit l'image depuis les sources.
+# Variables facultatives (fichier .env ou environnement) : voir .env.example.
 services:
-  rayon:
+  bunko:
     build: .
-    user: "1000:1000"
+    image: bunko-local
+    init: true
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${BUNKO_BIND:-127.0.0.1}:${BUNKO_PORT:-8000}:8000"
     shm_size: 1gb
     environment:
-      MANGA_IMPORT_LIBRARY: /import/bibliotheque.json
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      BUNKO_PASSWORD: "${BUNKO_PASSWORD:-}"
     volumes:
-      - ./data:/data
-      - ~/.local/share/mangas-origines/bibliotheque.json:/import/bibliotheque.json:ro
-      - ~/Mangas:/home/manga/Mangas
-      - ~/Overgeared:/home/manga/Overgeared
-      - ~/Overgeared-livres:/home/manga/Overgeared-livres
+      - "${BUNKO_DATA_DIR:-./data}:/data"
+      - "${BUNKO_LIBRARY_DIR:-./library}:/library"
     restart: unless-stopped

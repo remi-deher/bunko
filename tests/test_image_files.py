@@ -6,7 +6,7 @@ import unittest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
-from rayon.download.images import atomic_target, image_extension, valid_image
+from bunko.download.images import atomic_target, image_extension, valid_image
 
 
 class TestImageFiles(unittest.TestCase):

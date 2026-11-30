@@ -1,7 +1,5 @@
 import { api } from './api.js';
-import { stateOf, updateStates } from './chapters.js';
-import { updateResumeBtn } from './series.js';
-import { app, previewOf } from './state.js';
+import { app, emit, previewOf, stateOf } from './state.js';
 import { S, flushProgress, queueProgress, setSetting } from './store.js';
 import { $, el, setText } from './util.js';
 
@@ -43,7 +41,7 @@ export async function openReader(req, opener) {
     $('#rd-mode').value = info.rtl ? 'page-rtl' : S.settings.mode || 'scroll';
     setText('#reader-note', info.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.' : '');
     renderReader();
-    saveProgress(); updateResumeBtn();
+    saveProgress(); emit('reader:progress');
     $('#reader-body').focus({ preventScroll: true });
   } catch (err) {
     setText('#reader-note', '');
@@ -105,7 +103,7 @@ reader.dlg.addEventListener('close', () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const chap = reader.req && reader.req.chapter, op = reader.opener;
   reader.req = null; $('#reader-body').replaceChildren();
-  if (app.current) { updateResumeBtn(); updateStates(); }
+  if (app.current) emit('reader:closed');
   const target = op && op.isConnected ? op : (chap ? $(`#chapters .chap[data-n="${chap}"] .mini`) : null);
   if (target) target.focus();
 });

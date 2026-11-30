@@ -1,0 +1,247 @@
+"""Mangas Origines : simple HTTP, sans navigateur."""
+
+import html
+import re
+import time
+from decimal import Decimal
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlencode, urljoin, urlparse
+
+from bunko import http
+from bunko.config import library_root, series_override
+
+from . import register
+from .base import Source, safe_cover
+from .contracts import DiscoveryMap, SearchHit, SeriesMeta, empty_meta
+
+BASE = 'https://mangas-origines.fr'
+IMAGE_PATH = '/wp-content/uploads/WP-manga/data/'
+
+
+class Parser(HTMLParser):
+    """Résultats de recherche de Mangas Origines. Le lien d'une carte contient aussi la note, le genre et le type
+    (« 4.8 Solo Leveling Action · Manhwa ») : on prend le titre dans `.ori-card-title`, à défaut l'`alt` de la couverture,
+    et seulement en dernier recours le texte entier du lien (débarrassé de sa note)."""
+
+    def __init__(self):
+        super().__init__()
+        self.links = {}
+        self.quality = {}
+        self.href = None
+        self.text = []
+        self.title_parts = []
+        self.alt = None
+        self.in_title = False
+        self.title = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'meta' and a.get('property') == 'og:title':
+            self.title = a.get('content')
+        if tag == 'a':
+            u = a.get('href', '')
+            p = urlparse(u)
+            if p.hostname == 'mangas-origines.fr' and re.fullmatch(r'/oeuvre/[a-zA-Z0-9-]+/?', p.path):
+                self.href = u
+                self.text = []
+                self.title_parts = []
+                self.alt = None
+                self.in_title = False
+        elif self.href:
+            if tag == 'span' and 'ori-card-title' in (a.get('class') or '').split():
+                self.in_title = True
+            elif tag == 'img' and a.get('alt') and self.alt is None:
+                self.alt = a['alt']
+
+    def handle_data(self, data):
+        if self.href:
+            self.text.append(data)
+            if self.in_title:
+                self.title_parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'span' and self.in_title:
+            self.in_title = False
+        if tag == 'a' and self.href:
+            norm = lambda t: ' '.join(t.split())
+            u = self.href
+            full = re.sub(r'^\d(?:[.,]\d)?\s+', '', norm(' '.join(self.text)))
+            best = (
+                (2, norm(''.join(self.title_parts)))
+                if norm(''.join(self.title_parts))
+                else (1, norm(self.alt or ''))
+                if norm(self.alt or '')
+                else (0, full)
+            )
+            q, title = best
+            if title and len(title) > 2:
+                old = self.links.get(u)
+                if old is None or q > self.quality[u] or (q == self.quality[u] and len(title) > len(old)):
+                    self.links[u] = title
+                    self.quality[u] = q
+            self.href = None
+
+
+class MetaParser(HTMLParser):
+    """Couverture et titre d'une page de série : `og:image`, `<h1>` (le plus propre) puis `og:title` sans son suffixe de site."""
+
+    def __init__(self):
+        super().__init__()
+        self.meta = {}
+        self.h1 = []
+        self.in_h1 = False
+        self.seen_h1 = False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'meta' and a.get('property') in ('og:image', 'og:title') and a.get('content'):
+            self.meta.setdefault(a['property'], a['content'])
+        if tag == 'h1' and not self.seen_h1:
+            self.in_h1 = True
+
+    def handle_data(self, data):
+        if self.in_h1:
+            self.h1.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'h1' and self.in_h1:
+            self.in_h1 = False
+            self.seen_h1 = True
+
+    def title(self):
+        t = ' '.join(''.join(self.h1).split())
+        if not t:
+            t = re.sub(r'\s+Scan FR\b.*$', '', ' '.join((self.meta.get('og:title') or '').split()))
+        return t[:200] or None
+
+
+class ImageParser(HTMLParser):
+    def __init__(self, page_url):
+        super().__init__(convert_charrefs=True)
+        self.page_url = page_url
+        self.images = []
+        self.seen = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != 'img':
+            return
+        attrs = dict(attrs)
+        # Certains lecteurs chargent les véritables URL via des attributs lazy-load.
+        for name in ('data-src', 'data-lazy-src', 'data-original', 'src', 'data-srcset', 'srcset'):
+            value = attrs.get(name, '')
+            for candidate in value.split(','):
+                parts = candidate.strip().split()
+                if not parts:
+                    continue
+                url = urljoin(self.page_url, html.unescape(parts[0]))
+                parsed = urlparse(url)
+                if (
+                    parsed.scheme in ('http', 'https')
+                    and parsed.hostname == 'mangas-origines.fr'
+                    and parsed.path.startswith(IMAGE_PATH)
+                    and re.search(r'\.(?:jpe?g|png|webp|gif|avif)$', parsed.path, re.I)
+                ):
+                    if url not in self.seen:
+                        self.seen.add(url)
+                        self.images.append(url)
+                    return
+
+
+class ChapterParser(HTMLParser):
+    def __init__(self, series_url):
+        super().__init__(convert_charrefs=True)
+        self.series_url = series_url
+        self.chapters = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != 'a':
+            return
+        url = urljoin(self.series_url, dict(attrs).get('href', ''))
+        parsed, series = urlparse(url), urlparse(self.series_url)
+        if parsed.scheme not in ('http', 'https') or parsed.hostname != series.hostname:
+            return
+        match = re.fullmatch(re.escape(series.path) + r'chapitre-(\d+)(?:[.-](\d+))?/?', parsed.path, re.I)
+        if not match:
+            return
+        whole, fraction = match.groups()
+        number = Decimal(whole + ('.' + fraction if fraction else ''))
+        # Refuse les variantes numériques ambiguës au lieu de mélanger deux chapitres.
+        clean = f'{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip("/")}/'
+        if number in self.chapters and self.chapters[number] != clean:
+            raise RuntimeError(f'plusieurs URL trouvées pour le chapitre {number}')
+        self.chapters[number] = clean
+
+
+class MangasOrigines(Source):
+    id = 'mangas-origines'
+    name = 'Mangas Origines'
+    short = 'MO'
+    hosts = ('mangas-origines.fr',)
+    url_hint = 'mangas-origines.fr/oeuvre/...'
+    order = 0
+    can_preview = True
+
+    def __init__(self):
+        self._series_cache = {}
+
+    def parse_url(self, parsed):
+        match = re.fullmatch(r'/oeuvre/([a-zA-Z0-9-]+)/?', parsed.path)
+        if not match:
+            return None
+        slug = match.group(1).lower()
+        return f'{BASE}/oeuvre/{slug}/', slug
+
+    def search(self, q: str) -> list[SearchHit]:
+        content, _ = http.fetch(BASE + '/?' + urlencode({'s': q, 'post_type': 'wp-manga'}), retries=2)
+        p = Parser()
+        p.feed(content.decode('utf-8', 'replace'))
+        return [
+            {'url': u, 'title': name[:120], 'source': self.name} for u, name in p.links.items() if q.casefold() in name.casefold()
+        ]
+
+    def meta(self, url: str) -> SeriesMeta:
+        try:
+            content, _ = http.fetch(url)
+            p = MetaParser()
+            p.feed(content.decode('utf-8', 'replace'))
+            return {'cover': safe_cover(p.meta.get('og:image'), url), 'title': p.title()}
+        except Exception:
+            return empty_meta()
+
+    def discover(self, series_url: str, pause: float = 0, progress=None) -> DiscoveryMap:
+        if series_url in self._series_cache:
+            return self._series_cache[series_url].copy()
+        content, content_type = http.fetch(series_url)
+        time.sleep(pause)
+        if content_type not in ('text/html', 'application/xhtml+xml'):
+            raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
+        listing = ChapterParser(series_url)
+        listing.feed(content.decode('utf-8', errors='replace'))
+        if not listing.chapters:
+            raise RuntimeError('aucun chapitre trouvé sur la page de la série')
+        self._series_cache[series_url] = listing.chapters.copy()
+        return listing.chapters
+
+    def chapter_image_urls(self, page: str, content: bytes) -> list[str]:
+        reader = ImageParser(page)
+        reader.feed(content.decode('utf-8', errors='replace'))
+        return reader.images
+
+    def preview_images(self, page: str) -> list[str]:
+        content, _ = http.fetch(page)
+        return self.chapter_image_urls(page, content)
+
+    # Disposition : <racine>/<slug>/{images,livres}. Une série peut être redirigée vers d'anciens dossiers
+    # avec MANGA_IMAGES_DIR_<SLUG> et MANGA_BOOKS_DIR_<SLUG> (ex. MANGA_IMAGES_DIR_OVERGEARED).
+    def library_dir(self) -> Path:
+        return library_root()
+
+    def images_dir(self, slug: str) -> Path:
+        return series_override('MANGA_IMAGES_DIR', slug) or super().images_dir(slug)
+
+    def books_dir(self, slug: str) -> Path:
+        return series_override('MANGA_BOOKS_DIR', slug) or super().books_dir(slug)
+
+
+register(MangasOrigines())

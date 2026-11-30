@@ -1,11 +1,51 @@
-FROM python:3.12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends chromium weston xvfb ca-certificates fonts-dejavu-core && rm -rf /var/lib/apt/lists/* && ln -s /usr/bin/chromium /usr/bin/google-chrome-stable
+# syntax=docker/dockerfile:1
+# Image de base figée par empreinte : Dependabot propose les mises à jour (voir .github/dependabot.yml).
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+# INSTALL_BROWSER=false : image « slim » sans Chromium ni Weston (EpsilonSoft indisponible, le reste fonctionne).
+ARG INSTALL_BROWSER=true
+ARG VERSION=dev
+ARG REVISION=unknown
+
+LABEL org.opencontainers.image.title="Bunko" \
+      org.opencontainers.image.description="Bibliothèque de mangas auto-hébergée" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+# Chromium vient de Debian : version liée à l'image de base, mise à jour avec elle, sans téléchargement externe.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tini \
+    && if [ "$INSTALL_BROWSER" = true ]; then \
+         apt-get install -y --no-install-recommends chromium weston fonts-dejavu-core; \
+       fi \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-RUN python -c "import urllib.request; urllib.request.urlretrieve('https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb','/tmp/chrome.deb')" && rm /usr/bin/google-chrome-stable && apt-get update && apt-get install -y --no-install-recommends /tmp/chrome.deb && rm -f /tmp/chrome.deb && rm -rf /var/lib/apt/lists/*
-COPY . .
-RUN mkdir -p /home/manga && chown -R 1000:1000 /app /home/manga
-ENV PYTHONPATH=/app/src HOME=/home/manga MANGA_DATA=/data XDG_RUNTIME_DIR=/tmp/manga-runtime PYTHONUNBUFFERED=1
+COPY requirements.txt requirements-browser.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && if [ "$INSTALL_BROWSER" = true ]; then pip install --no-cache-dir -r requirements-browser.txt; fi
+
+COPY src ./src
+COPY web ./web
+COPY docker/entrypoint.sh /usr/local/bin/bunko-entrypoint
+
+ENV PYTHONPATH=/app/src \
+    PYTHONUNBUFFERED=1 \
+    HOME=/home/bunko \
+    MANGA_DATA=/data \
+    MANGA_LIBRARY_DIR=/library \
+    BUNKO_HOST=0.0.0.0 \
+    BUNKO_PORT=8000 \
+    BUNKO_SOFTWARE_GL=1 \
+    PUID=568 \
+    PGID=568
+
+RUN mkdir -p /data /library /home/bunko
+VOLUME ["/data", "/library"]
 EXPOSE 8000
-CMD ["sh", "-c", "mkdir -p /tmp/manga-runtime && chmod 700 /tmp/manga-runtime && exec uvicorn rayon.api.app:app --host 0.0.0.0 --port 8000"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/healthz' % os.environ.get('BUNKO_PORT', '8000'), timeout=4)"]
+
+ENTRYPOINT ["tini", "--", "bunko-entrypoint"]
+CMD ["python", "-m", "bunko"]

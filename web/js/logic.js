@@ -54,3 +54,42 @@ export function planText(gp) {
   if (gp.skipped.length) bits.push(`${plural(gp.skipped.length, 'chapitre ignoré', 'chapitres ignorés')} (${[...new Set(gp.skipped.map(x => x[1]))].join(' ; ')})`);
   return bits.join(' · ') || 'Rien à télécharger.';
 }
+
+/* ---------- Suivi automatique ---------- */
+
+// « il y a 5 min », « dans 2 h »… `ts` et `now` en secondes.
+export function relTime(ts, now) {
+  const d = Math.round(ts - now), a = Math.abs(d);
+  const [n, unit] = a < 60 ? [0, ''] : a < 3600 ? [Math.round(a / 60), 'min'] : a < 86400 ? [Math.round(a / 3600), 'h'] : [Math.round(a / 86400), a >= 172800 ? 'jours' : 'jour'];
+  if (!n) return d > 0 ? 'dans un instant' : 'à l’instant';
+  return d > 0 ? `dans ${n} ${unit}` : `il y a ${n} ${unit}`;
+}
+
+// « 23-7 » ↔ [23, 7] ; toute valeur absente ou invalide donne null / ''.
+export function splitQuiet(text) {
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(text || '');
+  if (!m) return null;
+  const a = Number(m[1]), b = Number(m[2]);
+  return a > 23 || b > 23 || a === b ? null : [a, b];
+}
+export const quietValue = (from, to) => from === '' || to === '' ? '' : `${from}-${to}`;
+
+// Phrase d'état d'une fiche (ou d'un groupe de fiches) : `rows` = [{follow, last_check}].
+export function followLabel(rows, now) {
+  const followed = rows.filter(r => r.follow);
+  if (!followed.length) return '';
+  const checks = followed.map(r => r.last_check).filter(t => t != null);
+  const partial = followed.length < rows.length ? ` (${followed.length} source${followed.length > 1 ? 's' : ''} sur ${rows.length})` : '';
+  const last = checks.length === followed.length ? `Dernière vérification ${relTime(Math.min(...checks), now)}.` : 'Pas encore vérifiée.';
+  return `Série suivie${partial} · ${last}`;
+}
+
+// Résumé du panneau de réglages à partir de GET /api/follow.
+export function followSummary(st, now) {
+  const n = st.series.length;
+  if (!st.settings.enabled) return 'Désactivé';
+  if (!n) return 'Aucune série suivie';
+  const next = st.next_check == null || st.next_check <= now ? 'bientôt' : relTime(st.next_check, now);
+  const failing = st.series.filter(x => x.alert).length;
+  return `${plural(n, 'série suivie', 'séries suivies')} · prochaine vérification ${next}` + (failing ? ` · ⚠ ${plural(failing, 'série en échec', 'séries en échec')}` : '');
+}

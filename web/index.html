@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rayon — votre bibliothèque</title>
+<title>Bunko — votre bibliothèque</title>
 <link rel="stylesheet" href="/css/style.css">
 <script type="module" src="/js/main.js"></script>
 </head>
@@ -11,13 +11,14 @@
 <a class="skip" href="#contenu">Aller au contenu</a>
 <div class="shell">
   <aside>
-    <div class="brand"><span class="mark" aria-hidden="true">▤</span><span>rayon<small>VOTRE BIBLIOTHÈQUE</small></span></div>
+    <div class="brand"><span class="mark" aria-hidden="true">▤</span><span>bunko<small>VOTRE BIBLIOTHÈQUE</small></span></div>
     <nav aria-label="Navigation principale">
       <a href="#/decouvrir" data-route="decouvrir"><span aria-hidden="true">⌕</span><span>Découvrir</span></a>
       <a href="#/bibliotheque" data-route="bibliotheque"><span aria-hidden="true">▦</span><span>Bibliothèque</span></a>
       <a href="#/telechargements" data-route="telechargements"><span aria-hidden="true">⇩</span><span>Téléchargements <b id="active-badge" class="badge" hidden></b></span></a>
     </nav>
     <div class="side-bottom"><button type="button" id="theme-btn" class="theme-btn" aria-label="Changer le thème d’affichage">◐ Thème : auto</button>
+      <button type="button" id="logout-btn" class="theme-btn logout-btn" hidden>Se déconnecter</button>
       <span class="dot" aria-hidden="true"></span> Application locale<small id="source-names"></small></div>
   </aside>
 
@@ -25,30 +26,90 @@
     <!-- 1. Découvrir -->
     <section id="view-decouvrir" class="view" aria-labelledby="h-decouvrir" hidden>
       <header class="page-head"><p class="eyebrow">RECHERCHER</p><h1 id="h-decouvrir" tabindex="-1">Trouver une série</h1><p>Cherchez un titre sur toutes les sources, puis ouvrez sa fiche pour choisir vos chapitres.</p></header>
-      <div class="panel">
-        <form id="search-form" role="search" aria-label="Rechercher une série">
-          <label for="query">Nom de la série</label>
-          <div class="searchbox"><input id="query" name="q" type="search" placeholder="Par exemple : Overgeared" minlength="2" maxlength="100" required autocomplete="off"><button type="submit">Rechercher</button></div>
+      <div class="disc-hero">
+        <div class="disc-tabs" role="group" aria-label="Mode de recherche">
+          <button type="button" id="mode-title" class="tab-btn" aria-pressed="true">Par titre</button>
+          <button type="button" id="mode-url" class="tab-btn" aria-pressed="false">Par lien</button>
+        </div>
+        <form id="search-form" role="search" aria-label="Rechercher une série" class="disc-form">
+          <div class="disc-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <label class="sr" for="query">Nom de la série</label>
+            <input id="query" name="q" type="search" placeholder="Par exemple : Overgeared" minlength="2" maxlength="100" required autocomplete="off">
+            <button type="button" id="query-clear" class="disc-clear" aria-label="Effacer la recherche" hidden>✕</button>
+          </div>
+          <button type="submit" class="disc-go">Rechercher</button>
         </form>
-        <div id="search-sources" class="source-chips" aria-live="polite"></div>
-        <p id="search-status" class="status" role="status"></p>
-        <div id="results" class="results-list"></div>
-        <details class="by-url"><summary>Ajouter une série par son lien</summary>
-          <form id="url-form"><label for="url">Lien de la série (d’une des sources)</label>
-          <div class="searchbox"><input id="url" name="url" type="url" placeholder="https://…" required><button type="submit">Ouvrir la fiche</button></div></form>
-          <p id="url-status" class="status" role="status"></p>
-        </details>
+        <form id="url-form" class="disc-form" hidden>
+          <div class="disc-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg>
+            <label class="sr" for="url">Lien de la série (d’une des sources)</label>
+            <input id="url" name="url" type="url" placeholder="https://… (lien d’une des sources)" required>
+          </div>
+          <button type="submit" class="disc-go">Ouvrir la fiche</button>
+        </form>
+        <p id="disc-hint" class="disc-hint">Appuyez sur <kbd>/</kbd> pour chercher depuis n’importe où.</p>
+        <p id="url-status" class="status disc-err" role="alert"></p>
+      </div>
+      <div id="search-sources" class="src-row" aria-live="polite"></div>
+      <p id="search-status" class="status" role="status"></p>
+      <div id="disc-start" class="disc-start">
+        <div class="panel"><h2>Recherches récentes</h2><div id="recent" class="recent"></div></div>
+        <div class="panel"><h2>Astuces</h2><ul class="tips">
+          <li>Les séries trouvées sur <b>plusieurs sources</b> sont réunies sur une seule carte.</li>
+          <li>Celles déjà dans votre bibliothèque sont signalées d’un repère vert.</li>
+          <li>Un lien direct vers une fiche ? Utilisez l’onglet « Par lien ».</li></ul></div>
+      </div>
+      <div id="results-wrap" hidden>
+        <div class="disc-head"><h2 id="results-title">Résultats</h2><div id="disc-chips" class="lib-chips" role="group" aria-label="Filtrer les résultats"></div></div>
+        <div id="results" class="results-grid"></div>
       </div>
     </section>
 
     <!-- 2. Bibliothèque -->
     <section id="view-bibliotheque" class="view" aria-labelledby="h-bibliotheque" hidden>
-      <header class="page-head"><p class="eyebrow">VOTRE COLLECTION</p><h1 id="h-bibliotheque" tabindex="-1">Bibliothèque</h1><p id="series-count" class="count-line"></p></header>
+      <header class="page-head lib-head">
+        <div><p class="eyebrow">VOTRE COLLECTION</p><h1 id="h-bibliotheque" tabindex="-1">Bibliothèque</h1><p id="series-count" class="count-line"></p></div>
+        <a class="linkbtn lib-add" href="#/decouvrir">＋ Ajouter une série</a>
+      </header>
+      <div id="lib-stats" class="lib-stats" hidden></div>
+      <section id="lib-resume" hidden aria-labelledby="h-resume">
+        <div class="lib-sec"><h2 id="h-resume">Reprendre la lecture</h2><span id="lib-resume-count" class="muted"></span></div>
+        <div id="lib-rail" class="lib-rail"></div>
+      </section>
       <div class="lib-tools" id="lib-tools" hidden>
-        <div class="field"><label for="lib-search">Rechercher dans la bibliothèque</label><input id="lib-search" type="search" placeholder="Titre de la série" autocomplete="off"></div>
-        <div class="field"><label for="lib-sort">Trier par</label><select id="lib-sort"><option value="recent">Récemment ajoutées</option><option value="az">Titre A → Z</option><option value="unread">Non lues / nouveautés</option><option value="chapters">Plus de chapitres</option></select></div>
-        <div class="field"><label for="lib-filter">Afficher</label><select id="lib-filter"><option value="all">Toutes les séries</option><option value="new">Avec nouveautés</option><option value="reading">Lecture en cours</option><option value="books">Avec des livres</option><option value="nobooks">Sans livre</option></select></div>
+        <div class="lib-row">
+          <div class="lib-search"><label class="sr" for="lib-search">Rechercher dans la bibliothèque</label>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="lib-search" type="search" placeholder="Rechercher dans la bibliothèque…" autocomplete="off"><kbd aria-hidden="true">/</kbd></div>
+          <label class="sr" for="lib-sort">Trier par</label>
+          <select id="lib-sort"><option value="recent">Récemment ajoutées</option><option value="az">Titre A → Z</option><option value="unread">Non lues / nouveautés</option><option value="chapters">Plus de chapitres</option></select>
+          <div class="lib-seg" id="lib-view" role="group" aria-label="Affichage">
+            <button type="button" class="seg-btn" data-view="grid" title="Grille" aria-label="Grille">▦</button>
+            <button type="button" class="seg-btn" data-view="list" title="Liste" aria-label="Liste">☰</button>
+            <button type="button" class="seg-btn" data-view="compact" title="Compact" aria-label="Compact">▪▪</button>
+          </div>
+        </div>
+        <div id="lib-chips" class="lib-chips" role="group" aria-label="Filtrer les séries"></div>
       </div>
+      <details id="follow-panel" class="follow-panel" hidden>
+        <summary><strong>Suivi automatique</strong><span id="follow-summary" class="muted"></span></summary>
+        <div class="follow-form">
+          <label class="redo"><input type="checkbox" id="follow-enabled"> Vérifier automatiquement les séries suivies</label>
+          <div class="follow-row">
+            <label for="follow-interval">Fréquence</label><select id="follow-interval"></select>
+            <label for="follow-quiet-from">Pause la nuit, de</label><select id="follow-quiet-from"></select>
+            <label for="follow-quiet-to">à</label><select id="follow-quiet-to"></select>
+            <label for="follow-max">Téléchargement automatique : au plus</label><input id="follow-max" type="number" min="1" max="200" inputmode="numeric" aria-describedby="follow-max-help"><span>chapitres</span>
+            <button type="button" id="follow-run" class="secondary">Vérifier maintenant</button>
+          </div>
+          <p id="follow-max-help" class="muted">Au-delà de cette limite par actualisation, rien n’est téléchargé tout seul : choisissez les chapitres vous-même.</p>
+          <ul id="follow-alerts" class="follow-alerts" aria-label="Séries dont la vérification échoue" hidden></ul>
+          <p class="muted">Suivez une série depuis sa fiche (bouton « Suivre »). Une série est vérifiée à la fois, avec une pause entre deux.</p>
+          <p id="follow-msg" class="status" role="status"></p>
+        </div>
+      </details>
+      <div id="lib-merge"></div>
       <p id="series-status" class="status" role="status"></p>
       <div id="series" class="cards"></div>
     </section>
@@ -70,6 +131,7 @@
             <div class="hero-actions">
               <button id="resume-btn" type="button" hidden>▶ Reprendre la lecture</button>
               <button id="refresh" type="button" class="secondary">Actualiser la liste</button>
+              <button id="follow-btn" type="button" class="secondary" aria-pressed="false">🔔 Suivre</button>
               <button id="refresh-cancel" type="button" class="secondary" hidden>Annuler l’attente</button>
               <button id="refresh-retry" type="button" class="secondary" hidden>Réessayer</button>
               <a id="other-source" class="linkbtn" hidden></a>
@@ -77,6 +139,8 @@
               <button id="unlink-btn" type="button" class="secondary" hidden>Dissocier</button>
               <a id="site-link" class="linkbtn" target="_blank" rel="noopener noreferrer">Voir sur le site ↗</a>
             </div>
+            <p id="follow-status" class="status"></p>
+            <label id="auto-row" class="redo" hidden><input type="checkbox" id="auto-dl"> Télécharger automatiquement les nouveaux chapitres</label>
             <p id="refresh-status" class="status"></p><p id="refresh-live" class="sr" role="status"></p>
             <dl class="stats">
               <div><dt>Disponibles</dt><dd id="stat-total">0</dd></div>
@@ -156,10 +220,23 @@
 
     <!-- 4. Téléchargements -->
     <section id="view-telechargements" class="view" aria-labelledby="h-jobs" hidden>
-      <header class="page-head"><p class="eyebrow">SUIVRE</p><h1 id="h-jobs" tabindex="-1">Téléchargements</h1><p>Les tâches sont exécutées l’une après l’autre. Les images déjà enregistrées sont réutilisées à la reprise.</p>
+      <header class="page-head lib-head"><div><p class="eyebrow">SUIVRE</p><h1 id="h-jobs" tabindex="-1">Téléchargements</h1><p>Plusieurs tâches peuvent s’exécuter en même temps ; les autres attendent dans la file. Les images déjà enregistrées sont réutilisées à la reprise.</p></div>
         <div class="job-tools"><button type="button" id="notif-btn" class="secondary" hidden>🔔 Être prévenu à la fin d’une tâche</button><span id="notif-state" class="muted"></span></div></header>
       <p id="jobs-status" class="status" role="status"></p>
-      <div id="jobs" class="jobs"></div>
+      <div id="jobs-stats" class="lib-stats" hidden></div>
+      <div id="jobs-empty"></div>
+      <section id="jobs-running-wrap" aria-labelledby="h-running" hidden>
+        <div class="lib-sec"><h2 id="h-running">En cours</h2><span id="jobs-run-sub" class="muted"></span></div>
+        <div id="jobs-running" class="run-grid"></div>
+      </section>
+      <section id="jobs-queue-wrap" aria-labelledby="h-queue" hidden>
+        <div class="lib-sec"><h2 id="h-queue">File d’attente</h2><span id="jobs-queue-sub" class="muted"></span></div>
+        <div id="jobs-queue" class="jobs"></div>
+      </section>
+      <section id="jobs-hist-wrap" aria-labelledby="h-hist" hidden>
+        <div class="lib-sec"><h2 id="h-hist">Historique</h2><div id="jobs-chips" class="lib-chips" role="group" aria-label="Filtrer l’historique"></div></div>
+        <div id="jobs-history"></div>
+      </section>
     </section>
   </main>
 </div>

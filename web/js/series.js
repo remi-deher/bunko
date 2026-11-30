@@ -3,11 +3,12 @@ import { renderBooks } from './books.js';
 import { renderChapters, selected, syncChecks, updateStates } from './chapters.js';
 import { coverEl } from './components.js';
 import { applyPrefs, renderPrefSource, updateSummary } from './download.js';
+import { renderFollow } from './follow.js';
 import { showOtherSource } from './groups.js';
 import { openReader } from './reader.js';
 import { cancelRefresh, countdown, failText, runRefresh } from './refresh.js';
 import { setPageTitle } from './shell.js';
-import { app, curProgress, curReadSet, detailPath, sameSeries } from './state.js';
+import { app, curProgress, curReadSet, detailPath, on, sameSeries } from './state.js';
 import { S, markSeen } from './store.js';
 import { $, el, fmtDate, num, plural, setText } from './util.js';
 
@@ -16,7 +17,7 @@ import { $, el, fmtDate, num, plural, setText } from './util.js';
 let loadToken = 0;
 
 export async function openSeries(url) {
-  if (app.current && !app.current.group && app.current.url === url && !$('#serie-body').hidden) { if (app.pendingResume === url) { app.pendingResume = null; resumeReading(); } setPageTitle(`${app.current.title} — Rayon`); return; }
+  if (app.current && !app.current.group && app.current.url === url && !$('#serie-body').hidden) { if (app.pendingResume === url) { app.pendingResume = null; resumeReading(); } setPageTitle(`${app.current.title} — Bunko`); return; }
   const token = ++loadToken;
   app.current = null; selected.clear(); app.stateFilter = 'all'; app.freshList = []; $('#redo').checked = false; $('#filter').value = '';
   $('#serie-body').hidden = true;
@@ -34,7 +35,7 @@ export async function openSeries(url) {
 export async function openGroup(id) {
   if (app.current && app.current.group && app.current.id === id && !$('#serie-body').hidden) {
     if (app.pendingResume === app.current.url) { app.pendingResume = null; resumeReading(); }
-    setPageTitle(`${app.current.title} — Rayon`); return;
+    setPageTitle(`${app.current.title} — Bunko`); return;
   }
   const token = ++loadToken;
   app.current = null; selected.clear(); app.stateFilter = 'all'; app.freshList = []; $('#redo').checked = false; $('#filter').value = '';
@@ -80,7 +81,7 @@ export function showSeries(data) {
   $('#serie-state').replaceChildren();
   $('#serie-body').hidden = false;
   setText('#serie-title', data.title);
-  setPageTitle(`${data.title} — Rayon`);
+  setPageTitle(`${data.title} — Bunko`);
   const fresh = [];
   for (const m of data.group ? data.members : [{ url: data.url, chapter_list: data.chapters }]) {
     const prev = S.seen[m.url], diff = prev === undefined ? 0 : m.chapter_list.length - prev;
@@ -93,7 +94,7 @@ export function showSeries(data) {
   $('#cover').replaceWith(Object.assign(coverEl(data, true), { id: 'cover' }));
   $('#site-link').href = data.url;
   applyPrefs(data.url);
-  renderPrefSource(); renderChapters(); renderBooks(data.books); updateSummary(); updateResumeBtn(); renderFresh(); showOtherSource(data);
+  renderPrefSource(); renderChapters(); renderBooks(data.books); updateSummary(); updateResumeBtn(); renderFresh(); showOtherSource(data); renderFollow();
   if (app.pendingResume === data.url) { app.pendingResume = null; resumeReading(); }
 }
 
@@ -135,5 +136,9 @@ $('#resume-btn').onclick = resumeReading;
 
 export async function refreshCurrentSeries() {
   if (!app.current) return;
-  try { const d = await api(detailPath(app.current)); if (app.current && sameSeries(app.current, d)) { app.current = d; app.chapterStates = d.states; updateStates(); renderBooks(d.books); updateSummary(); } } catch { /* silencieux : sera retenté */ }
+  try { const d = await api(detailPath(app.current)); if (app.current && sameSeries(app.current, d)) { app.current = d; app.chapterStates = d.states; updateStates(); renderBooks(d.books); updateSummary(); renderFollow(); } } catch { /* silencieux : sera retenté */ }
 }
+on('reader:progress', updateResumeBtn);
+on('reader:closed', () => { if (app.current) updateResumeBtn(); });
+on('series:show', showSeries);
+on('series:refresh', refreshCurrentSeries);

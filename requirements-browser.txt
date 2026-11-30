@@ -1,0 +1,2 @@
+# Navigateur piloté pour les sources protégées (EpsilonSoft) ; facultatif pour le reste.
+botasaurus==4.0.97

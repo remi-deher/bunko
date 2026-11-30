@@ -1,6 +1,11 @@
 import { api } from './api.js';
 import { progressOf, readSet } from './store.js';
-import { setText } from './util.js';
+import { setText, titleKey } from './util.js';
+
+// Bus d'événements léger : permet aux vues de se notifier sans imports circulaires.
+const bus = new EventTarget();
+export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
+export const on = (name, fn) => bus.addEventListener(name, e => fn(e.detail));
 
 // État d'exécution partagé entre les vues (une seule fiche affichée, bibliothèque chargée, sources).
 export const app = {
@@ -46,3 +51,13 @@ export function previewOf(n) {
 }
 
 export const seriesLink = url => '#/serie/' + encodeURIComponent(url);
+export const stateOf = n => app.chapterStates[n] || { state: 'aucun' };
+// Une seule fiche de l’autre source porte le même titre (à la casse, aux accents et à la ponctuation près) : on la propose.
+export function twinOf(row) {
+  const other = app.libRows.filter(r => !r.group_id && r.source !== row.source && titleKey(r.title) === titleKey(row.title));
+  return other.length === 1 ? other[0] : null;
+}
+export async function fetchLibrary() {
+  app.libRows = await api('/api/series'); app.libLoadedAt = Date.now();
+  emit('library:loaded');
+}

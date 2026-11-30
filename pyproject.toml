@@ -3,17 +3,19 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "rayon"
+name = "bunko"
 version = "0.1.0"
 description = "Bibliothèque locale de mangas (Mangas Origines, EpsilonSoft)"
 requires-python = ">=3.12"
-dynamic = ["dependencies"]
+license = { text = "MIT" }
+dynamic = ["dependencies", "optional-dependencies"]
 
 [project.scripts]
-rayon = "rayon.__main__:main"
+bunko = "bunko.__main__:main"
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
+optional-dependencies = { browser = { file = ["requirements-browser.txt"] }, dev = { file = ["requirements-dev.txt"] } }
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -23,9 +25,10 @@ line-length = 130
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I"]
-# E501 : les longues chaînes (SQL, messages) ne se coupent pas ; E731 : lambdas locales assumées.
-ignore = ["E501", "E731"]
+select = ["E", "F", "I", "B", "UP"]
+# E501 : les longues chaînes (SQL, messages) ne se coupent pas ; E731 : lambdas locales assumées ;
+# B904 : AppError levée sans chaînage dans les routeurs/services ; B023 : rappels synchrones atomic_target.
+ignore = ["E501", "E731", "B904", "B023"]
 
 [tool.ruff.lint.per-file-ignores]
 # Les tests ajoutent src/ au chemin avant d'importer le paquet.

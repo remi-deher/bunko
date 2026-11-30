@@ -1,22 +1,33 @@
 import { api, post } from './api.js';
 import { selected, syncChecks } from './chapters.js';
-import { showSeries } from './series.js';
-import { app, detailPath, sameSeries } from './state.js';
+import { sseState } from './events.js';
+import { app, detailPath, emit, on, sameSeries } from './state.js';
 import { $, plural, setText } from './util.js';
 
-/* ---------- Actualisation (états intermédiaires, annulation, réessai limité) ---------- */
-// ui : { update(state), started(id) } ; renvoie l'état final (done | error | cancelled).
+/* ---------- Actualisation (états intermédiaires en direct via SSE + repli, annulation, réessai limité) ---------- */
+// ui : { update(state) } ; renvoie l'état final (done | error | cancelled).
 export const refreshRun = { id: null };
+const refreshWaiters = new Map();
+on('sse:refresh', st => { const wake = refreshWaiters.get(st.id); if (wake) wake(st); });
+
 export async function runRefresh(url, title, ui) {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
   let st = await post('/api/series/refresh', { url, title });
-  refreshRun.id = st.id; ui.update(st);
-  while (st.status === 'running') {
-    await sleep(1000);
-    if (refreshRun.id !== st.id) return { status: 'cancelled', superseded: true };
-    try { st = await api('/api/series/refresh/' + st.id); } catch (e) { st = { ...st, status: 'error', error: e.message, retry_after: 0 }; }
-    ui.update(st);
-  }
+  const id = st.id;
+  refreshRun.id = id; ui.update(st);
+  try {
+    while (st.status === 'running') {
+      const pushed = await new Promise(resolve => {
+        const timer = setTimeout(() => { refreshWaiters.delete(id); resolve(null); }, sseState.connected ? 3000 : 1000);
+        refreshWaiters.set(id, next => { clearTimeout(timer); refreshWaiters.delete(id); resolve(next); });
+      });
+      if (refreshRun.id !== id) return { status: 'cancelled', superseded: true };
+      if (pushed) st = pushed;
+      else {
+        try { st = await api('/api/series/refresh/' + id); } catch (e) { st = { ...st, status: 'error', error: e.message, retry_after: 0 }; }
+      }
+      ui.update(st);
+    }
+  } finally { refreshWaiters.delete(id); }
   return st;
 }
 export async function cancelRefresh() {
@@ -57,7 +68,7 @@ export async function refreshSeries() {
     else {
       if (problems.length < members.length) {  // au moins une liste a été actualisée
         const d = await api(detailPath(target));
-        if (app.current && sameSeries(app.current, d)) { const keep = new Set(selected); showSeries(d); keep.forEach(n => d.chapters.includes(n) && selected.add(n)); syncChecks(); }
+        if (app.current && sameSeries(app.current, d)) { const keep = new Set(selected); emit('series:show', d); keep.forEach(n => d.chapters.includes(n) && selected.add(n)); syncChecks(); }
         const diff = d.chapters.length - before;
         const ok = diff > 0 ? `${plural(diff, 'nouveau chapitre trouvé', 'nouveaux chapitres trouvés')}.` : 'Liste à jour, aucun nouveau chapitre.';
         setText('#refresh-status', problems.length ? `${ok} Actualisation impossible : ${problems.join(' · ')} La liste précédente de cette source est conservée.` : ok);

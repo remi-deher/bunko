@@ -1,7 +1,8 @@
-data
-__pycache__
-.git
-*.pyc
-.ruff_cache
-*.egg-info
-tests
+*
+!requirements.txt
+!requirements-browser.txt
+!src
+!web
+!docker/entrypoint.sh
+**/__pycache__
+**/*.pyc

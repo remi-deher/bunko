@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildPlan, describe, parseRange, planText } from '../../web/js/logic.js';
+import { buildPlan, describe, followLabel, followSummary, parseRange, planText, quietValue, relTime, splitQuiet } from '../../web/js/logic.js';
 import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../web/js/util.js';
 
 test('plural accorde le mot au nombre', () => {
@@ -111,4 +111,46 @@ test('planText résume la répartition', () => {
   assert.equal(planText(plan(['1', '3', '4'])), '2 chapitres depuis Mangas Origines · 1 chapitre depuis EpsilonSoft (repli)');
   assert.equal(planText(plan(['1'], { 1: { state: 'en-cours' } })), '1 chapitre ignoré (déjà dans une tâche active)');
   assert.equal(planText(plan([])), 'Rien à télécharger.');
+});
+
+test('relTime exprime le passé et le futur proches', () => {
+  const now = 1_000_000;
+  assert.equal(relTime(now - 10, now), 'à l’instant');
+  assert.equal(relTime(now + 10, now), 'dans un instant');
+  assert.equal(relTime(now - 300, now), 'il y a 5 min');
+  assert.equal(relTime(now + 2 * 3600, now), 'dans 2 h');
+  assert.equal(relTime(now - 86400, now), 'il y a 1 jour');
+  assert.equal(relTime(now - 3 * 86400, now), 'il y a 3 jours');
+});
+
+test('heures calmes : analyse et assemblage', () => {
+  assert.deepEqual(splitQuiet('23-7'), [23, 7]);
+  for (const bad of [null, '', 'x', '8-8', '25-3', '1-2-3']) assert.equal(splitQuiet(bad), null);
+  assert.equal(quietValue('23', '7'), '23-7');
+  assert.equal(quietValue('', '7'), '');
+  assert.equal(quietValue('23', ''), '');
+});
+
+test('followLabel résume le suivi d’une fiche ou d’un groupe', () => {
+  const now = 1_000_000;
+  assert.equal(followLabel([{ follow: false }], now), '');
+  assert.equal(followLabel([{ follow: true, last_check: null }], now), 'Série suivie · Pas encore vérifiée.');
+  assert.equal(followLabel([{ follow: true, last_check: now - 7200 }], now), 'Série suivie · Dernière vérification il y a 2 h.');
+  assert.equal(
+    followLabel([{ follow: true, last_check: now - 60 }, { follow: false }], now),
+    'Série suivie (1 source sur 2) · Dernière vérification il y a 1 min.',
+  );
+});
+
+test('followSummary décrit le panneau de réglages', () => {
+  const now = 1_000_000, on = { enabled: true };
+  assert.equal(followSummary({ settings: { enabled: false }, series: [] }, now), 'Désactivé');
+  assert.equal(followSummary({ settings: on, series: [] }, now), 'Aucune série suivie');
+  assert.equal(followSummary({ settings: on, series: [{}], next_check: null }, now), '1 série suivie · prochaine vérification bientôt');
+  assert.equal(followSummary({ settings: on, series: [{}, {}], next_check: now + 3 * 3600 }, now), '2 séries suivies · prochaine vérification dans 3 h');
+  assert.equal(followSummary({ settings: on, series: [{}], next_check: now - 500 }, now), '1 série suivie · prochaine vérification bientôt');
+  assert.equal(
+    followSummary({ settings: on, series: [{ alert: 'x' }, {}, { alert: 'y' }], next_check: now + 3600 }, now),
+    '3 séries suivies · prochaine vérification dans 1 h · ⚠ 2 séries en échec',
+  );
 });

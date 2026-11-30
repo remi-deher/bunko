@@ -1,0 +1,182 @@
+"""Orchestration d'un téléchargement : chapitres (un livre par chapitre) ou livres regroupés, et suivi des livres créés."""
+
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+from bunko.download.books import make_cbz, make_pdf
+from bunko.download.chapters import download_chapter
+from bunko.download.images import atomic_target
+from bunko.download.progress import noop
+from bunko.download.selection import chapter_label, grouped_name
+from bunko.download.tracking import save_library
+
+BOOK_WRITERS = (('cbz', make_cbz), ('pdf', make_pdf))
+DOWNLOAD_ERRORS = (RuntimeError, OSError, ValueError, Image.DecompressionBombError)
+
+
+def _prepare_entry(library: dict[str, Any], slug: str, series_url: str, args, source: Path, destination: Path) -> dict[str, Any]:
+    entry = library.setdefault(slug, {'url': series_url, 'completed': {}})
+    entry.update(
+        {
+            'url': series_url,
+            'lecture': args.lecture,
+            'format': args.format,
+            'source': str(source),
+            'destination': str(destination),
+        }
+    )
+    entry.setdefault('completed', {})
+    return entry
+
+
+def _write_book_formats(
+    stem: str,
+    images: list[Path],
+    destination: Path,
+    args,
+    bookmarks: list[tuple[int, str]] | None = None,
+    *,
+    unit: str = 'images',
+    kept_hint: str = '',
+) -> tuple[list[str], list[str]]:
+    """Crée les fichiers CBZ/PDF demandés pour `stem` ; renvoie (formats produits, noms de fichiers existants conservés)."""
+    produced: list[str] = []
+    kept: list[str] = []
+    for fmt, writer in BOOK_WRITERS:
+        if args.format not in (fmt, 'les-deux'):
+            continue
+        target = destination / f'{stem}.{fmt}'
+        if target.exists() and not args.remplacer:
+            print(f'  {target.name} : existe déjà, conservé{kept_hint}', flush=True)
+            kept.append(target.name)
+            continue
+        print(f'  {target.name} : création ({len(images)} {unit})...', flush=True)
+        atomic_target(target, lambda temp, w=writer: w(temp, images, args.lecture, bookmarks))
+        if unit == 'images':
+            print(f'  {target.name} : créé.', flush=True)
+        produced.append(fmt)
+    return produced, kept
+
+
+def _merge_formats(previous: dict[str, Any], produced: list[str], args, destination: Path) -> list[str]:
+    if previous.get('lecture') == args.lecture and previous.get('destination') == str(destination):
+        return sorted(set(produced) | set(previous.get('formats', [])))
+    return produced
+
+
+def _print_summary(rows: Sequence[tuple[str, list[str]]], destination: Path, *, untried: int = 0) -> None:
+    print('\nBilan :')
+    for title, values in rows:
+        print(f'  {title} : ' + (', '.join(values) if values else 'aucun'))
+    if untried > 0:
+        print(f'  Non traités : {untried}')
+    print(f'  Livres : {destination}')
+
+
+def run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress=noop) -> int:
+    failures: list[str] = []
+    successes: list[str] = []
+    incomplete: list[str] = []
+    preserved: list[str] = []
+    entry = _prepare_entry(library, slug, series_url, args, source, destination)
+    for chapter in chapters:
+        label = chapter_label(chapter)
+        try:
+            images, skipped = download_chapter(label, found[chapter], source, args.pause, args.ignore_error, progress)
+            produced, kept = _write_book_formats(
+                label, images, destination, args, unit='images', kept_hint=' (utilisez --remplacer pour le recréer)'
+            )
+            if skipped:
+                incomplete.append(str(chapter))
+            else:
+                (preserved if kept else successes).append(str(chapter))
+                merged = _merge_formats(entry['completed'].get(str(chapter), {}), produced, args, destination)
+                if merged:
+                    entry['completed'][str(chapter)] = {
+                        'formats': merged,
+                        'lecture': args.lecture,
+                        'destination': str(destination),
+                    }
+            save_library(library)
+        except DOWNLOAD_ERRORS as exc:
+            print(f'  Erreur {label} : {exc}', file=sys.stderr, flush=True)
+            failures.append(str(chapter))
+            if 'HTTP 403' in str(exc):
+                break
+    attempted = len(successes) + len(incomplete) + len(preserved) + len(failures)
+    _print_summary(
+        (
+            ('Créés', successes),
+            ('Incomplets', incomplete),
+            ('Livres existants conservés', preserved),
+            ('En erreur', failures),
+        ),
+        destination,
+        untried=len(chapters) - attempted,
+    )
+    return 1 if failures or incomplete else 0
+
+
+def run_grouped(args, chapters, found, source, destination, slug, series_url, library, progress=noop) -> int:
+    size = args.taille_lot if args.regroupement == 'lots' else len(chapters)
+    groups = [chapters[i : i + size] for i in range(0, len(chapters), size)]
+    entry = _prepare_entry(library, slug, series_url, args, source, destination)
+    books = entry.setdefault('books', {})
+    created: list[str] = []
+    incomplete: list[str] = []
+    kept: list[str] = []
+    failures: list[str] = []
+    for group in groups:
+        name = grouped_name(group)
+        print(f'\nLivre {name} : chapitres ' + ', '.join(map(str, group)), flush=True)
+        images: list[Path] = []
+        bookmarks: list[tuple[int, str]] = []
+        skipped_total = 0
+        try:
+            for chapter in group:
+                chapter_images, skipped = download_chapter(
+                    chapter_label(chapter), found[chapter], source, args.pause, args.ignore_error, progress
+                )
+                bookmarks.append((len(images), f'Chapitre {chapter}'))
+                images.extend(chapter_images)
+                skipped_total += skipped
+            produced, kept_files = _write_book_formats(name, images, destination, args, bookmarks, unit='pages')
+            kept.extend(kept_files)
+            created.extend(f'{name}.{fmt}' for fmt in produced)
+            if skipped_total:
+                incomplete.append(f'{name} ({skipped_total} image(s) manquante(s))')
+                # Un fichier remplacé par une version incomplète ne doit plus être considéré comme complet.
+                previous = books.get(name)
+                if previous and produced:
+                    remaining = [fmt for fmt in previous.get('formats', []) if fmt not in produced]
+                    if remaining:
+                        previous['formats'] = remaining
+                    else:
+                        books.pop(name, None)
+            elif produced:
+                books[name] = {
+                    'chapters': list(map(str, group)),
+                    'formats': _merge_formats(books.get(name, {}), produced, args, destination),
+                    'lecture': args.lecture,
+                    'destination': str(destination),
+                }
+            save_library(library)
+        except DOWNLOAD_ERRORS as exc:
+            print(f'  Erreur {name} : {exc}', file=sys.stderr, flush=True)
+            failures.append(f'{name} : {exc}')
+            if 'HTTP 403' in str(exc):
+                break
+    _print_summary(
+        (
+            ('Livres créés', created),
+            ('Livres incomplets', incomplete),
+            ('Livres existants conservés', kept),
+            ('En erreur', failures),
+        ),
+        destination,
+    )
+    return 1 if failures or incomplete else 0

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Connexion — Bunko</title>
+<link rel="stylesheet" href="/css/style.css">
+<script type="module" src="/js/login.js"></script>
+</head>
+<body class="login-page">
+<main class="login">
+  <div class="brand"><span class="mark" aria-hidden="true">▤</span><span>bunko<small>VOTRE BIBLIOTHÈQUE</small></span></div>
+  <form id="login-form" novalidate>
+    <h1>Connexion</h1>
+    <label for="password">Mot de passe</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <p id="login-error" class="login-error" role="alert" hidden></p>
+    <button type="submit" id="login-submit">Se connecter</button>
+  </form>
+</main>
+</body>
+</html>

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
-from rayon.browser import session as browser
+from bunko.browser import session as browser
 
 
 class FakeProcess:
@@ -64,6 +64,24 @@ class TestBrowserSession(unittest.TestCase):
             self.assertTrue(driver.closed)
             self.assertFalse(runtime.exists())
             session.close()  # La fermeture peut être répétée.
+
+    def test_chrome_arguments_add_software_gl_only_when_requested(self):
+        with patch.dict(os.environ, {'BUNKO_SOFTWARE_GL': '0', 'BUNKO_CHROME_ARGS': ''}):
+            self.assertEqual(browser.chrome_arguments(), ['--ozone-platform=wayland'])
+        with patch.dict(os.environ, {'BUNKO_SOFTWARE_GL': '1', 'BUNKO_CHROME_ARGS': '--lang=fr-FR --x'}):
+            args = browser.chrome_arguments()
+        self.assertIn('--use-angle=swiftshader', args)
+        self.assertEqual(args[-2:], ['--lang=fr-FR', '--x'])
+
+    def test_find_chrome_prefers_env_then_path(self):
+        with patch.dict(os.environ, {'BUNKO_CHROME': '/opt/chrome'}):
+            self.assertEqual(browser.find_chrome(), '/opt/chrome')
+        env = {k: v for k, v in os.environ.items() if k != 'BUNKO_CHROME'}
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(browser.shutil, 'which', side_effect=lambda n: '/usr/bin/chromium' if n == 'chromium' else None):
+                self.assertEqual(browser.find_chrome(), '/usr/bin/chromium')
+            with patch.object(browser.shutil, 'which', return_value=None), self.assertRaises(RuntimeError):
+                browser.find_chrome()
 
     def test_missing_weston_has_clear_error(self):
         with patch.object(browser.shutil, 'which', return_value=None):

@@ -1,0 +1,299 @@
+"""Tâches de téléchargement : file d'attente, exécution en série dans un sous-processus, annulation."""
+
+import json
+import logging
+import os
+import queue
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from bunko import db
+from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, JobIn, JobStatus
+from bunko.db import connect
+from bunko.download.progress import apply_event
+from bunko.errors import ConflictError, InvalidInputError, NotFoundError
+from bunko.events import bus
+from bunko.naming import num
+from bunko.processes import parse_ipc_line, spawn_process, stop_proc
+from bunko.services.groups import group_detail
+from bunko.services.library import canon, source_name
+
+log = logging.getLogger(__name__)
+
+QUEUE: queue.Queue[int] = queue.Queue()
+PROCESSES: dict[int, subprocess.Popen[str]] = {}
+LOCK = threading.Lock()
+
+
+def script_cmd() -> list[str]:
+    """Commande du téléchargeur : MANGA_SCRIPT (tests) ou le module bunko.download."""
+    script = os.environ.get('MANGA_SCRIPT')
+    return [str(Path(script))] if script else ['-m', 'bunko.download']
+
+
+def _emit_job(job: int) -> None:
+    with connect() as c:
+        row = db.get_job(c, job)
+        if not row:
+            return
+        series = db.get_series(c, row['url'])
+    view = job_view(row)
+    view['title'] = (series['title'] if series else None) or view['url']
+    bus.publish(EventType.JOB_UPDATED, view)
+
+
+def _run(job: int) -> None:
+    with connect() as c:
+        row = db.get_job(c, job)
+        if not row or row['status'] != JobStatus.PENDING:
+            return
+        db.start_job(c, job)
+    _emit_job(job)
+    args = [
+        sys.executable,
+        '-u',
+        *script_cmd(),
+        row['url'],
+        '--selection',
+        row['selection'],
+        '--format',
+        row['format'],
+        '--lecture',
+        row['lecture'],
+        '--regroupement',
+        row['grouping'],
+        '--progress-json',
+    ]
+    if row['size']:
+        args += ['--taille-lot', str(row['size'])]
+    p = spawn_process(args, merge_stderr=True)
+    with LOCK:
+        PROCESSES[job] = p
+        with connect() as c:
+            current = db.job_status(c, job)
+        if current == JobStatus.CANCELLED:
+            os.killpg(p.pid, signal.SIGTERM)
+    lines: list[str] = []
+    progress: dict[str, Any] = {}
+    last_sse = 0.0
+    last_db_flush = 0.0
+    dirty = False
+    try:
+        assert p.stdout is not None
+        for raw in p.stdout:
+            line = raw.rstrip()
+            is_chapter = False
+            kind, ev = parse_ipc_line(line)
+            if kind == 'PROGRESS':  # événement structuré : alimente la progression, pas le journal
+                if isinstance(ev, dict):
+                    apply_event(progress, ev)
+                    is_chapter = ev.get('event') == 'chapter'
+            else:
+                lines = (lines + [line])[-40:]
+            dirty = True
+            now = time.monotonic()
+            if is_chapter or now - last_sse >= 0.2:
+                bus.publish(EventType.JOB_PROGRESS, {'id': job, 'progress': dict(progress), 'detail': '\n'.join(lines)})
+                last_sse = now
+            if is_chapter or now - last_db_flush >= 2.0:
+                with connect() as c:
+                    db.set_job_log(c, job, '\n'.join(lines), progress)
+                last_db_flush = now
+                dirty = False
+    finally:
+        if p.stdout:
+            p.stdout.close()
+    code = p.wait()
+    completed_ok = False
+    with connect() as c:
+        if dirty:
+            db.set_job_log(c, job, '\n'.join(lines), progress)
+        if db.job_status(c, job) != JobStatus.CANCELLED:
+            final_status = JobStatus.DONE if code == 0 else JobStatus.ERROR
+            db.set_job_status(c, job, final_status)
+            completed_ok = final_status == JobStatus.DONE
+    _emit_job(job)
+    if completed_ok:
+        bus.publish(EventType.LIBRARY_UPDATED, {'reason': 'series', 'url': row['url']})
+
+
+def work() -> None:
+    """Boucle du thread d'exécution : une tâche à la fois."""
+    while True:
+        job = QUEUE.get()
+        try:
+            _run(job)
+        except Exception as e:
+            log.exception('Échec inattendu de la tâche %s', job)
+            with connect() as c:
+                db.fail_job(c, job, str(e))
+            _emit_job(job)
+        finally:
+            with LOCK:
+                PROCESSES.pop(job, None)
+            QUEUE.task_done()
+
+
+def start_worker() -> None:
+    threading.Thread(target=work, daemon=True).start()
+
+
+def stop_all() -> None:
+    """Arrête les sous-processus de téléchargement en cours lors de l'extinction du serveur."""
+    with LOCK:
+        procs = list(PROCESSES.values())
+    for p in procs:
+        stop_proc(p)
+
+
+def create_job(b: JobIn) -> dict[str, Any]:
+    """Crée une tâche pour une série, ou (si `b.group`) une tâche par source d'un groupe."""
+    if b.grouping == Grouping.BATCHES and (b.size is None or not 1 <= b.size <= 1000):
+        raise InvalidInputError('Options invalides.')
+    if any(not re.fullmatch(NUM_RE, x) for x in b.chapters + b.redo):
+        raise InvalidInputError('Numéro de chapitre invalide.')
+    if b.group is not None:
+        return add_group_jobs(b)
+    if not b.url:
+        raise InvalidInputError('Indiquez une série ou un groupe.')
+    url = canon(b.url)
+    with connect() as c:
+        row = db.get_series(c, url)
+        if not row or not set(b.chapters).issubset(set(json.loads(row['chapters']))):
+            raise InvalidInputError('Actualisez la liste des chapitres avant de télécharger.')
+        chapters = sorted(dict.fromkeys(b.chapters), key=num)
+        job = db.insert_job(
+            c,
+            url,
+            ','.join(chapters),
+            b.format,
+            b.lecture,
+            b.grouping,
+            b.size if b.grouping == Grouping.BATCHES else None,
+        )
+    _emit_job(job)
+    QUEUE.put(job)
+    return {'id': job}
+
+
+def plan_group_download(
+    gid: int, chapters: list[str], prefer: str | None, redo: list[str]
+) -> tuple[dict[str, list[str]], list[dict[str, str]], list[str]]:
+    """Répartit les chapitres entre les sources d'un groupe : source préférée d'abord, repli sur l'autre.
+    Un chapitre déjà téléchargé (quelle que soit la source) est ignoré, sauf s'il est demandé en `redo` : il est alors
+    pris sur une source qui ne l'a pas encore. Un chapitre déjà dans une tâche active est toujours ignoré."""
+    d = group_detail(gid)
+    lists = {m['url']: set(m['chapter_list']) for m in d['members']}
+    src = {m['url']: m['source'] for m in d['members']}
+    if prefer is not None and prefer not in lists:
+        raise InvalidInputError('Cette source ne fait pas partie du groupe.')
+    first = prefer or d['preferred']
+    order = [first] + [u for u in lists if u != first]
+    union = set(d['chapters'])
+    redo_set = set(redo)
+    plan: dict[str, list[str]] = {}
+    skipped: list[dict[str, str]] = []
+    for ch in sorted(set(chapters), key=num):
+        if ch not in union:
+            raise InvalidInputError('Actualisez la liste des chapitres avant de télécharger.')
+        st = d['states'][ch]
+        cands = [u for u in order if ch in lists[u]]
+        if st['state'] in (ChapterState.RUNNING, ChapterState.PENDING):
+            skipped.append({'chapter': ch, 'reason': 'déjà dans une tâche active'})
+            continue
+        if st['state'] == ChapterState.DOWNLOADED:
+            if ch not in redo_set:
+                skipped.append({'chapter': ch, 'reason': f'déjà téléchargé ({st["source"]})'})
+                continue
+            cands = [u for u in cands if st['per_source'].get(src[u]) != ChapterState.DOWNLOADED]
+            if not cands:
+                skipped.append({'chapter': ch, 'reason': 'déjà téléchargé, aucune autre source'})
+                continue
+        plan.setdefault(cands[0], []).append(ch)
+    return plan, skipped, order
+
+
+def add_group_jobs(b: JobIn) -> dict[str, Any]:
+    assert b.group is not None
+    plan, skipped, order = plan_group_download(b.group, b.chapters, canon(b.prefer) if b.prefer else None, b.redo)
+    if not plan:
+        raise ConflictError('Rien à télécharger : les chapitres sélectionnés sont déjà téléchargés ou dans une tâche active.')
+    batch = os.urandom(4).hex()
+    ids: list[int] = []
+    with connect() as c:
+        for u in order:  # un job par source ; les jobs d'un même lot partagent `batch`
+            if u in plan:
+                ids.append(
+                    db.insert_job(
+                        c,
+                        u,
+                        ','.join(sorted(plan[u], key=num)),
+                        b.format,
+                        b.lecture,
+                        b.grouping,
+                        b.size if b.grouping == Grouping.BATCHES else None,
+                        batch,
+                    )
+                )
+    for i in ids:
+        _emit_job(i)
+        QUEUE.put(i)
+    return {
+        'id': ids[0],
+        'ids': ids,
+        'batch': batch,
+        'plan': {u: sorted(plan[u], key=num) for u in order if u in plan},
+        'skipped': skipped,
+    }
+
+
+def job_view(row) -> dict[str, Any]:
+    d = dict(row)
+    d['source'] = source_name(d['url'])
+    d['chapter_count'] = len(d['selection'].split(','))
+    try:
+        d['progress'] = json.loads(d['progress']) if d['progress'] else {}
+    except ValueError:
+        d['progress'] = {}
+    return d
+
+
+def list_jobs() -> list[dict[str, Any]]:
+    with connect() as c:
+        titles = db.series_titles(c)
+        out = [job_view(x) for x in db.list_jobs(c)]
+    for d in out:
+        d['title'] = titles.get(d['url']) or d['url']
+    return out
+
+
+def cancel_job(job: int) -> dict[str, JobStatus]:
+    with connect() as c:
+        if not db.cancel_job(c, job):
+            raise NotFoundError('Tâche non active.')
+    with LOCK:
+        if job in PROCESSES:
+            os.killpg(PROCESSES[job].pid, signal.SIGTERM)
+    _emit_job(job)
+    return {'status': JobStatus.CANCELLED}
+
+
+def retry_job(job: int) -> dict[str, int]:
+    """Relance une tâche interrompue, annulée ou en erreur : nouvelle tâche, mêmes options.
+    Les images déjà enregistrées sont reprises par le script."""
+    with connect() as c:
+        row = db.get_job(c, job)
+        if not row:
+            raise NotFoundError('Tâche introuvable.')
+        if row['status'] not in RETRYABLE_JOB_STATUSES:
+            raise ConflictError('Cette tâche ne peut pas être relancée.')
+        new = db.insert_job(c, row['url'], row['selection'], row['format'], row['lecture'], row['grouping'], row['size'])
+    _emit_job(new)
+    QUEUE.put(new)
+    return {'id': new}

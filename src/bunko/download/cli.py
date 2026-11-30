@@ -1,0 +1,115 @@
+"""Ligne de commande : `python -m bunko.download <url de série> --selection 1-10 ...`."""
+
+import argparse
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+from bunko import sources
+from bunko.download.engine import run_grouped, run_per_chapter
+from bunko.download.progress import emit_json, noop
+from bunko.download.selection import parse_selection
+from bunko.download.tracking import load_library
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Télécharge des séries et crée des livres par chapitre ou regroupés.')
+    parser.add_argument('serie', help='URL de la série')
+    parser.add_argument('--debut', type=int, help='premier chapitre inclus')
+    parser.add_argument('--fin', type=int, help='dernier chapitre inclus')
+    parser.add_argument('--chapitres', type=int, nargs='+', help='liste de chapitres précis, par exemple : 77 105 111')
+    parser.add_argument('--selection', help='chapitres et plages, par exemple : 1-10,12,14.5')
+    parser.add_argument('--dossier', type=Path, help='dossier des images (par défaut, propre à la série)')
+    parser.add_argument('--destination', type=Path, help='dossier des livres (par défaut, propre à la série)')
+    parser.add_argument(
+        '--format', choices=('cbz', 'pdf', 'les-deux'), default='les-deux', help='formats à créer (défaut : les-deux)'
+    )
+    parser.add_argument(
+        '--regroupement',
+        choices=('chapitre', 'ensemble', 'lots'),
+        default='chapitre',
+        help='un fichier par chapitre, un seul livre, ou des livres par lots',
+    )
+    parser.add_argument('--taille-lot', type=int, help='nombre de chapitres par livre avec --regroupement lots')
+    parser.add_argument(
+        '--lecture',
+        choices=('webtoon', 'manga'),
+        default='webtoon',
+        help='webtoon : défilement vertical ; manga : pages, sens droite vers gauche (défaut : webtoon)',
+    )
+    parser.add_argument('--pause', type=float, default=0.5, help='secondes entre les requêtes réussies (défaut : 0,5)')
+    parser.add_argument('--remplacer', action='store_true', help='recréer les livres existants')
+    parser.add_argument(
+        '--ignore-error',
+        action='store_true',
+        help='ignorer les images en erreur et créer un livre incomplet avec les pages restantes',
+    )
+    parser.add_argument(
+        '--progress-json', action='store_true', help="écrire la progression en lignes PROGRESS:{json} (utilisé par l'application)"
+    )
+    args = parser.parse_args(argv)
+    if args.regroupement == 'lots' and (args.taille_lot is None or args.taille_lot < 1):
+        parser.error('--regroupement lots nécessite --taille-lot supérieur à zéro')
+    if args.regroupement != 'lots' and args.taille_lot is not None:
+        parser.error('--taille-lot nécessite --regroupement lots')
+    try:
+        series_url, slug = sources.series_url_and_slug(args.serie)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if sum((args.chapitres is not None, args.selection is not None, args.debut is not None or args.fin is not None)) > 1:
+        parser.error('--chapitres, --selection et --debut/--fin sont exclusifs')
+    if (
+        args.debut is not None
+        and args.debut < 0
+        or args.fin is not None
+        and args.fin < 0
+        or args.debut is not None
+        and args.fin is not None
+        and args.fin < args.debut
+        or args.pause < 0
+        or args.chapitres
+        and any(n < 0 for n in args.chapitres)
+    ):
+        parser.error('la plage doit être positive et ordonnée ; la pause doit être positive ou nulle')
+    owner = sources.for_slug(slug)
+    source = args.dossier or owner.images_dir(slug)
+    destination = args.destination or owner.books_dir(slug)
+    print(f'Série : {series_url}', flush=True)
+    try:
+        found = sources.discover(series_url, args.pause)
+        library = load_library()
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f'Erreur lors de la découverte ou de la lecture de la bibliothèque : {exc}', file=sys.stderr)
+        return 1
+    print(f'{len(found)} chapitre(s) trouvé(s) sur le site.', flush=True)
+    if args.selection is not None:
+        try:
+            chapters = parse_selection(args.selection, found)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    elif args.chapitres is not None:
+        requested = list(dict.fromkeys(map(Decimal, args.chapitres)))
+        missing = [number for number in requested if number not in found]
+        if missing:
+            print('Chapitres demandés introuvables : ' + ', '.join(map(str, missing)), file=sys.stderr)
+            return 1
+        chapters = requested
+    else:
+        chapters = [n for n in sorted(found) if (args.debut is None or n >= args.debut) and (args.fin is None or n <= args.fin)]
+    if not chapters:
+        print('Aucun chapitre trouvé dans la plage demandée.', file=sys.stderr)
+        return 1
+    print(f'Images : {source}\nLivres : {destination}\nLecture : {args.lecture}', flush=True)
+    progress = emit_json if args.progress_json else noop
+    if args.regroupement != 'chapitre':
+        return run_grouped(args, sorted(chapters), found, source, destination, slug, series_url, library, progress)
+    return run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress)
+
+
+def run():
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print('\nInterrompu ; relancez la même commande pour reprendre.', file=sys.stderr)
+        sys.exit(130)

@@ -1,7 +1,6 @@
-import { updateSummary } from './download.js';
 import { parseRange } from './logic.js';
 import { openReader } from './reader.js';
-import { app, curProgress, curReadSet, previewOf, shortOf } from './state.js';
+import { app, curProgress, curReadSet, emit, on, previewOf, shortOf, stateOf } from './state.js';
 import { $, $$, el, num, plural, setText } from './util.js';
 
 export const selected = new Set();
@@ -10,27 +9,25 @@ export const STATE_LABEL = {
   telecharge: ['Téléchargé', 'st-done'], 'en-cours': ['En cours', 'st-run'], 'en-attente': ['En attente', 'st-wait'],
   erreur: ['Erreur', 'st-err'], interrompu: ['Interrompu', 'st-err'], incertain: ['À vérifier', 'st-warn'], aucun: ['Nouveau', 'st-new'],
 };
-export function stateOf(n) { return (app.chapterStates[n] || { state: 'aucun' }); }
 
 export function renderChapters() {
   const area = $('#chapters');
   area.replaceChildren();
-  const frag = document.createDocumentFragment();
-  for (const n of app.current.chapters) frag.append(chapterRow(n));
+  const frag = document.createDocumentFragment(), prog = curProgress(), read = curReadSet();
+  for (const n of app.current.chapters) frag.append(chapterRow(n, prog, read));
   area.append(frag);
   renderFilterPills(); applyFilter();
 }
-export function chapterRow(n) {
+export function chapterRow(n, prog = curProgress(), read = curReadSet()) {
   const st = stateOf(n);
   const row = el('div', undefined, 'chap');
   row.dataset.n = n; row.dataset.state = st.state;
   const label = el('label');
   const input = el('input'); input.type = 'checkbox'; input.name = 'chapters'; input.value = n; input.checked = selected.has(n);
-  input.addEventListener('change', () => { input.checked ? selected.add(n) : selected.delete(n); updateSummary(); });
+  input.addEventListener('change', () => { input.checked ? selected.add(n) : selected.delete(n); emit('selection:changed'); });
   label.append(input, el('span', `Chapitre ${n}`));
-  const prog = curProgress();
   if (prog && prog.chapter === n) label.append(el('small', `En cours · page ${prog.page + 1}`, 'chap-meta'));
-  else if (curReadSet()[n]) { row.dataset.read = '1'; label.append(el('small', 'Lu', 'chap-meta')); }
+  else if (read[n]) { row.dataset.read = '1'; label.append(el('small', 'Lu', 'chap-meta')); }
   if (app.current.group && app.current.by_source[n]) {  // disponibilité par source
     const tags = el('span', undefined, 'src-tags');
     for (const src of Object.keys(app.current.by_source[n])) { const t = el('small', shortOf(src), 'src-tag'); t.title = `Disponible sur ${src}`; tags.append(t); }
@@ -100,7 +97,7 @@ export function applyFilter() {
 }
 $('#filter').addEventListener('input', applyFilter);
 
-export function syncChecks() { for (const i of $$('#chapters input')) i.checked = selected.has(i.value); updateSummary(); }
+export function syncChecks() { for (const i of $$('#chapters input')) i.checked = selected.has(i.value); emit('selection:changed'); }
 $('#sel-all').onclick = () => { visibleChapters().forEach(n => selected.add(n)); syncChecks(); };
 $('#sel-none').onclick = () => { selected.clear(); syncChecks(); };
 $('#sel-new').onclick = () => {
@@ -124,6 +121,8 @@ $('#range-apply').onclick = applyRange;
 $('#range').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyRange(); } });
 
 export function updateStates() {
-  for (const l of $$('#chapters .chap')) l.replaceWith(chapterRow(l.dataset.n));
+  const prog = curProgress(), read = curReadSet();
+  for (const l of $$('#chapters .chap')) l.replaceWith(chapterRow(l.dataset.n, prog, read));
   renderFilterPills(); applyFilter();
 }
+on('reader:closed', () => { if (app.current) updateStates(); });

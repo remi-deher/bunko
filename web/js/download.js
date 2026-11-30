@@ -1,9 +1,7 @@
 import { api, post, quiet } from './api.js';
-import { selected, stateOf, syncChecks } from './chapters.js';
-import { refreshJobs } from './jobs.js';
+import { selected, syncChecks } from './chapters.js';
 import { buildPlan, describe, planText } from './logic.js';
-import { refreshCurrentSeries, showSeries } from './series.js';
-import { app, detailPath, sameSeries, shortOf } from './state.js';
+import { app, detailPath, emit, on, sameSeries, shortOf, stateOf } from './state.js';
 import { S } from './store.js';
 import { $, $$, el, num, plural, setText } from './util.js';
 
@@ -50,7 +48,7 @@ export async function choosePreferred(url) {
   try {
     await post(`/api/groups/${target.id}/preferred`, { url });
     const d = await api(detailPath(target));
-    if (app.current && sameSeries(app.current, d)) { const keep = new Set(selected); showSeries(d); keep.forEach(n => d.chapters.includes(n) && selected.add(n)); syncChecks(); }
+    if (app.current && sameSeries(app.current, d)) { const keep = new Set(selected); emit('series:show', d); keep.forEach(n => d.chapters.includes(n) && selected.add(n)); syncChecks(); }
   } catch (err) { setText('#job-status', err.message); renderPrefSource(); }
 }
 export function updateSummary() {
@@ -89,6 +87,7 @@ export function updateSummary() {
   warn.textContent = bits.join(' ');
 }
 $('#redo').addEventListener('change', updateSummary);
+on('selection:changed', updateSummary);
 $$('#job-form input[type=radio], #size').forEach(i => i.addEventListener('input', () => { updateSummary(); savePrefs(); }));
 
 $('#job-form').addEventListener('submit', async e => {
@@ -105,13 +104,13 @@ $('#job-form').addEventListener('submit', async e => {
       : { ...base, url: app.current.url };
     const r = await post('/api/jobs', body);
     setText('#job-status', '');
-    await refreshJobs(true);
+    emit('jobs:refresh');
     const status = $('#job-status');
     const ids = r.ids || [r.id];
     let msg = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}). ` : `Tâche n°${r.id} ajoutée. `;
     if (r.skipped && r.skipped.length) msg += `${plural(r.skipped.length, 'chapitre ignoré', 'chapitres ignorés')}. `;
     status.replaceChildren(el('span', msg));
     const a = el('a', 'Suivre dans Téléchargements'); a.href = '#/telechargements'; status.append(a);
-    refreshCurrentSeries();
+    emit('series:refresh');
   } catch (err) { setText('#job-status', err.message); } finally { button.disabled = false; }
 });

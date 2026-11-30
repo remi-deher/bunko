@@ -12,11 +12,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 from PIL import Image
-from rayon import sources
-from rayon.download import cli, http, tracking
-from rayon.download.progress import apply_event
-from rayon.download.selection import chapter_label, grouped_name, label_number, parse_selection
-from rayon.sources.base import Source
+from bunko import sources
+from bunko import http
+from bunko.download import cli, tracking
+from bunko.download.progress import apply_event
+from bunko.download.selection import chapter_label, grouped_name, label_number, parse_selection
+from bunko.sources.base import Source
 
 BASE = 'https://demo-dl.example'
 

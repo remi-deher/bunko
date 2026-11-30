@@ -6,11 +6,11 @@ export const S = { progress: {}, read: {}, seen: {}, prefs: {}, settings: {} };
 export async function loadState() {
   try { Object.assign(S, await api('/api/state')); } catch { /* base indisponible : l’interface reste utilisable sans mémoire */ return; }
   // Migration unique : anciennes données gardées dans le navigateur
-  const old = { progress: 'rayon-progress', read: 'rayon-read', seen: 'rayon-seen', prefs: 'rayon-prefs' }, blob = {};
+  const old = { progress: 'bunko-progress', read: 'bunko-read', seen: 'bunko-seen', prefs: 'bunko-prefs' }, blob = {};
   let found = false;
   for (const [k, key] of Object.entries(old)) { try { const v = JSON.parse(localStorage.getItem(key)); if (v && typeof v === 'object') { blob[k] = v; found = true; } } catch { /* ignoré */ } }
   const settings = {};
-  for (const [k, key] of [['theme', 'rayon-theme'], ['sort', 'rayon-sort'], ['mode', 'rayon-mode']]) {
+  for (const [k, key] of [['theme', 'bunko-theme'], ['sort', 'bunko-sort'], ['mode', 'bunko-mode']]) {
     const raw = localStorage.getItem(key); if (raw === null) continue;
     try { settings[k] = JSON.parse(raw); } catch { settings[k] = raw; }
     found = true;
@@ -20,7 +20,7 @@ export async function loadState() {
   try {
     await post('/api/state/import', blob);
     Object.assign(S, await api('/api/state'));
-    for (const key of [...Object.values(old), 'rayon-theme', 'rayon-sort', 'rayon-mode']) localStorage.removeItem(key);
+    for (const key of [...Object.values(old), 'bunko-theme', 'bunko-sort', 'bunko-mode']) localStorage.removeItem(key);
   } catch { /* la migration sera retentée au prochain chargement */ }
 }
 export const setSetting = (key, value) => { S.settings[key] = value; quiet(post('/api/state/settings', { key, value })); };

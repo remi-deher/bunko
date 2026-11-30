@@ -41,7 +41,7 @@ test('chaque import pointe vers un module existant qui exporte ce nom', () => {
 
 test('aucun nom exporté par un autre module n’est utilisé sans être importé', () => {
   // Faux positifs connus : un paramètre / une clé d'objet qui porte le même nom qu'un export.
-  const allowed = { 'components.js': ['selected'], 'groups.js': ['selected'], 'logic.js': ['stateOf', 'shortOf'] };
+  const allowed = { 'components.js': ['selected'], 'groups.js': ['selected'], 'follow.js': ['quiet'], 'logic.js': ['stateOf', 'shortOf', 'S'] };
   const owners = {};
   for (const f of files) for (const n of exported[f]) (owners[n] ||= []).push(f);
   for (const f of files) {
@@ -72,6 +72,22 @@ test('main.js est le seul point d’entrée de index.html et importe toutes les 
   assert.match(html, /<script type="module" src="\/js\/main\.js"><\/script>/);
   const reachable = new Set(['main.js']);
   for (const f of reachable) for (const { from } of importsOf(sources[f])) reachable.add(from);
-  const orphans = files.filter((f) => !reachable.has(f));
+  // login.js est le point d'entrée de login.html, indépendant de l'application.
+  const orphans = files.filter((f) => !reachable.has(f) && f !== 'login.js');
   assert.deepEqual(orphans, [], `modules jamais chargés depuis main.js : ${orphans.join(', ')}`);
+});
+
+test('aucune dépendance circulaire entre modules ES', () => {
+  const deps = Object.fromEntries(files.map((f) => [f, importsOf(sources[f]).map((i) => i.from)]));
+  const visited = new Set();
+  const visit = (node, stack) => {
+    if (stack.includes(node)) {
+      const cycle = [...stack.slice(stack.indexOf(node)), node].join(' → ');
+      assert.fail(`dépendance circulaire détectée : ${cycle}`);
+    }
+    if (visited.has(node)) return;
+    visited.add(node);
+    for (const next of deps[node] || []) visit(next, [...stack, node]);
+  };
+  for (const f of files) visit(f, []);
 });

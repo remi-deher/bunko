@@ -1,4 +1,4 @@
-"""Faux téléchargeur (rayon.download) pour les tests : imite ses lignes de sortie et ses événements PROGRESS."""
+"""Faux téléchargeur (bunko.download) pour les tests : imite ses lignes de sortie et ses événements PROGRESS."""
 
 import sys, time, json, os
 

@@ -1,21 +1,23 @@
 #!/bin/sh
+# Lance Bunko en local : Docker Compose si disponible, sinon `docker run` avec les mêmes réglages.
 set -eu
 cd "$(dirname "$0")/.."
-mkdir -p data "$HOME/Mangas" "$HOME/Overgeared" "$HOME/Overgeared-livres"
-if docker container inspect rayon >/dev/null 2>&1; then
-  image=$(docker inspect --format '{{.Config.Image}}' rayon)
-  if [ "$image" != rayon-local ]; then
-    echo "Un autre conteneur nommé rayon existe déjà ; choisissez un autre nom." >&2
-    exit 1
-  fi
-  docker start rayon >/dev/null
-  printf 'Rayon : http://127.0.0.1:8000\n'
-  exit 0
+[ -f .env ] || printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
+set -a
+. ./.env
+set +a
+
+if docker compose version >/dev/null 2>&1; then
+  docker compose up -d --build
+else
+  docker build -t bunko-local .
+  docker rm -f bunko >/dev/null 2>&1 || true
+  mkdir -p "${BUNKO_DATA_DIR:-./data}" "${BUNKO_LIBRARY_DIR:-./library}"
+  docker run -d --name bunko --init --restart unless-stopped --shm-size 1g \
+    -p "${BUNKO_BIND:-127.0.0.1}:${BUNKO_PORT:-8000}:8000" \
+    -e PUID="${PUID:-1000}" -e PGID="${PGID:-1000}" -e BUNKO_PASSWORD="${BUNKO_PASSWORD:-}" \
+    -v "$(cd "${BUNKO_DATA_DIR:-./data}" && pwd):/data" -v "$(cd "${BUNKO_LIBRARY_DIR:-./library}" && pwd):/library" \
+    bunko-local >/dev/null
 fi
-docker build -t rayon-local .
-docker run -d --name rayon --restart unless-stopped --user "$(id -u):$(id -g)" --shm-size 1g -p 127.0.0.1:8000:8000 \
-  -v "$PWD/data:/data" -v "$HOME/Mangas:/home/manga/Mangas" \
-  -v "$HOME/Overgeared:/home/manga/Overgeared" -v "$HOME/Overgeared-livres:/home/manga/Overgeared-livres" \
-  -v "$HOME/.local/share/mangas-origines/bibliotheque.json:/import/bibliotheque.json:ro" \
-  -e MANGA_IMPORT_LIBRARY=/import/bibliotheque.json rayon-local
-printf '\nRayon : http://127.0.0.1:8000\n'
+printf '\nBunko : http://127.0.0.1:%s\n' "${BUNKO_PORT:-8000}"
+printf 'Mot de passe : BUNKO_PASSWORD du fichier .env, sinon dans data/.password (ou `docker logs bunko`).\n'

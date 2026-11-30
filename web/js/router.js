@@ -3,7 +3,7 @@ import { loadSeriesList } from './library.js';
 import { warmSearch } from './search.js';
 import { openGroup, openSeries } from './series.js';
 import { setPageTitle } from './shell.js';
-import { app } from './state.js';
+import { app, on } from './state.js';
 import { $, $$, setText } from './util.js';
 
 export const routes = ['decouvrir', 'bibliotheque', 'serie', 'groupe', 'telechargements'];
@@ -18,7 +18,7 @@ export function go() {
   if (a11yFocus) $(`#view-${viewOf(route)} h1`).focus({ preventScroll: true });
   a11yFocus = true;
   window.scrollTo(0, 0);
-  setPageTitle({ decouvrir: 'Rayon — votre bibliothèque', bibliotheque: 'Bibliothèque — Rayon', telechargements: 'Téléchargements — Rayon', serie: 'Série — Rayon', groupe: 'Série — Rayon' }[route]);
+  setPageTitle({ decouvrir: 'Bunko — votre bibliothèque', bibliotheque: 'Bibliothèque — Bunko', telechargements: 'Téléchargements — Bunko', serie: 'Série — Bunko', groupe: 'Série — Bunko' }[route]);
   if (route === 'decouvrir') {
     warmSearch();
     if (app.pendingSearch) { $('#query').value = app.pendingSearch; app.pendingSearch = null; $('#search-form').requestSubmit(); }
@@ -40,3 +40,4 @@ export function go() {
 let a11yFocus = false;
 
 addEventListener('hashchange', go);
+on('route:reload', go);

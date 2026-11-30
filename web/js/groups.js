@@ -1,18 +1,16 @@
 import { api, post } from './api.js';
 import { ask } from './components.js';
-import { reloadLibrary, twinOf } from './library.js';
-import { go } from './router.js';
-import { app, groupLink, seriesLink } from './state.js';
+import { app, emit, fetchLibrary, groupLink, seriesLink, twinOf } from './state.js';
 import { $, el, plural, titleKey } from './util.js';
 
 /* ---------- Groupes : relier les fiches d’une même série (rien n’est fusionné ni supprimé) ---------- */
 
 export async function afterGroupChange() {
-  await reloadLibrary();
+  await fetchLibrary();
   if (app.current && !app.current.group && !$('#view-serie').hidden) {
     const d = await api('/api/series/detail?' + new URLSearchParams({ url: app.current.url }));
     app.current = d; showOtherSource(d);
-  } else if (app.current && app.current.group && !$('#view-serie').hidden) { app.current = null; go(); }  // fiche unifiée : recharge les membres
+  } else if (app.current && app.current.group && !$('#view-serie').hidden) { app.current = null; emit('route:reload'); }  // fiche unifiée : recharge les membres
 }
 export async function linkSeries(row, preselect, open) {
   const cands = app.libRows.filter(r => r.source !== row.source && !r.group_id && r.url !== row.url);
@@ -26,7 +24,7 @@ export async function linkSeries(row, preselect, open) {
   if (!r.ok) return;
   try {
     const g = await post('/api/groups', { urls: [row.url, r.value] });
-    if (open) { await reloadLibrary(); location.hash = groupLink(g.id); } else await afterGroupChange();
+    if (open) { await fetchLibrary(); location.hash = groupLink(g.id); } else await afterGroupChange();
   }
   catch (err) { await ask({ title: 'Impossible de rassembler', text: err.message, ok: 'Fermer', info: true }); }
 }
@@ -55,7 +53,7 @@ export async function unlinkSeries(row) {
   if (!r.ok) return;
   try {
     await api('/api/groups/' + row.group_id, { method: 'DELETE' });
-    if (app.current && app.current.group && app.current.id === row.group_id) { await reloadLibrary(); location.hash = seriesLink(app.current.url); }  // retour à la fiche de la source préférée
+    if (app.current && app.current.group && app.current.id === row.group_id) { await fetchLibrary(); location.hash = seriesLink(app.current.url); }  // retour à la fiche de la source préférée
     else await afterGroupChange();
   }
   catch (err) { await ask({ title: 'Impossible de dissocier', text: err.message, ok: 'Fermer', info: true }); }

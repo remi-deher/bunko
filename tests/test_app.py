@@ -3,6 +3,7 @@ from pathlib import Path
 
 TMP = tempfile.mkdtemp()
 os.environ.update(
+    BUNKO_AUTH='off',
     HOME=TMP,
     MANGA_DATA=str(Path(TMP) / 'data'),
     MANGA_IMPORT_LIBRARY=str(Path(TMP) / 'none.json'),
@@ -11,13 +12,13 @@ os.environ.update(
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 from fastapi.testclient import TestClient
 import queue, subprocess, threading
-from rayon import db as database, sources
-from rayon.api.app import app
-from rayon.browser.client import BrowserWorker
-from rayon.download import http
-from rayon.naming import slug_title
-from rayon.services import library, refresh, search as search_service
-from rayon.services import lookup as lookup_service
+from bunko import db as database, sources
+from bunko.api.app import app
+from bunko.browser.client import BrowserWorker
+from bunko import http
+from bunko.naming import slug_title
+from bunko.services import library, refresh, search as search_service
+from bunko.services import lookup as lookup_service
 
 URL = 'https://mangas-origines.fr/oeuvre/demo/'
 CH = ['1', '2', '3', '10', '10.5']
@@ -366,7 +367,7 @@ class ZState(unittest.TestCase):
         self.assertEqual(d['progress'][u]['chapter'], '4')
         self.assertEqual(d['progress'][u]['page'], 0)
         self.assertEqual(d['read'][u], {'3': 1, '4': 1})
-        self.assertEqual(self.c.post('/api/state/progress', json={'url': u, 'kind': 'bad', 'name': '1'}).status_code, 400)
+        self.assertEqual(self.c.post('/api/state/progress', json={'url': u, 'kind': 'bad', 'name': '1'}).status_code, 422)
         self.assertEqual(
             self.c.post('/api/state/progress', json={'url': u, 'kind': 'book', 'name': '1', 'chapter': 'x'}).status_code, 422
         )
@@ -383,7 +384,7 @@ class ZState(unittest.TestCase):
         self.assertEqual(p[u]['format'], 'pdf')
         self.assertEqual(p['*']['size'], 5)
         self.assertEqual(
-            self.c.post('/api/state/prefs', json={'url': u, 'lecture': 'x', 'format': 'pdf', 'grouping': 'lots'}).status_code, 400
+            self.c.post('/api/state/prefs', json={'url': u, 'lecture': 'x', 'format': 'pdf', 'grouping': 'lots'}).status_code, 422
         )
         self.assertEqual(self.c.post('/api/state/settings', json={'key': 'theme', 'value': 'dark'}).status_code, 200)
         self.assertEqual(self.c.get('/api/state').json()['settings']['theme'], 'dark')
@@ -500,7 +501,7 @@ class ZGroupsN(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import re
-        from rayon.sources.base import Source
+        from bunko.sources.base import Source
 
         class Demo(Source):
             id = 'demo'
@@ -774,7 +775,7 @@ class ZGroups(unittest.TestCase):
             self.assertEqual(run(['99']).status_code, 400)
             self.assertEqual(run(['1']).status_code, 409)  # tout est déjà téléchargé
             self.assertEqual(run(['2'], prefer='https://mangas-origines.fr/oeuvre/autre/').status_code, 400)
-            self.assertEqual(run(['2'], format='zip').status_code, 400)
+            self.assertEqual(run(['2'], format='zip').status_code, 422)
             self.assertEqual(self.c.post('/api/jobs', json={'group': 99999, 'chapters': ['1'], **opts}).status_code, 404)
             self.assertEqual(self.c.post('/api/jobs', json={'chapters': ['1'], **opts}).status_code, 400)
         finally:

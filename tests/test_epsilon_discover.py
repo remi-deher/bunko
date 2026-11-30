@@ -4,7 +4,7 @@ import sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
-from rayon.sources.epsilonsoft import session as E
+from bunko.sources.epsilonsoft import session as E
 
 
 class Clock:
