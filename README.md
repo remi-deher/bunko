@@ -47,7 +47,15 @@ src/rayon/
 ├─ download/   moteur de téléchargement (python -m rayon.download), livres CBZ/PDF, suivi, progression
 ├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
 └─ sources/    un module par site (Mangas Origines, EpsilonSoft)
+web/
+├─ index.html  css/style.css
+└─ js/         modules ES sans étape de build (main.js est le point d'entrée)
+   ├─ util.js api.js store.js state.js shell.js components.js   outils, appels API, état persistant et partagé
+   ├─ router.js                                                  routage par ancre (#/decouvrir, #/serie/…, #/groupe/…)
+   └─ search.js library.js series.js chapters.js download.js refresh.js groups.js books.js jobs.js reader.js   une vue par fichier
 ```
+
+Côté interface, l'état d'exécution partagé est l'objet `app` de `state.js` (fiche affichée, bibliothèque, sources) ; l'état persistant (progression, chapitres lus, réglages) est `S` dans `store.js`.
 
 Dépendances à sens unique : `api → services → db / sources / download`. La progression d'un téléchargement n'est plus lue dans le texte de sortie : le moteur appelle un rappel `progress(event='chapter'|'image', …)` et, avec `--progress-json`, l'écrit en lignes `PROGRESS:{json}` que l'application relit. Les services lèvent `AppError(status, message)` ; l'API la convertit en réponse HTTP. `python -m rayon` lance le serveur (`--host`, `--port`).
 

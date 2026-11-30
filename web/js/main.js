@@ -1,0 +1,13 @@
+import { refreshJobs } from './jobs.js';
+import { go } from './router.js';
+import { applyTheme } from './shell.js';
+import { loadSources } from './state.js';
+import { S, loadState } from './store.js';
+import { $ } from './util.js';
+
+Promise.all([loadState(), loadSources()]).then(() => {
+  applyTheme(S.settings.theme || 'auto');
+  $('#lib-sort').value = S.settings.sort || 'recent';
+  go();
+  refreshJobs(true);
+});
