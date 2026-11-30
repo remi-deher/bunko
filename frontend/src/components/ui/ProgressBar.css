@@ -1,0 +1,9 @@
+.progress { position: relative; overflow: hidden; border-radius: var(--radius-pill); background: var(--line); }
+.progress--sm { height: 5px; }
+.progress--md { height: 8px; }
+.progress--lg { height: 12px; }
+.progress__fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .35s var(--ease); }
+.progress--brand { background: #ffffff22; }
+.progress--brand .progress__fill { background: linear-gradient(90deg, #b8df74, var(--brand)); }
+.progress--unknown .progress__fill { background: repeating-linear-gradient(45deg, #ffffff30 0 10px, transparent 10px 20px) var(--brand); background-size: 28px 28px; animation: progress-stripe 1s linear infinite; }
+@keyframes progress-stripe { to { background-position: 28px 0; } }

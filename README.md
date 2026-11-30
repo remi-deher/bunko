@@ -136,7 +136,7 @@ Collez [`deploy/truenas/compose.yaml`](deploy/truenas/compose.yaml) dans *Apps �
 
 ```mermaid
 flowchart LR
-    UI["Interface web<br/>(modules ES, sans build)"] -->|HTTP + SSE| API["api/<br/>routeurs FastAPI"]
+    UI["Interface web<br/>(Preact + Vite)"] -->|HTTP + SSE| API["api/<br/>routeurs FastAPI"]
     API --> SVC["services/<br/>logique métier"]
     SVC --> DB[("SQLite<br/>db.py")]
     SVC --> SRC["sources/<br/>un module par site"]
@@ -157,6 +157,7 @@ Les dépendances sont orientées dans un seul sens : `api → services → db / 
 | [Configuration](docs/configuration.md) | Variables d'environnement, authentification, reprise d'un ancien suivi |
 | [Déploiement](docs/deploiement.md) | Docker, proxy HTTPS, TrueNAS |
 | [Architecture](docs/architecture.md) | Couches, composants réutilisables |
+| [Interface](docs/interface.md) | Composants, échelle de valeurs, ajout d'une page |
 | [Ajouter une source](docs/sources.md) | Écriture du module d'un nouveau site |
 | [Développement](docs/developpement.md) | Tests, style, intégration continue, publication |
 
@@ -166,6 +167,7 @@ Les dépendances sont orientées dans un seul sens : `api → services → db / 
 .venv/bin/pip install -r requirements.txt -r requirements-browser.txt -r requirements-dev.txt -e .
 .venv/bin/python -m unittest discover -s tests      # tests Python
 node --test tests/js/*.test.mjs                     # tests de l'interface (Node.js 22.7 ou plus récent)
+(cd frontend && npm ci && npm run build)            # construction de l'interface (frontend/dist/)
 .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
 ```
 

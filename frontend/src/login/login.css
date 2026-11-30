@@ -1,0 +1,4 @@
+body { display: grid; place-items: center; min-height: 100vh; padding: var(--space-4); }
+.login { display: grid; gap: var(--space-6); width: min(380px, 100%); }
+.login__form { display: grid; gap: var(--space-4); }
+.login__form h1 { font-size: var(--text-xl); }

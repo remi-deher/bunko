@@ -1,0 +1,33 @@
+.media-card {
+  position: relative; display: flex; gap: var(--space-4); min-width: 0;
+  padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--surface); box-shadow: var(--shadow-md);
+}
+.media-card--compact { gap: var(--space-3); padding: var(--space-3) var(--space-4); box-shadow: none; }
+.media-card--highlight { border-color: var(--selected-line); }
+.media-card__body { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-width: 0; }
+.media-card__head { display: flex; align-items: flex-start; gap: var(--space-3); }
+.media-card__titles { display: grid; gap: var(--space-1); flex: 1; min-width: 0; }
+.media-card__title { font-family: var(--font-sans); font-size: var(--text-base); font-weight: var(--weight-bold); line-height: 1.3; overflow-wrap: anywhere; }
+.media-card__title a { color: inherit; text-decoration: none; }
+.media-card__title a:hover { text-decoration: underline; }
+.media-card p { font-size: var(--text-sm); }
+.media-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: auto; padding-top: var(--space-1); }
+
+/* Carte entièrement cliquable : le lien du titre couvre la carte, les boutons restent au-dessus. */
+.media-card--link { transition: transform var(--dur-fast) var(--ease); }
+.media-card--link:hover, .media-card--link:focus-within { transform: translateY(-2px); }
+.media-card--link .media-card__title a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.media-card--link .media-card__actions, .media-card--link button { position: relative; z-index: 1; }
+
+/* Variante sombre (tâche en cours) */
+.media-card--dark { padding: var(--space-5); gap: var(--space-5); border: 0; border-radius: var(--radius-xl); background: var(--hero-gradient); color: #fff; }
+.media-card--dark .media-card__title { font-family: var(--font-serif); font-size: var(--text-xl); font-weight: 700; }
+.media-card--dark p { color: #bcd1b8; }
+.media-card--dark .cover { background: #2f5a43; box-shadow: 0 12px 28px #0006; }
+.media-card--dark .cover__initial { color: var(--brand); }
+.media-card--dark a:focus-visible, .media-card--dark button:focus-visible { outline-color: var(--brand); }
+
+@media (max-width: 520px) {
+  .media-card--dark { flex-direction: column; padding: var(--space-4); }
+}

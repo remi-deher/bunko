@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary, libraryFilter, parseRange, pathCrumbs, planText, quietValue, relTime, splitQuiet } from '../../web/js/logic.js';
-import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../web/js/util.js';
+import { activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary, libraryFilter, parseRange, pathCrumbs, planText, quietValue, relTime, splitQuiet } from '../../frontend/src/lib/logic.js';
+import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
 
 test('plural accorde le mot au nombre', () => {
   assert.equal(plural(0, 'chapitre', 'chapitres'), '0 chapitre');

@@ -24,6 +24,13 @@ def setUpModule():
 
 PASSWORD = 'un-bon-mot-de-passe'
 
+# Interface construite factice : les tests ne dépendent pas d'un `npm run build`.
+WEB = Path(tempfile.mkdtemp())
+(WEB / 'assets').mkdir()
+(WEB / 'index.html').write_text('<!doctype html><title>Bunko</title>')
+(WEB / 'login.html').write_text('<!doctype html><title>Connexion</title>')
+(WEB / 'assets' / 'login-abc123.js').write_text('// connexion')
+
 
 def make_auth(**overrides) -> AuthConfig:
     return AuthConfig(enabled=True, password=PASSWORD, secret=b'cle-de-test', **overrides)
@@ -95,7 +102,7 @@ class Throttle(unittest.TestCase):
 
 class Guard(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(create_app(make_auth()), follow_redirects=False)
+        self.client = TestClient(create_app(make_auth(), web_dir=WEB), follow_redirects=False)
 
     def login(self, password=PASSWORD):
         return self.client.post('/api/auth/login', json={'password': password})
@@ -108,12 +115,12 @@ class Guard(unittest.TestCase):
         r = self.client.get('/')
         self.assertEqual(r.status_code, 303)
         self.assertTrue(r.headers['location'].startswith('/login.html?next='))
-        self.assertEqual(self.client.get('/js/main.js').status_code, 303)
+        self.assertEqual(self.client.get('/index.html').status_code, 303)
 
     def test_public_routes(self):
         self.assertEqual(self.client.get('/healthz').json(), {'status': 'ok'})
         self.assertEqual(self.client.get('/login.html').status_code, 200)
-        self.assertEqual(self.client.get('/js/login.js').status_code, 200)
+        self.assertEqual(self.client.get('/assets/login-abc123.js').status_code, 200)
         self.assertEqual(self.client.get('/api/auth/session').json(), {'auth': True, 'authenticated': False})
 
     def test_wrong_password(self):
@@ -155,6 +162,16 @@ class Disabled(unittest.TestCase):
         client = TestClient(create_app(AuthConfig.disabled()))
         self.assertEqual(client.get('/api/state').status_code, 200)
         self.assertEqual(client.get('/api/auth/session').json(), {'auth': False, 'authenticated': True})
+
+
+class MissingInterface(unittest.TestCase):
+    def test_explains_how_to_build_and_keeps_api(self):
+        client = TestClient(create_app(AuthConfig.disabled(), web_dir=Path(tempfile.mkdtemp())))
+        r = client.get('/')
+        self.assertEqual(r.status_code, 503)
+        self.assertIn('npm run build', r.text)
+        self.assertEqual(client.get('/api/inconnu').status_code, 404)
+        self.assertEqual(client.get('/healthz').json(), {'status': 'ok'})
 
 
 if __name__ == '__main__':

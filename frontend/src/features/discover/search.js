@@ -1,0 +1,78 @@
+import { signal } from '@preact/signals';
+import { api, post, quiet } from '../../lib/api.js';
+import { plural, titleKey } from '../../lib/util.js';
+import { ensureLibrary, libRows, sources } from '../../state/app.js';
+
+/* ---------- Recherche : une requête par source, résultats regroupés par titre ---------- */
+// search.value : null (accueil) ou { q, state: {id: 'ok'|'ko'}, errors, info, groups: Map, rev }
+export const search = signal(null);
+let seq = 0, lastQuery = '', lastWarm = 0;
+
+// Un navigateur de source met ~8 s à démarrer : on le prépare dès que l’utilisateur arrive sur la page.
+export function warmSearch() { if (Date.now() - lastWarm < 120000) return; lastWarm = Date.now(); quiet(post('/api/search/warmup')); }
+
+/* Recherches récentes (mémorisées dans ce navigateur) */
+const RECENT_KEY = 'bunko-recent';
+export function readRecent() { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 6) : []; } catch { return []; } }
+function remember(q) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...readRecent().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch { /* stockage indisponible */ } }
+
+const searchSources = () => sources.value.map(s => [s.id, s.name]);
+const bump = s => { if (search.value === s) search.value = { ...s }; };
+
+export function resetSearch() { seq++; search.value = null; }
+
+export function runSearch(q) {
+  q = q.trim();
+  if (q.length < 2) return;
+  const key = q.toLowerCase(), mySeq = ++seq;
+  const fresh = key === lastQuery;  // même requête relancée : on contourne la mémoire courte
+  lastQuery = key; warmSearch(); remember(q);
+  const s = { q, state: {}, errors: {}, info: {}, groups: new Map() };
+  search.value = s;
+  ensureLibrary().then(() => { if (mySeq === seq) bump(search.value); });  // repère les séries déjà en bibliothèque ou groupées
+  for (const [id, name] of searchSources()) fetchSource(id, name, mySeq, fresh);
+}
+
+function fetchSource(id, name, mySeq, fresh) {
+  const s = search.value, params = { q: s.q, ...(fresh ? { fresh: 'true' } : {}) };
+  return api(`/api/search/${id}?` + new URLSearchParams(params))
+    .catch(err => ({ name, ok: false, count: 0, results: [], error: err.message }))
+    .then(d => { if (mySeq === seq) applySource(search.value, id, d); });  // sinon : une recherche plus récente a pris la place
+}
+
+// Relance une seule source (en panne) sans toucher aux résultats des autres.
+export function retrySource(id) {
+  const s = search.value; if (!s) return;
+  const name = (searchSources().find(([i]) => i === id) || [])[1];
+  delete s.state[id]; delete s.errors[id]; delete s.info[id];
+  for (const [k, g] of s.groups) { g.items = g.items.filter(i => i.source !== name); if (!g.items.length) s.groups.delete(k); }
+  bump(s);
+  fetchSource(id, name, seq, true);
+}
+
+function applySource(s, id, d) {
+  s.info[id] = d.ok ? `${plural(d.count, 'résultat', 'résultats')}${d.ms === undefined ? '' : d.cached ? ' · instantané' : ` · ${(d.ms / 1000).toFixed(1).replace('.', ',')} s`}` : 'indisponible';
+  s.state[id] = d.ok ? 'ok' : 'ko'; s.errors[id] = d.error;
+  if (d.ok) for (const item of d.results) {
+    const key = titleKey(item.title); if (!key) continue;
+    let g = s.groups.get(key);
+    if (!g) { g = { title: item.title, items: [] }; s.groups.set(key, g); }
+    if (!g.items.some(x => x.url === item.url)) g.items.push(item);
+  }
+  bump(s);
+}
+
+// Groupes triés : plusieurs sources d’abord, puis titres commençant par la recherche, puis ordre alphabétique.
+export function sortedGroups(s) {
+  const qk = titleKey(s.q);
+  const groups = [...s.groups.values()].map(g => ({
+    ...g, sources: [...new Set(g.items.map(i => i.source))], inLib: g.items.map(i => libRows.value.find(r => r.url === i.url)),
+  }));
+  return groups.sort((a, b) => ((b.sources.length > 1) - (a.sources.length > 1))
+    || (titleKey(b.title).startsWith(qk) - titleKey(a.title).startsWith(qk))
+    || a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
+}
+export const RESULT_FILTERS = [
+  ['all', 'Toutes', () => true], ['multi', 'Plusieurs sources', g => g.sources.length > 1],
+  ['new', 'Pas encore ajoutées', g => !g.inLib.some(Boolean)], ['lib', 'Déjà en bibliothèque', g => g.inLib.some(Boolean)],
+];

@@ -1,0 +1,9 @@
+.empty {
+  grid-column: 1 / -1; width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
+  padding: var(--space-9) var(--space-6); text-align: center;
+  border: 1px dashed var(--line); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+.empty__title { color: var(--text); font-size: var(--text-base); font-weight: var(--weight-bold); }
+.empty__text { max-width: 48ch; }
+.empty .btn { margin-top: var(--space-3); }

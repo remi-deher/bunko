@@ -1,0 +1,4 @@
+.panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+.panel--md { padding: var(--space-4); }
+.panel--lg { padding: var(--space-6); }
+@media (max-width: 800px) { .panel--lg { padding: var(--space-4); } }
