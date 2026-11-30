@@ -7,6 +7,7 @@ import time
 from urllib.parse import urlparse
 from rayon.browser.session import BrowserSession
 from rayon.download.images import atomic_target, valid_image
+from rayon.download.progress import noop
 
 
 class EpsilonSession:
@@ -95,7 +96,8 @@ class EpsilonSession:
             else: raise RuntimeError('échec du chargement de la page suivante')
         raise RuntimeError('limite de pagination atteinte')
 
-    def capture(self,url,folder,limit=None):
+    def capture(self,url,folder,limit=None,progress=None):
+        progress=progress or noop
         self.navigate(url);time.sleep(6)
         height=2400
         self.browser.set_viewport(1280, height)
@@ -113,7 +115,7 @@ class EpsilonSession:
         for index,node in enumerate(nodes,1):
             path=folder/f'{index:03d}.png'
             if path.is_file() and valid_image(path):
-                images.append(path);print(f'  {index:03d}/{len(nodes):03d} : déjà présente',flush=True);continue
+                images.append(path);print(f'  {index:03d}/{len(nodes):03d} : déjà présente',flush=True);progress(event='image',image=index,images=len(nodes));continue
             try:
                 raw, height = self.browser.capture_stable_canvas(node, viewport_height=height)
             except RuntimeError as exc:
@@ -121,6 +123,7 @@ class EpsilonSession:
             atomic_target(path, lambda temp: temp.write_bytes(raw))
             images.append(path)
             print(f'  {index:03d}/{len(nodes):03d} : enregistrée',flush=True)
+            progress(event='image',image=index,images=len(nodes))
         return images,0
 
 _session=None

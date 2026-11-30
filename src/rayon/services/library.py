@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from rayon import sources
 from rayon.config import DATA, import_library_path
 from rayon.db import connect
-from rayon.download import engine as core
+from rayon.download.selection import chapter_label
 from rayon.errors import AppError
 from rayon.naming import clean_title, legacy_slug_title, num, slug_title
 from rayon.services.covers import cache_cover
@@ -29,14 +29,14 @@ def source_name(url):
 def canon(url):
     """Adresse canonique d'une série ; 400 si elle n'est reconnue par aucune source."""
     try:
-        return core.series_url_and_slug(url)[0]
+        return sources.series_url_and_slug(url)[0]
     except ValueError as e:
         raise AppError(400, str(e))
 
 
 def book_dir(url):
     try:
-        _, slug = core.series_url_and_slug(url)
+        _, slug = sources.series_url_and_slug(url)
     except ValueError as e:
         raise AppError(400, str(e))
     return sources.for_slug(slug).books_dir(slug)
@@ -66,7 +66,7 @@ def tracking(slug):
 def chapter_states(url, chapters):
     """État de chaque chapitre : telecharge | en-cours | en-attente | erreur | interrompu | incertain.
     Un fichier seul ne suffit pas : il faut une trace de suivi qui le confirme."""
-    _, slug = core.series_url_and_slug(url)
+    _, slug = sources.series_url_and_slug(url)
     directory = book_dir(url)
     done, books = tracking(slug)
     covered = {}
@@ -87,7 +87,7 @@ def chapter_states(url, chapters):
         for ch in j['selection'].split(','):
             last[ch] = j['status']
     for ch in chapters:
-        label = core.chapter_label(num(ch))
+        label = chapter_label(num(ch))
         if ch in done:
             fmts = done[ch].get('formats', [])
             ok = all((directory / f'{label}.{f}').is_file() for f in fmts) and bool(fmts)
@@ -117,7 +117,7 @@ def chapter_states(url, chapters):
 def list_books(url):
     """Livres regroupés par nom de base (CBZ et PDF ensemble)."""
     directory = book_dir(url)
-    _, slug = core.series_url_and_slug(url)
+    _, slug = sources.series_url_and_slug(url)
     if not directory.is_dir():
         return []
     _, tracked = tracking(slug)

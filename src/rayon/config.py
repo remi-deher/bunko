@@ -11,10 +11,9 @@ DATA.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA / 'bibliotheque.sqlite3'
 COVERS = DATA / 'covers'
 
+
 # Le moteur de téléchargement lit ce fichier de suivi (écrit dans le dossier de données).
 os.environ['MANGA_LEGACY_LIBRARY'] = str(DATA / 'suivi-scripts.json')
-
-IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif')
 
 
 def import_library_path():

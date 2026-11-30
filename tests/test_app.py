@@ -8,7 +8,7 @@ import queue,subprocess,threading
 from rayon import db as database,sources
 from rayon.api.app import app
 from rayon.browser.client import BrowserWorker
-from rayon.download import engine as core
+from rayon.download import http
 from rayon.naming import slug_title
 from rayon.services import library,refresh,search as search_service
 from rayon.services import lookup as lookup_service
@@ -126,12 +126,12 @@ class ZReader(unittest.TestCase):
         import io
         from PIL import Image
         b=io.BytesIO();Image.new('RGB',(2,2)).save(b,'PNG')
-        old=core.fetch;core.fetch=lambda u,referer=None,retries=3:(html,'text/html') if u==page else (b.getvalue(),'image/png')
+        old=http.fetch;http.fetch=lambda u,referer=None,retries=3:(html,'text/html') if u==page else (b.getvalue(),'image/png')
         try:
             d=self.c.get('/api/reader/info',params={'url':RURL,'kind':'preview','name':'1'}).json()
             self.assertEqual((d['pages'],d['source_url']),(1,page))
             self.assertEqual(self.c.get('/api/reader/page',params={'url':RURL,'kind':'preview','name':'1','i':0}).status_code,200)
-        finally:core.fetch=old
+        finally:http.fetch=old
         E='https://epsilonsoft.to/serie/demo'
         lookup_service.lookup=lambda k,a:{'url':a,'slug':'epsilonsoft:demo','chapters':['1'],'cover':None,'urls':{'1':E+'/chapter/chapitre-1'}}
         self.c.post('/api/series',json={'url':E})

@@ -49,6 +49,30 @@ def url_hint():
     return ' ou '.join(s.url_hint for s in all() if s.url_hint)
 
 
+
+def series_url_and_slug(value):
+    """(url canonique, slug) d'une adresse de série ; ValueError si aucune source ne la reconnaît."""
+    parsed = urlparse(value)
+    try:
+        invalid = parsed.scheme not in ('http', 'https') or parsed.query or parsed.fragment or parsed.username or parsed.password or parsed.port
+    except ValueError:
+        invalid = True
+    if invalid:
+        raise ValueError('URL de série invalide')
+    found = parse_series_url(parsed)
+    if found:
+        return found
+    raise ValueError('indiquez une URL de série ' + url_hint())
+
+
+def discover(series_url, pause=0, progress=None):
+    """{numéro: url du chapitre} d'une série, avec la source qui la possède."""
+    owner = for_url(series_url)
+    if owner is None:
+        raise RuntimeError(f'aucune source ne gère cette adresse : {series_url}')
+    return owner.discover(series_url, pause, progress)
+
+
 for _m in pkgutil.iter_modules(__path__):
     if not _m.name.startswith('_') and _m.name != 'base':
         importlib.import_module(f'{__name__}.{_m.name}')

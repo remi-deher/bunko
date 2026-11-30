@@ -12,6 +12,7 @@ from pathlib import Path
 
 from rayon.config import ROOT
 from rayon.db import connect
+from rayon.download.progress import PREFIX, apply_event
 from rayon.errors import AppError
 from rayon.naming import num
 from rayon.processes import child_env
@@ -22,30 +23,11 @@ QUEUE = queue.Queue()
 PROCESSES = {}
 LOCK = threading.Lock()
 
-CH_RE = re.compile(r'^(chapitre-[\d.-]+) : lecture de ')
-IMG_RE = re.compile(r'^\s+(\d+)/(\d+) : (enregistrée|déjà présente)')
-
 
 def script_cmd():
-    """Commande du téléchargeur : MANGA_SCRIPT (tests) ou le module rayon.download.engine."""
+    """Commande du téléchargeur : MANGA_SCRIPT (tests) ou le module rayon.download."""
     script = os.environ.get('MANGA_SCRIPT')
-    return [str(Path(script))] if script else ['-m', 'rayon.download.engine']
-
-
-def track(progress, line):
-    """Met à jour la progression à partir d'une ligne du script, sans rien inventer."""
-    m = CH_RE.match(line)
-    if m:
-        whole, _, frac = m.group(1).removeprefix('chapitre-').partition('-')
-        progress['chapter'] = (whole.lstrip('0') or '0') + ('.' + frac if frac else '')
-        progress['started'] = progress.get('started', 0) + 1
-        progress['image'] = None
-        progress['images'] = None
-    m = IMG_RE.match(line)
-    if m:
-        progress['image'] = int(m.group(1))
-        progress['images'] = int(m.group(2))
-    return progress
+    return [str(Path(script))] if script else ['-m', 'rayon.download']
 
 
 def _run(job):
@@ -55,7 +37,7 @@ def _run(job):
             return
         c.execute("UPDATE jobs SET status='en cours' WHERE id=?", (job,))
     args = [sys.executable, '-u', *script_cmd(), row['url'], '--selection', row['selection'], '--format', row['format'],
-            '--lecture', row['lecture'], '--regroupement', row['grouping']]
+            '--lecture', row['lecture'], '--regroupement', row['grouping'], '--progress-json']
     if row['size']:
         args += ['--taille-lot', str(row['size'])]
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT, env=child_env(),
@@ -70,8 +52,13 @@ def _run(job):
     progress = {}
     for line in p.stdout:
         line = line.rstrip()
-        lines = (lines + [line])[-40:]
-        track(progress, line)
+        if line.startswith(PREFIX):  # événement structuré : alimente la progression, pas le journal
+            try:
+                apply_event(progress, json.loads(line[len(PREFIX):]))
+            except ValueError:
+                pass
+        else:
+            lines = (lines + [line])[-40:]
         with connect() as c:
             c.execute('UPDATE jobs SET detail=?,progress=? WHERE id=?', ('\n'.join(lines), json.dumps(progress), job))
     code = p.wait()

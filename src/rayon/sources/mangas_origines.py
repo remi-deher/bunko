@@ -7,8 +7,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlencode, urljoin, urlparse
 
+from rayon.download import http
+
 from . import register
-from .base import Source, core, safe_cover
+from .base import Source, safe_cover
 
 BASE = 'https://mangas-origines.fr'
 IMAGE_PATH = '/wp-content/uploads/WP-manga/data/'
@@ -135,13 +137,13 @@ class MangasOrigines(Source):
         return f'{BASE}/oeuvre/{slug}/', slug
 
     def search(self, q):
-        content, _ = core().fetch(BASE + '/?' + urlencode({'s': q, 'post_type': 'wp-manga'}), retries=2)
+        content, _ = http.fetch(BASE + '/?' + urlencode({'s': q, 'post_type': 'wp-manga'}), retries=2)
         p = Parser();p.feed(content.decode('utf-8', 'replace'))
         return [{'url': u, 'title': name[:120], 'source': self.name} for u, name in p.links.items() if q.casefold() in name.casefold()]
 
     def meta(self, url):
         try:
-            content, _ = core().fetch(url);p = MetaParser();p.feed(content.decode('utf-8', 'replace'))
+            content, _ = http.fetch(url);p = MetaParser();p.feed(content.decode('utf-8', 'replace'))
             return {'cover': safe_cover(p.meta.get('og:image'), url), 'title': p.title()}
         except Exception:
             return {'cover': None, 'title': None}
@@ -149,7 +151,7 @@ class MangasOrigines(Source):
     def discover(self, series_url, pause=0, progress=None):
         if series_url in self._series_cache:
             return self._series_cache[series_url].copy()
-        content, content_type = core().fetch(series_url)
+        content, content_type = http.fetch(series_url)
         time.sleep(pause)
         if content_type not in ('text/html', 'application/xhtml+xml'):
             raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
@@ -166,7 +168,7 @@ class MangasOrigines(Source):
         return reader.images
 
     def preview_images(self, page):
-        content, _ = core().fetch(page)
+        content, _ = http.fetch(page)
         return self.chapter_image_urls(page, content)
 
     # Dossiers historiques : ~/Mangas/<slug>/..., et ~/Overgeared pour la première série suivie.

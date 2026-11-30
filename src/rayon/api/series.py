@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from rayon.models import Series
 from rayon.services import library, refresh
 from rayon.services import lookup as lookup_service
-from rayon.download import engine as core
+from rayon import sources
 from rayon.errors import AppError
 
 router = APIRouter(prefix='/api/series')
@@ -23,7 +23,7 @@ def series_detail(url: str):
 def add(body: Series):
     """Actualisation synchrone (conservée) ; l'interface utilise /api/series/refresh."""
     try:
-        url, slug = core.series_url_and_slug(body.url)
+        url, slug = sources.series_url_and_slug(body.url)
     except ValueError as e:
         raise AppError(400, str(e))
     data = lookup_service.lookup('chapters', url)

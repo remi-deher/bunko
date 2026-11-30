@@ -3,7 +3,6 @@ _out=sys.stdout
 def progress(**kw):
  print('PROGRESS:'+json.dumps(kw),file=_out,flush=True)
 from rayon import sources
-from rayon.download import engine as core
 
 def meta(url):
  """Couverture et titre de la série ; chacun vaut None si introuvable (jamais bloquant)."""
@@ -53,7 +52,7 @@ if __name__=='__main__':
    if sys.argv[1]=='serve':serve(sys.argv[2]);sys.exit(0)
    if sys.argv[1]=='search':result=search(sys.argv[2])
    else:
-    url,slug=core.series_url_and_slug(sys.argv[2]);progress(phase='open');found=core.discover(url,progress=progress);progress(phase='finish');result={'url':url,'slug':slug,'chapters':[str(x) for x in sorted(found)],**meta(url),'urls':{str(k):v for k,v in found.items()}}
+    url,slug=sources.series_url_and_slug(sys.argv[2]);progress(phase='open');found=sources.discover(url,progress=progress);progress(phase='finish');result={'url':url,'slug':slug,'chapters':[str(x) for x in sorted(found)],**meta(url),'urls':{str(k):v for k,v in found.items()}}
   print('RESULT:'+json.dumps(result,ensure_ascii=False))
  except Exception as e:
   print('RESULT:'+json.dumps({'error':str(e)},ensure_ascii=False));sys.exit(1)

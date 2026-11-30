@@ -144,9 +144,9 @@ class EpsilonSoft(Source):
         except Exception as exc:
             raise RuntimeError(f'découverte EpsilonSoft impossible : {exc}') from exc
 
-    def download_chapter(self, label, page, root, pause, ignore_error=False):
+    def download_chapter(self, label, page, root, pause, ignore_error=False, progress=None):
         try:
-            return _session().capture(page, root / label)
+            return _session().capture(page, root / label, progress=progress)
         except Exception as exc:
             raise RuntimeError(f'lecture EpsilonSoft impossible : {exc}') from exc
 

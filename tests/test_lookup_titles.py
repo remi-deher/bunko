@@ -2,7 +2,7 @@
 import sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
-from rayon.download import engine as overgeared
+from rayon.download import http
 from rayon.sources import mangas_origines as mo
 
 CARD='''<a class="ori-card ori-cat-card" href="https://mangas-origines.fr/oeuvre/826-solo-leveling/"><span class="ori-card-cover"><img src="https://mangas-origines.fr/x.webp" alt="Solo Leveling" loading="lazy"><span class="ori-cat-note"><svg width="9" height="9" aria-hidden="true"><path d="M1 1"/></svg>4.8</span><span class="ori-cat-dot st-termine" title="Terminé"></span></span><span class="ori-card-title">Solo Leveling</span><span class="ori-card-sub">Action · Manhwa</span></a>'''
@@ -28,10 +28,10 @@ class ParserTitles(unittest.TestCase):
     def test_other_links_are_ignored(self):
         self.assertEqual(parse('<a href="https://autre.fr/oeuvre/x/"><span class="ori-card-title">Pas moi</span></a><a href="https://mangas-origines.fr/genre/action/">Action</a>'),{})
     def test_search_filter_uses_the_clean_title(self):
-        orig=overgeared.fetch
-        overgeared.fetch=lambda url,**kw:((CARD+ARISE).encode(),'text/html')
+        orig=http.fetch
+        http.fetch=lambda url,**kw:((CARD+ARISE).encode(),'text/html')
         try:res=mo.MangasOrigines().search('solo leveling')
-        finally:overgeared.fetch=orig
+        finally:http.fetch=orig
         self.assertEqual([r['title'] for r in res],['Solo Leveling','Solo Leveling Arise : Hunters Origins'])
 
 class PageTitle(unittest.TestCase):

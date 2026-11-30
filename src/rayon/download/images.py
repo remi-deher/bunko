@@ -4,6 +4,8 @@ from pathlib import Path
 import tempfile
 from PIL import Image
 
+IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif')
+
 
 def image_extension(data):
     if data.startswith(b'\xff\xd8\xff'):

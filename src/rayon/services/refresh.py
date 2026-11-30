@@ -6,7 +6,6 @@ import time
 
 from rayon import sources
 from rayon.config import ROOT
-from rayon.download import engine as core
 from rayon.errors import AppError
 from rayon.processes import child_env, stop_proc
 from rayon.services import lookup as lookup_service
@@ -82,7 +81,7 @@ def run_refresh(st):
             raise RuntimeError('La source ne répond pas ou le navigateur hors écran a échoué.')
         if result.get('error'):
             raise RuntimeError(result['error'])
-        _, slug = core.series_url_and_slug(url)
+        _, slug = sources.series_url_and_slug(url)
         save_series(url, slug, st['title'], result)
         FAILS.pop(url, None)
         st['status'] = 'done'

@@ -3,12 +3,6 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 
-def core():
-    """Moteur de téléchargement (import tardif : `rayon.download.engine` importe lui-même le registre des sources)."""
-    from rayon.download import engine
-    return engine
-
-
 def safe_cover(url, base):
     """Adresse de couverture absolue http(s), ou None."""
     if not url:
@@ -53,9 +47,11 @@ class Source:
         """Sources par HTTP : adresses des images, à partir du HTML de la page du chapitre."""
         raise NotImplementedError
 
-    def download_chapter(self, label, page, root, pause, ignore_error=False):
-        """→ (liste d'images, nombre ignoré). Par défaut : page HTTP puis `chapter_image_urls`."""
-        return core().download_http_chapter(self, label, page, root, pause, ignore_error)
+    def download_chapter(self, label, page, root, pause, ignore_error=False, progress=None):
+        """→ (liste d'images, nombre ignoré). Par défaut : page HTTP puis `chapter_image_urls`.
+        `progress(event='image', image=i, images=n)` est appelé après chaque image (voir rayon.download.progress)."""
+        from rayon.download.chapters import download_http_chapter  # import tardif : chapters importe le registre
+        return download_http_chapter(self, label, page, root, pause, ignore_error, progress)
 
     def preview_images(self, page):
         """Aperçu : adresses des images d'un chapitre (si `can_preview`). Lève RuntimeError."""

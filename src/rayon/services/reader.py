@@ -9,9 +9,10 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from rayon import sources
-from rayon.config import IMG_EXT
 from rayon.db import connect
-from rayon.download import engine as core
+from rayon.download import http
+from rayon.download.images import IMG_EXT, image_extension
+from rayon.download.selection import chapter_label
 from rayon.errors import AppError
 from rayon.services.library import book_dir, canon, source_of
 
@@ -19,7 +20,7 @@ PREVIEW = {}
 
 
 def images_dir(url):
-    _, slug = core.series_url_and_slug(url)
+    _, slug = sources.series_url_and_slug(url)
     return sources.for_slug(slug).images_dir(slug)
 
 
@@ -104,7 +105,7 @@ def reader_info(url, kind, name):
         elif not out['pdf']:
             raise AppError(404, 'Livre introuvable.')
     elif kind == 'images':
-        d = images_dir(u) / core.chapter_label(Decimal(name))
+        d = images_dir(u) / chapter_label(Decimal(name))
         if not d.is_dir():
             raise AppError(404, 'Images du chapitre introuvables.')
         out['pages'] = len([p for p in d.iterdir() if _is_image(p)])
@@ -141,7 +142,7 @@ def book_page(url, name, i):
 
 def image_page(url, name, i):
     """Chemin de la page `i` d'un chapitre dont les images sont enregistrées."""
-    d = images_dir(url) / core.chapter_label(Decimal(name))
+    d = images_dir(url) / chapter_label(Decimal(name))
     files = sorted((x for x in d.iterdir() if _is_image(x)), key=lambda x: natural(x.name)) if d.is_dir() else []
     if i >= len(files):
         raise AppError(404, 'Page introuvable.')
@@ -154,10 +155,10 @@ def preview_page(url, name, i):
     if i >= len(imgs):
         raise AppError(404, 'Page introuvable.')
     try:
-        data, _ = core.fetch(imgs[i], referer=page)
+        data, _ = http.fetch(imgs[i], referer=page)
     except RuntimeError as e:
         raise AppError(502, str(e))
-    ext = core.image_extension(data)
+    ext = image_extension(data)
     if not ext:
         raise AppError(502, "La source n'a pas renvoyé une image.")
     return data, ext
