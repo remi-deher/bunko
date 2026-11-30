@@ -5,6 +5,7 @@ import { coverEl } from './components.js';
 import { applyPrefs, renderPrefSource, updateSummary } from './download.js';
 import { renderFollow } from './follow.js';
 import { showOtherSource } from './groups.js';
+import { renderSeriesLibrary } from './libraries.js';
 import { openReader } from './reader.js';
 import { cancelRefresh, countdown, failText, runRefresh } from './refresh.js';
 import { setPageTitle } from './shell.js';
@@ -94,7 +95,7 @@ export function showSeries(data) {
   $('#cover').replaceWith(Object.assign(coverEl(data, true), { id: 'cover' }));
   $('#site-link').href = data.url;
   applyPrefs(data.url);
-  renderPrefSource(); renderChapters(); renderBooks(data.books); updateSummary(); updateResumeBtn(); renderFresh(); showOtherSource(data); renderFollow();
+  renderPrefSource(); renderChapters(); renderBooks(data.books); updateSummary(); updateResumeBtn(); renderFresh(); showOtherSource(data); renderFollow(); renderSeriesLibrary();
   if (app.pendingResume === data.url) { app.pendingResume = null; resumeReading(); }
 }
 

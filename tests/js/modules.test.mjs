@@ -41,7 +41,7 @@ test('chaque import pointe vers un module existant qui exporte ce nom', () => {
 
 test('aucun nom exporté par un autre module n’est utilisé sans être importé', () => {
   // Faux positifs connus : un paramètre / une clé d'objet qui porte le même nom qu'un export.
-  const allowed = { 'components.js': ['selected'], 'groups.js': ['selected'], 'follow.js': ['quiet'], 'logic.js': ['stateOf', 'shortOf', 'S'] };
+  const allowed = { 'components.js': ['selected'], 'groups.js': ['selected'], 'libraries.js': ['selected'], 'follow.js': ['quiet'], 'logic.js': ['stateOf', 'shortOf', 'S'] };
   const owners = {};
   for (const f of files) for (const n of exported[f]) (owners[n] ||= []).push(f);
   for (const f of files) {

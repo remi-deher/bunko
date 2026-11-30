@@ -2,6 +2,8 @@ import { api } from './api.js';
 import { coverEl, empty } from './components.js';
 import { loadFollowPanel } from './follow.js';
 import { linkSeries } from './groups.js';
+import { libraryName } from './libraries.js';
+import { libraryFilter } from './logic.js';
 import { app, groupLink, on, seriesLink, twinOf } from './state.js';
 import { S, progressOf, readSet, seenCount, setSetting } from './store.js';
 import { $, $$, el, fmtSize, norm, plural, setText } from './util.js';
@@ -24,7 +26,7 @@ export async function loadSeriesList() {
 // Une entrée par série ; les fiches reliées par un groupe sont réunies en une seule carte.
 export function libEntries() {
   const groups = new Map(), out = [];
-  app.libRows.forEach((row, i) => {
+  libraryFilter(app.libRows, app.library).forEach((row, i) => {
     if (!row.group_id) { out.push({ rows: [row], i }); return; }
     let e = groups.get(row.group_id);
     if (!e) { e = { rows: [], i, group: row.group_id, title: row.group_title, preferred: row.group_preferred }; groups.set(row.group_id, e); out.push(e); }
@@ -123,6 +125,7 @@ function renderCard(e) {
   const h = el('h2'), a = el('a', e.title); a.href = entryLink(e); h.append(a);
   const tags = el('div', undefined, 'result-tags'); for (const src of e.sources) tags.append(el('span', src, 'source-tag'));
   if (e.follow) tags.append(el('span', '🔔 Suivie', 'source-tag follow-tag'));
+  if (app.library === 'all' && app.libraries.length > 1) tags.append(el('span', libraryName(e.primary.library_id), 'source-tag'));
   info.append(h, tags,
     el('p', (e.chapters ? plural(e.chapters, 'chapitre', 'chapitres') : 'Chapitres à charger') + (e.fresh ? ` · ${plural(e.fresh, 'nouveau', 'nouveaux')}` : ''), 'muted'),
     el('p', e.books ? `${plural(e.books, 'livre', 'livres')} · ${fmtSize(e.size)}` : 'Aucun livre créé', 'muted'));
@@ -137,7 +140,9 @@ export function renderLibrary() {
   renderStats(all);
   if (!total) {
     setText('#series-count', ''); $('#lib-resume').hidden = true; $('#lib-merge').replaceChildren();
-    empty(area, 'Votre bibliothèque est vide', 'Recherchez une série pour commencer.', { text: 'Trouver une série', href: '#/decouvrir' }); return;
+    if (app.libRows.length) empty(area, 'Cette bibliothèque est vide', 'Les séries ajoutées pendant que cette bibliothèque est active y seront rangées.', { text: 'Trouver une série', href: '#/decouvrir' });
+    else empty(area, 'Votre bibliothèque est vide', 'Recherchez une série pour commencer.', { text: 'Trouver une série', href: '#/decouvrir' });
+    return;
   }
   renderResume(all); renderChips(all); renderMerge(all);
   const view = VIEWS.includes(S.settings.view) ? S.settings.view : 'grid';
@@ -169,5 +174,6 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); $('#lib-search').focus();
 });
 
+on('libraries:changed', () => { if (!$('#view-bibliotheque').hidden) renderLibrary(); });
 on('library:loaded', () => { if (!$('#view-bibliotheque').hidden) renderLibrary(); });
 on('sse:library', () => { app.libLoadedAt = 0; if (!$('#view-bibliotheque').hidden) loadSeriesList(); });

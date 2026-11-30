@@ -71,9 +71,14 @@ def save_prefs(b: PrefsIn) -> dict[str, bool]:
 
 
 def save_setting(b: SettingIn) -> dict[str, bool]:
-    if b.key not in SETTINGS or b.value not in SETTINGS[b.key]:
+    if b.key not in SETTINGS:
         raise InvalidInputError('Réglage invalide.')
     with connect() as c:
+        if b.key == 'library' and b.value != 'all':
+            if not (b.value.isascii() and b.value.isdigit() and db.get_library(c, int(b.value))):
+                raise InvalidInputError('Réglage invalide.')
+        elif b.value not in SETTINGS[b.key]:
+            raise InvalidInputError('Réglage invalide.')
         db.save_setting(c, b.key, b.value)
     return {'ok': True}
 

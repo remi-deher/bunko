@@ -17,6 +17,8 @@ export const app = {
   stateFilter: 'all',   // filtre d’état de la liste de chapitres
   freshList: [],        // chapitres ajoutés depuis la dernière visite
   libRows: [],          // séries de la bibliothèque (cache de /api/series)
+  libraries: [],        // bibliothèques (dossiers de stockage), de /api/libraries
+  library: 'all',       // bibliothèque affichée : « all » ou son identifiant
   libLoadedAt: 0,
   sources: [],          // sources fournies par /api/sources
   searchSources: [],    // [id, nom] des colonnes de recherche

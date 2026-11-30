@@ -179,6 +179,14 @@ class LibrariesApi(unittest.TestCase):
             r = self.c.post('/api/libraries', json={'name': 'Montage', 'path': str(self.root / 'montage')})
             self.assertEqual(r.status_code, 200, r.text)
 
+    def test_active_library_setting(self):
+        lid = self.create().json()['id']
+        for value in ('all', str(lid)):
+            self.assertEqual(self.c.post('/api/state/settings', json={'key': 'library', 'value': value}).status_code, 200)
+        self.assertEqual(self.c.get('/api/state').json()['settings']['library'], str(lid))
+        for value in ('999', 'x', '-1', '', '1.5'):
+            self.assertEqual(self.c.post('/api/state/settings', json={'key': 'library', 'value': value}).status_code, 400, value)
+
     # --- Séries ---
     def test_new_series_goes_to_requested_library_and_exposes_it(self):
         lid = self.create().json()['id']

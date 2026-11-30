@@ -93,3 +93,24 @@ export function followSummary(st, now) {
   const failing = st.series.filter(x => x.alert).length;
   return `${plural(n, 'série suivie', 'séries suivies')} · prochaine vérification ${next}` + (failing ? ` · ⚠ ${plural(failing, 'série en échec', 'séries en échec')}` : '');
 }
+
+// --- Bibliothèques (plusieurs dossiers de stockage) ---
+// Séries de la bibliothèque active ; « all » ou une valeur inconnue ne filtre rien.
+export const libraryFilter = (rows, id) => id === 'all' || id == null ? rows : rows.filter(r => r.library_id === id);
+
+// Bibliothèque active : identifiant mémorisé s'il existe encore, sinon « all ». Le réglage est stocké en texte.
+export function activeLibraryId(saved, libraries) {
+  const id = Number(saved);
+  return saved !== undefined && saved !== 'all' && libraries.some(l => l.id === id) ? id : 'all';
+}
+
+// Fil d'Ariane d'un chemin absolu : '/data/mangas' → [{ name: '/', path: '/' }, { name: 'data', path: '/data' }, …]
+export function pathCrumbs(path) {
+  const crumbs = [{ name: '/', path: '/' }];
+  let acc = '';
+  for (const part of path.split('/').filter(Boolean)) { acc += '/' + part; crumbs.push({ name: part, path: acc }); }
+  return crumbs;
+}
+
+// Nom proposé pour une bibliothèque d'après son dossier : '/data/Mangas/' → 'Mangas'.
+export const folderName = path => path.split('/').filter(Boolean).pop() || '';
