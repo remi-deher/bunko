@@ -75,6 +75,16 @@ uvx ruff format src tests
 uvx ruff check src tests
 ```
 
+## Tests du frontend
+
+La logique pure de l'interface (`web/js/logic.js` : plages « 1-20 », résumé des chapitres, répartition entre sources) et des outils (`util.js`) est testée avec le lanceur intégré de Node.js, sans navigateur ni dépendance :
+
+```bash
+node --test tests/js
+```
+
+`tests/js/modules.test.mjs` vérifie aussi la cohérence des modules ES : imports résolus, aucun nom utilisé sans import, aucune variable globale oubliée hors de `app`. Ces tests sont lancés par `python -m unittest` (`tests/test_frontend.py`, ignoré si Node.js 22.7 ou plus récent est absent). Ils ne remplacent pas un essai dans le navigateur pour les vues elles-mêmes.
+
 ## Tests
 
 ```bash

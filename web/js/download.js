@@ -1,6 +1,7 @@
 import { api, post, quiet } from './api.js';
 import { selected, stateOf, syncChecks } from './chapters.js';
 import { refreshJobs } from './jobs.js';
+import { buildPlan, describe, planText } from './logic.js';
 import { refreshCurrentSeries, showSeries } from './series.js';
 import { app, detailPath, sameSeries, shortOf } from './state.js';
 import { S } from './store.js';
@@ -23,47 +24,14 @@ export function savePrefs() {
 }
 
 /* ---------- Résumé avant lancement ---------- */
-export function describeChapters(list) {
-  const order = new Map(app.current.chapters.map((n, i) => [n, i]));
-  const sorted = [...list].sort((a, b) => order.get(a) - order.get(b));
-  const runs = [];
-  for (const n of sorted) {
-    const last = runs[runs.length - 1];
-    if (last && order.get(n) === order.get(last[1]) + 1) last[1] = n; else runs.push([n, n]);
-  }
-  const txt = runs.slice(0, 4).map(([a, b]) => a === b ? a : `${a} à ${b}`).join(', ') + (runs.length > 4 ? ` … (${runs.length} plages)` : '');
-  return (list.length === 1 ? 'chapitre ' : 'chapitres ') + txt;
-}
+export const describeChapters = list => describe(app.current.chapters, list);
 export const val = name => (document.querySelector(`input[name=${name}]:checked`) || {}).value;
 export function formState() {
   const grouping = val('grouping'), size = Math.floor(num($('#size').value));
   return { grouping, size, format: val('format'), lecture: val('lecture') };
 }
 // Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi).
-export function planGroup(list) {
-  const order = [app.current.preferred, ...app.current.members.map(m => m.url).filter(u => u !== app.current.preferred)];
-  const srcOf = Object.fromEntries(app.current.members.map(m => [m.url, m.source]));
-  const lists = Object.fromEntries(app.current.members.map(m => [m.url, new Set(m.chapter_list)]));
-  const redo = $('#redo').checked, plan = {}, skipped = [];
-  for (const ch of list) {
-    const st = stateOf(ch);
-    if (st.state === 'en-cours' || st.state === 'en-attente') { skipped.push([ch, 'déjà dans une tâche active']); continue; }
-    let cands = order.filter(u => lists[u].has(ch));
-    if (st.state === 'telecharge') {
-      if (!redo) { skipped.push([ch, `déjà téléchargé (${shortOf(st.source)})`]); continue; }
-      cands = cands.filter(u => (st.per_source || {})[srcOf[u]] !== 'telecharge');
-      if (!cands.length) { skipped.push([ch, 'déjà téléchargé, aucune autre source']); continue; }
-    }
-    (plan[cands[0]] = plan[cands[0]] || []).push(ch);
-  }
-  return { plan, skipped, order, srcOf };
-}
-export function planText(gp) {
-  const bits = [];
-  for (const u of gp.order) if (gp.plan[u]) bits.push(`${plural(gp.plan[u].length, 'chapitre', 'chapitres')} depuis ${gp.srcOf[u]}${u !== gp.order[0] ? ' (repli)' : ''}`);
-  if (gp.skipped.length) bits.push(`${plural(gp.skipped.length, 'chapitre ignoré', 'chapitres ignorés')} (${[...new Set(gp.skipped.map(x => x[1]))].join(' ; ')})`);
-  return bits.join(' · ') || 'Rien à télécharger.';
-}
+export const planGroup = list => buildPlan(app.current, list, stateOf, { redo: $('#redo').checked, shortOf });
 export function renderPrefSource() {
   const field = $('#pref-field'); field.hidden = !app.current.group;
   if (!app.current.group) return;

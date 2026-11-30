@@ -1,4 +1,5 @@
 import { updateSummary } from './download.js';
+import { parseRange } from './logic.js';
 import { openReader } from './reader.js';
 import { app, curProgress, curReadSet, previewOf, shortOf } from './state.js';
 import { $, $$, el, num, plural, setText } from './util.js';
@@ -110,17 +111,6 @@ $('#sel-new').onclick = () => {
 };
 
 // Plages : "1-20", "1-5, 8, 12.5" (« – » accepté)
-export function parseRange(text) {
-  const parts = text.replace(/[–—]/g, '-').replace(/;/g, ',').split(',').map(x => x.trim()).filter(Boolean);
-  if (!parts.length) throw Error('Saisissez une plage, par exemple 1-20.');
-  return parts.map(p => {
-    const m = p.replace(/\s+/g, '').match(/^(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?$/);
-    if (!m) throw Error(`« ${p} » n’est pas valide. Exemples : 1-20 ou 5, 8, 12.5`);
-    const a = num(m[1].replace(',', '.')), b = m[2] ? num(m[2].replace(',', '.')) : a;
-    if (b < a) throw Error(`La plage ${p} est à l’envers.`);
-    return [a, b];
-  });
-}
 export function applyRange() {
   try {
     const ranges = parseRange($('#range').value);
