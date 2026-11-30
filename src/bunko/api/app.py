@@ -1,9 +1,11 @@
 """Application FastAPI : assemble les routeurs, la traduction des erreurs métier, le démarrage et l'interface statique."""
 
+import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from bunko import db
@@ -65,7 +67,30 @@ async def lifespan(app: FastAPI):
     jobs_service.stop_all()
 
 
-def create_app(auth: AuthConfig | None = None) -> FastAPI:
+log = logging.getLogger(__name__)
+
+UI_MISSING = (
+    '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Bunko</title>'
+    '<p>L’interface n’est pas construite. Lancez <code>cd frontend &amp;&amp; npm ci &amp;&amp; npm run build</code>, '
+    'puis rechargez la page. L’API reste disponible sous <code>/api</code>.</p></html>'
+)
+
+
+def mount_interface(app: FastAPI, web: Path) -> None:
+    """Sert l'interface construite ; à défaut, une page explique comment la construire (l'API reste utilisable)."""
+    if (web / 'index.html').is_file():
+        app.mount('/', StaticFiles(directory=web, html=True), name='static')
+        return
+    log.warning('Interface absente (%s) : lancez « npm run build » dans frontend/.', web)
+
+    @app.get('/{path:path}', include_in_schema=False)
+    def interface_missing(path: str):
+        if path.startswith('api/'):
+            return JSONResponse({'detail': 'Not Found'}, status_code=404)
+        return HTMLResponse(UI_MISSING, status_code=503)
+
+
+def create_app(auth: AuthConfig | None = None, web_dir: Path | None = None) -> FastAPI:
     app = FastAPI(
         title='Bunko',
         version='0.1.0',
@@ -87,7 +112,7 @@ def create_app(auth: AuthConfig | None = None) -> FastAPI:
     app.include_router(auth_api.router)
     for module in (events, search, series, follow, jobs, reader, groups, libraries, state):
         app.include_router(module.router)
-    app.mount('/', StaticFiles(directory=WEB, html=True), name='static')
+    mount_interface(app, web_dir or WEB)
     return app
 
 

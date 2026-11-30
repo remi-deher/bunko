@@ -1,0 +1,12 @@
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chip {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-sm); padding: 0 var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--text);
+  font-size: var(--text-sm); font-weight: var(--weight-semibold); cursor: pointer;
+}
+.chip:hover { background: var(--surface-3); }
+.chip__count { font-style: normal; font-size: var(--text-xs); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--surface-3); color: var(--muted); }
+.chip[aria-pressed=true] { background: var(--primary); border-color: transparent; color: var(--primary-fg); }
+.chip[aria-pressed=true] .chip__count { background: #ffffff26; color: inherit; }

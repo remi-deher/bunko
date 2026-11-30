@@ -11,15 +11,20 @@ src/bunko/
 ├─ download/   moteur de téléchargement (python -m bunko.download), livres CBZ/PDF, suivi, progression
 ├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
 └─ sources/    contrat découplé (base.py, contracts.py) et un module par site (Mangas Origines, EpsilonSoft)
-web/
-├─ index.html  css/style.css
-└─ js/         modules ES sans étape de build (main.js est le point d'entrée)
-   ├─ util.js api.js store.js state.js events.js shell.js components.js   outils, API, SSE, état persistant et partagé
-   ├─ router.js                                                  routage par ancre (#/decouvrir, #/serie/…, #/groupe/…)
-   └─ search.js library.js series.js chapters.js download.js refresh.js groups.js follow.js books.js jobs.js reader.js   une vue par fichier
+frontend/      interface Preact construite par Vite (sources dans src/, résultat dans dist/, servi par FastAPI)
+├─ index.html  login.html          points d'entrée (application, connexion)
+└─ src/
+   ├─ main.jsx  App.jsx            démarrage et choix de la page selon l'ancre
+   ├─ styles/                      échelle de valeurs (tokens.css) et réglages globaux (base.css)
+   ├─ components/ui/               composants de base réutilisables (Button, Panel, MediaCard, Dialog…)
+   ├─ components/layout/           coquille, barre latérale, page et section
+   ├─ lib/                         API, logique pure, état persistant, bus d'événements, flux SSE
+   ├─ state/                       état partagé en signaux (sources, bibliothèque, routeur, thème, session)
+   ├─ features/                    une fonctionnalité par dossier : discover, library, series, jobs, reader
+   └─ login/                       page de connexion
 ```
 
-Côté interface, l'état d'exécution partagé est l'objet `app` de `state.js` (fiche affichée, bibliothèque, sources) ; l'état persistant (progression, chapitres lus, réglages) est `S` dans `store.js`.
+Côté interface, l'état partagé est fait de signaux (`@preact/signals`) : `state/app.js` (sources, séries, bibliothèques), `state/router.js` (page affichée), `features/series/store.js` (fiche ouverte, sélection), `features/jobs/jobs.js` (file de téléchargements). L'état persistant (progression, chapitres lus, réglages) est `S` dans `lib/store.js`. Les composants et l'échelle de valeurs sont décrits dans [Interface](interface.md).
 
 Dépendances à sens unique : `api → services → db / sources / download`. Tout le SQL est dans `db.py` : des fonctions qui prennent la connexion (`db.get_series(c, url)`, `db.insert_job(c, …)`) ; le service ouvre la transaction (`with connect() as c:`) et enchaîne les appels. La progression d'un téléchargement n'est plus lue dans le texte de sortie : le moteur appelle un rappel `progress(event='chapter'|'image', …)` et, avec `--progress-json`, l'écrit en lignes `PROGRESS:{json}` que l'application relit. Les services lèvent des exceptions métier typées (`NotFoundError`, `ConflictError`, `InvalidInputError`, etc., dans `errors.py`) ; `api/app.py` les traduit en codes HTTP. `python -m bunko` lance le serveur (`--host`, `--port`).
 

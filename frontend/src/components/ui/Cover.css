@@ -1,0 +1,12 @@
+.cover {
+  position: relative; flex: none; aspect-ratio: 2 / 3; overflow: hidden;
+  display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--placeholder);
+}
+.cover img { width: 100%; height: 100%; object-fit: cover; }
+.cover__initial { font-family: var(--font-serif); color: var(--placeholder-fg); font-size: calc(var(--cover-w, 84px) * .45); }
+.cover--xs { --cover-w: 40px; width: var(--cover-w); border-radius: 6px; }
+.cover--sm { --cover-w: 56px; width: var(--cover-w); }
+.cover--md { --cover-w: 84px; width: var(--cover-w); }
+.cover--lg { --cover-w: 104px; width: var(--cover-w); border-radius: var(--radius-md); }
+.cover--xl { --cover-w: 220px; width: var(--cover-w); border-radius: var(--radius-lg); }
+.cover--fill { --cover-w: 180px; width: 100%; border-radius: var(--radius-md); }

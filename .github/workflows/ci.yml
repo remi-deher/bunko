@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Installer les dépendances Python
         run: pip install -r requirements.txt -r requirements-browser.txt -r requirements-dev.txt
@@ -49,8 +51,14 @@ jobs:
           ruff check src tests
           ruff format --check src tests
 
-      - name: Tests frontend (node:test)
+      - name: Tests de l'interface (node:test)
         run: node --test tests/js/*.test.mjs
+
+      - name: Construction de l'interface (Vite)
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
 
       - name: Tests backend (unittest)
         run: python -m unittest discover -s tests -v

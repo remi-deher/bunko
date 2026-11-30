@@ -2,7 +2,9 @@
 !requirements.txt
 !requirements-browser.txt
 !src
-!web
+!frontend
+frontend/node_modules
+frontend/dist
 !docker/entrypoint.sh
 **/__pycache__
 **/*.pyc

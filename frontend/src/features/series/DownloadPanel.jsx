@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'preact/hooks';
+import { Button, Checkbox, Input, OptionList, Panel, Segmented, StatusText } from '../../components/ui/index.js';
+import { api, post } from '../../lib/api.js';
+import { buildPlan, describe, planText } from '../../lib/logic.js';
+import { S, savePrefs } from '../../lib/store.js';
+import { plural } from '../../lib/util.js';
+import { shortOf } from '../../state/app.js';
+import { current, detailPath, notifyJobsChanged, reloadCurrent, sameSeries, selected, showSeries, stateOf } from './store.js';
+
+const LECTURE = [{ value: 'webtoon', label: 'Webtoon', title: 'Défilement vertical' }, { value: 'manga', label: 'Manga', title: 'Pages, de droite à gauche' }];
+const FORMATS = [{ value: 'cbz', label: 'CBZ' }, { value: 'pdf', label: 'PDF' }, { value: 'les-deux', label: 'Les deux' }];
+const GROUPINGS = [{ value: 'chapitre', label: 'Un fichier par chapitre' }, { value: 'ensemble', label: 'Un seul livre pour la sélection' }, { value: 'lots', label: 'Plusieurs livres' }];
+const DEFAULTS = { lecture: 'webtoon', format: 'cbz', grouping: 'chapitre', size: 10 };
+const validSize = n => n >= 1 && n <= 1000;
+
+// Réglages par série, avec repli sur le dernier choix.
+function initialPrefs(url) {
+  const p = S.prefs[url] || S.prefs['*'];
+  return {
+    form: p ? { lecture: p.lecture || DEFAULTS.lecture, format: p.format || DEFAULTS.format, grouping: p.grouping || DEFAULTS.grouping, size: validSize(p.size) ? String(p.size) : '10' } : { ...DEFAULTS, size: '10' },
+    note: p ? (S.prefs[url] ? 'Réglages repris de votre dernier téléchargement de cette série.' : 'Réglages repris de votre dernier choix.') : '',
+  };
+}
+
+function Fieldset({ legend, hint, children }) {
+  return (
+    <fieldset class="dl__field">
+      <legend>{legend}</legend>
+      {children}
+      {hint && <small class="dl__hint">{hint}</small>}
+    </fieldset>
+  );
+}
+
+/** Résumé de ce qui sera créé (texte, répartition par source, avertissements). */
+function summarize(cur, form, list, gp) {
+  const n = list.length, m = gp ? Object.values(gp.plan).reduce((t, l) => t + l.length, 0) : n, size = Math.floor(Number(form.size));
+  if (!n) return { m, text: 'Sélectionnez au moins un chapitre pour voir le résumé.', warn: '' };
+  const k = gp ? Object.keys(gp.plan).length : 1;
+  let group;
+  if (!m) group = 'aucun fichier';
+  else if (form.grouping === 'chapitre') group = plural(m, 'fichier', 'fichiers') + ' (un par chapitre)';
+  else if (form.grouping === 'ensemble') group = k > 1 ? `${k} livres (un par source)` : '1 livre';
+  else if (!validSize(size)) return { m, text: 'Indiquez un nombre de chapitres par livre entre 1 et 1000.', warn: 'Le regroupement par livres n’est pas valide.' };
+  else if (gp) { const books = Object.values(gp.plan).reduce((t, l) => t + Math.ceil(l.length / size), 0); group = books === 1 ? '1 livre' : `${books} livres de ${size} chapitres au plus (par source)`; }
+  else { const books = Math.ceil(n / size), rest = n % size; group = size >= n ? '1 livre' : `${books} livres de ${size} chapitres` + (rest ? ` (le dernier : ${plural(rest, 'chapitre', 'chapitres')})` : ''); }
+  const fmt = { cbz: 'CBZ', pdf: 'PDF', 'les-deux': 'CBZ et PDF' }[form.format];
+  const done = list.filter(c => stateOf(c).state === 'telecharge').length;
+  const check = list.filter(c => ['incertain', 'erreur', 'interrompu'].includes(stateOf(c).state)).length;
+  const bits = [];
+  if (done && !gp) bits.push(`${plural(done, 'chapitre sélectionné est déjà téléchargé', 'chapitres sélectionnés sont déjà téléchargés')} : les fichiers existants seront conservés, pas recréés.`);
+  if (check) bits.push(`${plural(check, 'chapitre est', 'chapitres sont')} à vérifier (erreur, interruption ou état incertain).`);
+  return { m, text: `${cur.title} · ${describe(cur.chapters, list)} · ${form.lecture} · ${fmt} · ${group}`, warn: bits.join(' ') };
+}
+
+/** Réglages et lancement du téléchargement des chapitres sélectionnés. */
+export function DownloadPanel() {
+  const cur = current.value, list = [...selected.value];
+  const [form, setForm] = useState(() => initialPrefs(cur.url).form), [note, setNote] = useState(() => initialPrefs(cur.url).note);
+  const [redo, setRedo] = useState(false), [busy, setBusy] = useState(false), [status, setStatus] = useState(null);
+  useEffect(() => { const p = initialPrefs(cur.url); setForm(p.form); setNote(p.note); setRedo(false); setStatus(null); }, [cur.url]);
+
+  const update = (key, value) => {
+    const next = { ...form, [key]: value }; setForm(next);
+    const size = Math.floor(Number(next.size));
+    savePrefs(cur.url, { lecture: next.lecture, format: next.format, grouping: next.grouping, size: validSize(size) ? size : 10 });
+    setNote('Réglages mémorisés pour la prochaine fois.');
+  };
+  const gp = cur.group ? buildPlan(cur, list, stateOf, { redo, shortOf }) : null;
+  const sum = summarize(cur, form, list, gp);
+  const redoVisible = gp && list.some(c => stateOf(c).state === 'telecharge');
+
+  async function choosePreferred(url) {
+    if (!cur.group || url === cur.preferred) return;
+    try {
+      await post(`/api/groups/${cur.id}/preferred`, { url });
+      const d = await api(detailPath(cur));
+      if (current.value && sameSeries(current.value, d)) showSeries(d, true);
+    } catch (err) { setStatus(err.message); }
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!list.length) { setStatus('Sélectionnez au moins un chapitre.'); return; }
+    const size = Math.floor(Number(form.size));
+    if (form.grouping === 'lots' && !validSize(size)) { setStatus('Nombre de chapitres par livre invalide.'); return; }
+    setBusy(true); setStatus('Envoi…');
+    try {
+      const base = { chapters: list, format: form.format, lecture: form.lecture, grouping: form.grouping, size: form.grouping === 'lots' ? size : null };
+      const body = cur.group
+        ? { ...base, group: cur.id, prefer: cur.preferred, redo: redo ? list.filter(c => stateOf(c).state === 'telecharge') : [] }
+        : { ...base, url: cur.url };
+      const r = await post('/api/jobs', body), ids = r.ids || [r.id];
+      let msg = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}). ` : `Tâche n°${r.id} ajoutée. `;
+      if (r.skipped && r.skipped.length) msg += `${plural(r.skipped.length, 'chapitre ignoré', 'chapitres ignorés')}. `;
+      setStatus(<>{msg}<a href="#/telechargements">Suivre dans Téléchargements</a></>);
+      notifyJobsChanged(); reloadCurrent();
+    } catch (err) { setStatus(err.message); } finally { setBusy(false); }
+  }
+
+  const members = cur.group ? [...cur.members].sort((x, y) => x.source.localeCompare(y.source)) : [];
+  return (
+    <Panel as="form" class="dl" aria-labelledby="h-dl" onSubmit={submit}>
+      <h2 id="h-dl">Télécharger</h2>
+      <p class="dl__count" role="status">{list.length ? `${plural(list.length, 'chapitre sélectionné', 'chapitres sélectionnés')} : ${describe(cur.chapters, list)}.` : 'Aucun chapitre sélectionné. Cochez des chapitres dans la liste.'}</p>
+      {cur.group && (
+        <Fieldset legend="Source préférée" hint="Un chapitre absent de cette source est pris sur l’autre.">
+          <Segmented name="preferred" value={cur.preferred} onChange={choosePreferred}
+            options={members.map(m => ({ value: m.url, label: m.source, title: plural(m.chapters, 'chapitre', 'chapitres') }))} />
+        </Fieldset>
+      )}
+      <Fieldset legend="Sens de lecture" hint="Webtoon : défilement vertical · Manga : pages, de droite à gauche">
+        <Segmented name="lecture" value={form.lecture} onChange={v => update('lecture', v)} options={LECTURE} />
+      </Fieldset>
+      <Fieldset legend="Format de fichier">
+        <Segmented name="format" value={form.format} onChange={v => update('format', v)} options={FORMATS} />
+      </Fieldset>
+      <Fieldset legend="Regroupement" hint="Ces livres sont des regroupements personnels, pas des tomes officiels.">
+        <OptionList name="grouping" value={form.grouping} onChange={v => update('grouping', v)} options={GROUPINGS} />
+        {form.grouping === 'lots' && (
+          <div class="dl__lots">
+            <label for="size">Chapitres par livre</label>
+            <Input size="sm" id="size" type="number" min="1" max="1000" inputMode="numeric" value={form.size} onInput={e => update('size', e.currentTarget.value)} />
+          </div>
+        )}
+      </Fieldset>
+      {redoVisible && <Checkbox label="Refaire les chapitres déjà téléchargés depuis l’autre source" checked={redo} onChange={e => setRedo(e.currentTarget.checked)} />}
+      <div class="dl__summary" aria-live="polite">
+        <strong>Résumé</strong>
+        <p>{sum.text}</p>
+        {gp && list.length > 0 && <p class="dl__plan">{planText(gp)}</p>}
+        {sum.warn && <p class="dl__warn">{sum.warn}</p>}
+      </div>
+      <div class="dl__launch">
+        <StatusText>{status}</StatusText>
+        <Button type="submit" size="lg" block disabled={busy}>
+          {!list.length ? 'Lancer le téléchargement' : sum.m ? `Lancer le téléchargement (${plural(sum.m, 'chapitre', 'chapitres')})` : 'Aucun chapitre à télécharger'}
+        </Button>
+      </div>
+      <p class="dl__hint">Aucun fichier existant n’est supprimé ni remplacé : un livre déjà présent est conservé.</p>
+      {note && <p class="dl__hint">{note}</p>}
+    </Panel>
+  );
+}

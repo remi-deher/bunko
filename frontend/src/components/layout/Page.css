@@ -1,0 +1,17 @@
+/* Rythme vertical d’une page : un seul espacement entre l’en-tête et chaque bloc. */
+.page { display: flex; flex-direction: column; gap: var(--section-gap); }
+
+.page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4) var(--space-6); }
+.page-header__text { display: grid; gap: var(--space-2); min-width: 0; flex: 1 1 360px; }
+.page-header__eyebrow { color: var(--eyebrow); font-size: 11px; font-weight: var(--weight-bold); letter-spacing: .14em; text-transform: uppercase; }
+.page-header__desc { max-width: 70ch; }
+.page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+
+.section { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.section__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.section__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); min-width: 0; }
+.section__title h2 { font-size: var(--text-xl); }
+.section__meta { color: var(--muted); font-size: var(--text-sm); }
+.section__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+@media (max-width: 800px) { :root { --section-gap: var(--space-6); } }

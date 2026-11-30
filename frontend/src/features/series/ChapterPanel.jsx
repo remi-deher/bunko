@@ -1,0 +1,117 @@
+import { useState } from 'preact/hooks';
+import { Alert, Button, FilterChips, Input, Panel, StatusBadge, StatusText } from '../../components/ui/index.js';
+import { parseRange } from '../../lib/logic.js';
+import { revision } from '../../lib/store.js';
+import { num, plural } from '../../lib/util.js';
+import { shortOf } from '../../state/app.js';
+import { openReader } from '../reader/reader.js';
+import { chapterCounts } from './SeriesHero.jsx';
+import { addToSelection, curProgress, curReadSet, current, freshList, previewOf, selected, setSelection, stateOf, toggleChapter } from './store.js';
+
+export const STATE_LABEL = {
+  telecharge: ['Téléchargé', 'done'], 'en-cours': ['En cours', 'run'], 'en-attente': ['En attente', 'wait'],
+  erreur: ['Erreur', 'err'], interrompu: ['Interrompu', 'err'], incertain: ['À vérifier', 'warn'], aucun: ['Nouveau', 'new'],
+};
+function matchesState(n, mode) {
+  const s = stateOf(n).state;
+  if (mode === 'new') return s === 'aucun';
+  if (mode === 'done') return s === 'telecharge';
+  if (mode === 'check') return ['erreur', 'interrompu', 'incertain'].includes(s);
+  return true;
+}
+
+function ChapterRow({ n, checked, prog, read }) {
+  const cur = current.value, st = stateOf(n), [label, tone] = STATE_LABEL[st.state] || ['', 'wait'];
+  const local = st.book || st.state === 'telecharge' || st.state === 'incertain', pv = previewOf(n);
+  const formats = st.state === 'telecharge' && st.formats && st.formats.length ? ' ' + st.formats.map(f => f.toUpperCase()).join('+') : '';
+  const src = cur.group && st.state === 'telecharge' && st.source ? ' · ' + shortOf(st.source) : '';
+  const open = e => openReader(st.book ? { kind: 'book', name: st.book, chapter: n, url: st.owner_url } : local ? { kind: 'images', name: n, chapter: n, url: st.owner_url } : { kind: 'preview', name: n, chapter: n, url: pv ? pv.url : undefined }, e.currentTarget);
+  return (
+    <div class={'chap' + (checked ? ' chap--checked' : '')} data-chapter={n}>
+      <label class="chap__label">
+        <input type="checkbox" name="chapters" value={n} checked={checked} onChange={e => toggleChapter(n, e.currentTarget.checked)} />
+        <span class="chap__num">Chapitre {n}</span>
+        {prog && prog.chapter === n ? <small class="chap__meta">En cours · page {prog.page + 1}</small> : read[n] ? <small class="chap__meta">Lu</small> : null}
+        {cur.group && cur.by_source[n] && (
+          <span class="chap__sources">{Object.keys(cur.by_source[n]).map(s => <small key={s} class="chap__source" title={`Disponible sur ${s}`}>{shortOf(s)}</small>)}</span>
+        )}
+        {label && <StatusBadge tone={tone} title={st.note}>{label + formats + src}</StatusBadge>}
+        {st.note && st.state !== 'telecharge' && <small class="sr-only">{st.note}</small>}
+      </label>
+      <span class="chap__tools">
+        {(local || pv) && <Button size="sm" data-reader aria-label={`${local ? 'Lire' : 'Aperçu du'} chapitre ${n}`} onClick={open}>{local ? 'Lire' : 'Aperçu'}</Button>}
+        {cur.urls && cur.urls[n] && <Button variant="secondary" size="sm" iconOnly icon="external" class="chap__site" href={cur.urls[n]} target="_blank" rel="noopener noreferrer"
+          title="Ouvrir le chapitre sur le site source" aria-label={`Chapitre ${n} sur le site source`} />}
+      </span>
+    </div>
+  );
+}
+
+/** Liste des chapitres : filtres, sélection rapide, plages. */
+export function ChapterPanel() {
+  const cur = current.value, sel = selected.value;
+  const [mode, setMode] = useState('all'), [text, setText] = useState(''), [range, setRange] = useState(''), [hint, setHint] = useState('');
+  revision.value;  // chapitres lus
+  const prog = curProgress(), read = curReadSet(), counts = chapterCounts(cur);
+  const t = text.trim().replace(',', '.');
+  const visible = cur.chapters.filter(n => (!t || n.startsWith(t) || n === t) && matchesState(n, mode));
+  const fresh = freshList.value, a = fresh[0], z = fresh[fresh.length - 1];
+
+  function applyRange() {
+    try {
+      const ranges = parseRange(range);
+      const hit = cur.chapters.filter(n => ranges.some(([x, y]) => num(n) >= x && num(n) <= y));
+      if (!hit.length) { setHint('Aucun chapitre disponible dans cette plage.'); return; }
+      addToSelection(hit); setHint(`${plural(hit.length, 'chapitre ajouté', 'chapitres ajoutés')} à la sélection.`);
+    } catch (e) { setHint(e.message); }
+  }
+  function selectNew() {
+    const list = cur.chapters.filter(n => stateOf(n).state === 'aucun');
+    setSelection(list);
+    setHint(list.length ? `${plural(list.length, 'nouveau chapitre sélectionné', 'nouveaux chapitres sélectionnés')}. Les chapitres « à vérifier » ne sont pas inclus.` : 'Aucun nouveau chapitre : tout est déjà téléchargé ou à vérifier.');
+  }
+
+  return (
+    <Panel as="section" class="chapters" aria-labelledby="h-prepare">
+      <header class="chapters__head">
+        <h2 id="h-prepare">Chapitres</h2>
+        <span>{t || mode !== 'all' ? `${visible.length} affichés sur ${cur.chapters.length}` : plural(cur.chapters.length, 'chapitre', 'chapitres')}</span>
+      </header>
+      <div class="chapters__filters">
+        <FilterChips label="Filtrer par état" value={mode} onChange={setMode} options={[
+          { key: 'all', label: 'Tous', count: counts.all }, { key: 'new', label: 'Nouveaux', count: counts.new },
+          { key: 'done', label: 'Téléchargés', count: counts.done }, { key: 'check', label: 'À vérifier', count: counts.check },
+        ]} />
+        <div class="chapters__num">
+          <label for="filter" class="sr-only">Filtrer par numéro</label>
+          <Input size="sm" id="filter" type="search" inputMode="decimal" placeholder="N° du chapitre" value={text} onInput={e => setText(e.currentTarget.value)} />
+        </div>
+      </div>
+      {fresh.length > 0 && (
+        <Alert tone="fresh" role="status" action={<Button size="sm" onClick={() => { setSelection(fresh); freshList.value = []; setHint('Chapitres ajoutés sélectionnés.'); }}>
+          {a === z ? `Sélectionner ${a}` : `Sélectionner ${a} à ${z}`}</Button>}>
+          {plural(fresh.length, 'chapitre ajouté', 'chapitres ajoutés')} depuis votre dernière visite ({a === z ? a : a + ' à ' + z}).
+        </Alert>
+      )}
+      <div class="chapters__tools">
+        <Button variant="secondary" size="sm" onClick={() => addToSelection(visible)}>Tout</Button>
+        <Button variant="secondary" size="sm" onClick={selectNew}>Nouveaux ({counts.new})</Button>
+        <Button variant="secondary" size="sm" onClick={() => setSelection([])}>Aucun</Button>
+        <div class="chapters__range">
+          <label for="range">Plage</label>
+          <Input size="sm" id="range" inputMode="decimal" placeholder="1-20, 25" value={range} onInput={e => setRange(e.currentTarget.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyRange(); } }} />
+          <Button variant="secondary" size="sm" onClick={applyRange}>Ajouter</Button>
+        </div>
+      </div>
+      <StatusText>{hint}</StatusText>
+      <fieldset class="chapters__box">
+        <legend class="sr-only">Chapitres disponibles</legend>
+        <div class="chapters__list">
+          {visible.map(n => <ChapterRow key={n} n={n} checked={sel.has(n)} prog={prog} read={read} />)}
+          {!visible.length && <p class="chapters__none">Aucun chapitre ne correspond à ce filtre.</p>}
+        </div>
+      </fieldset>
+    </Panel>
+  );
+}

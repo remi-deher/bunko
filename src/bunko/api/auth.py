@@ -12,7 +12,9 @@ from bunko.contracts import AckOut, AuthSessionOut, LoginIn
 router = APIRouter(prefix='/api/auth', tags=['auth'])
 
 # Accessible sans session : la page de connexion et ses ressources, la sonde de santé.
-PUBLIC_PATHS = frozenset({'/healthz', '/login.html', '/js/login.js', '/css/style.css', '/api/auth/login', '/api/auth/session'})
+# Les fichiers construits par Vite (/assets/, noms à empreinte) ne contiennent que du code public, sans aucune donnée.
+PUBLIC_PATHS = frozenset({'/healthz', '/login.html', '/favicon.svg', '/api/auth/login', '/api/auth/session'})
+PUBLIC_PREFIXES = ('/assets/',)
 
 
 def _config(request: Request) -> AuthConfig:
@@ -71,7 +73,7 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope['path']
-        if path in PUBLIC_PATHS or path == '/api/auth/logout':
+        if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES) or path == '/api/auth/logout':
             await self.app(scope, receive, send)
             return
         cookies = _parse_cookies(scope)

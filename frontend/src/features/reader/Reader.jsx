@@ -1,0 +1,126 @@
+import { useEffect, useRef } from 'preact/hooks';
+import { Button, Select } from '../../components/ui/index.js';
+import { setSetting } from '../../lib/store.js';
+import { current } from '../series/store.js';
+import { closeReader, neighbour, openNeighbour, pageUrl, reader, saveProgress, setMode, setPage } from './reader.js';
+import './reader.css';
+
+const KIND_LABEL = { book: 'Livre téléchargé', images: 'Images enregistrées', preview: 'Aperçu en ligne (non téléchargé)' };
+const MODES = [{ value: 'scroll', label: 'Défilement vertical' }, { value: 'page', label: 'Page par page' }, { value: 'page-rtl', label: 'Page par page, droite à gauche' }];
+
+function ScrollPages({ r, bodyRef }) {
+  const { info, req } = r, target = useRef(r.page);
+  // Ouverture : on se place sur la page mémorisée une fois les images précédentes chargées.
+  useEffect(() => {
+    const body = bodyRef.current; body.scrollTop = 0;
+    if (target.current > 0) {
+      const imgs = [...body.querySelectorAll('img')].slice(0, target.current + 1);
+      Promise.all(imgs.map(img => img.complete ? null : new Promise(res => { img.onload = img.onerror = res; }))).then(() => {
+        body.querySelector(`[data-i="${target.current}"]`)?.scrollIntoView();
+      });
+    }
+  }, [req]);
+  return Array.from({ length: info.pages }, (_, i) => (
+    <img key={i} data-i={i} src={pageUrl(req, i)} alt={`Page ${i + 1} sur ${info.pages}`} loading={i <= target.current + 1 ? 'eager' : 'lazy'}
+      onError={e => { e.currentTarget.replaceWith(Object.assign(document.createElement('p'), { className: 'reader__missing', textContent: `Page ${i + 1} : image indisponible.` })); }} />
+  ));
+}
+
+function PagedView({ r }) {
+  const { info, req, page } = r;
+  useEffect(() => { if (page + 1 < info.pages) new Image().src = pageUrl(req, page + 1); }, [page, req]);
+  return <img key={page} src={pageUrl(req, page)} alt={`Page ${page + 1} sur ${info.pages}`} class="reader__page"
+    onError={e => { e.currentTarget.replaceWith(Object.assign(document.createElement('p'), { className: 'reader__missing', textContent: 'Image indisponible.' })); }} />;
+}
+
+/** Lecteur plein écran (fenêtre modale native), clavier et balayage tactile. */
+export function Reader() {
+  const r = reader.value, dlg = useRef(null), body = useRef(null), touchX = useRef(null), tick = useRef(false);
+  useEffect(() => {
+    const d = dlg.current;
+    if (r && !d.open) d.showModal();
+    if (!r && d.open) d.close();
+  }, [!!r]);
+  useEffect(() => { if (r?.info) body.current?.focus({ preventScroll: true }); }, [r?.info]);
+
+  const cur = current.value, paged = r?.info?.pages && r.mode !== 'scroll', rtl = r?.mode === 'page-rtl';
+  const step = d => setPage(r.page + (rtl ? -d : d));
+  const toggleFull = () => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : dlg.current.requestFullscreen?.().catch(() => {});
+
+  function onKey(e) {
+    if (!r || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (paged && k === 'ArrowRight') step(1);
+    else if (paged && k === 'ArrowLeft') step(-1);
+    else if (paged && k === ' ' && e.target.tagName !== 'BUTTON') setPage(r.page + (e.shiftKey ? -1 : 1));
+    else if (paged && k === 'Home') setPage(0);
+    else if (paged && k === 'End') setPage(r.info.pages - 1);
+    else if (k === 'n' || k === 'N') openNeighbour(1);
+    else if (k === 'p' || k === 'P') openNeighbour(-1);
+    else if (k === 'f' || k === 'F') toggleFull();
+    else return;
+    e.preventDefault();
+  }
+  // Défilement : mémorise la page visible.
+  function onScroll() {
+    if (paged || tick.current || !r) return;
+    tick.current = true;
+    requestAnimationFrame(() => {
+      tick.current = false;
+      const b = body.current; if (!b || !reader.value) return;
+      const top = b.getBoundingClientRect().top; let idx = 0;
+      for (const img of b.querySelectorAll('img[data-i]')) { idx = Number(img.dataset.i); if (img.getBoundingClientRect().bottom > top + 10) break; }
+      if (idx !== reader.value.page) { reader.value = { ...reader.value, page: idx }; saveProgress(); }
+    });
+  }
+
+  const req = r?.req, chap = req?.chapter, prev = r && neighbour(-1), next = r && neighbour(1);
+  const sourceUrl = (chap && cur?.urls && cur.urls[chap]) || r?.info?.source_url;
+  const title = req ? req.title || (chap ? `${cur?.title} · chapitre ${chap}` : cur?.title) : '';
+  const note = !r ? '' : !r.info && !r.error ? 'Chargement…' : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
+    : r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
+
+  return (
+    <dialog ref={dlg} class="reader" aria-labelledby="reader-title" onClose={closeReader} onKeyDown={onKey}>
+      {r && <>
+        <div class="reader__bar">
+          <Button variant="secondary" size="sm" icon="close" onClick={closeReader}>Fermer</Button>
+          <div class="reader__titles"><strong id="reader-title">{title}</strong><small>{KIND_LABEL[req.kind]}</small></div>
+          <div class="reader__tools">
+            {chap && req.kind !== 'book' && <>
+              <Button variant="secondary" size="sm" disabled={!prev} aria-label="Chapitre précédent" onClick={() => openNeighbour(-1)}>‹ Chapitre</Button>
+              <Button variant="secondary" size="sm" disabled={!next} aria-label="Chapitre suivant" onClick={() => openNeighbour(1)}>Chapitre ›</Button>
+            </>}
+            {r.info?.bookmarks?.length > 1 && <>
+              <label class="sr-only" for="rd-jump">Aller à</label>
+              <Select size="sm" id="rd-jump" class="reader__select" onChange={e => {
+                const p = Number(e.currentTarget.value);
+                if (paged) setPage(p); else body.current.querySelector(`[data-i="${p}"]`)?.scrollIntoView();
+              }} options={r.info.bookmarks.map(m => ({ value: String(m.page), label: m.title }))} />
+            </>}
+            <label class="sr-only" for="rd-mode">Mode de lecture</label>
+            <Select size="sm" id="rd-mode" class="reader__select" value={r.mode} options={MODES} onChange={e => { setSetting('mode', e.currentTarget.value); setMode(e.currentTarget.value); }} />
+            <Button variant="secondary" size="sm" iconOnly icon="fullscreen" aria-label="Plein écran (touche F)" onClick={toggleFull} />
+            {sourceUrl && <Button variant="secondary" size="sm" href={sourceUrl} target="_blank" rel="noopener noreferrer" icon="external">Voir sur le site</Button>}
+          </div>
+        </div>
+        {note && <p class="reader__note" role="status">{note}</p>}
+        <div ref={body} class={'reader__body' + (paged ? ' reader__body--paged' : ' reader__body--scroll')} tabIndex={0} onScroll={onScroll}
+          onTouchStart={e => { touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
+          onTouchEnd={e => { if (touchX.current === null || !paged) return; const dx = e.changedTouches[0].clientX - touchX.current; touchX.current = null; if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1); }}>
+          {r.error && <p class="reader__missing" role="alert">{r.error}</p>}
+          {r.info && !r.info.pages && (r.info.pdf ? <iframe class="reader__pdf" src={r.info.pdf} title="Lecteur PDF" /> : <p class="reader__note">Aucune page à afficher.</p>)}
+          {r.info?.pages > 0 && (paged ? <PagedView r={r} /> : <ScrollPages r={r} bodyRef={body} />)}
+        </div>
+        {paged && (
+          <div class={'reader__pager' + (rtl ? ' reader__pager--rtl' : '')}>
+            <Button variant="secondary" size="sm" disabled={r.page === 0} onClick={() => setPage(r.page - 1)}>‹ Page précédente</Button>
+            <span role="status">Page {r.page + 1} / {r.info.pages}</span>
+            <Button variant="secondary" size="sm" disabled={r.page === r.info.pages - 1} onClick={() => setPage(r.page + 1)}>Page suivante ›</Button>
+          </div>
+        )}
+        <p class="reader__keys"><kbd>←</kbd> <kbd>→</kbd> pages · <kbd>Espace</kbd> suite · <kbd>N</kbd>/<kbd>P</kbd> chapitre · <kbd>F</kbd> plein écran · <kbd>Échap</kbd> fermer</p>
+      </>}
+    </dialog>
+  );
+}

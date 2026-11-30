@@ -3,9 +3,10 @@
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # racine du projet (données, web/)
+ROOT = Path(__file__).resolve().parents[2]  # racine du projet (données, frontend/)
 SRC = Path(__file__).resolve().parents[1]  # dossier à mettre dans PYTHONPATH des sous-processus
-WEB = ROOT / 'web'
+# Interface construite par Vite (`cd frontend && npm run build`) ; `BUNKO_WEB_DIR` permet de servir un autre dossier.
+WEB = Path(os.environ.get('BUNKO_WEB_DIR') or ROOT / 'frontend' / 'dist')
 
 DATA = Path(os.environ.get('MANGA_DATA', ROOT / 'data'))
 DATA.mkdir(parents=True, exist_ok=True)

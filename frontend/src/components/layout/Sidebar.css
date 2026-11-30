@@ -1,0 +1,39 @@
+.sidebar {
+  position: sticky; top: 0; height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column; gap: var(--space-8);
+  padding: var(--space-7) var(--space-5) var(--space-6);
+  background: var(--night); color: var(--night-fg);
+}
+.sidebar__nav { display: grid; gap: var(--space-1); }
+.nav-link {
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: 0 var(--space-3);
+  border-radius: var(--radius-sm); color: var(--night-fg); font-size: var(--text-md); text-decoration: none;
+}
+.nav-link:hover { background: var(--night-2); }
+.nav-link[aria-current=page] { background: var(--night-3); color: #fff; font-weight: var(--weight-bold); }
+.nav-link__badge { margin-left: auto; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--brand); color: var(--brand-fg); font-size: var(--text-xs); }
+.nav-link:focus-visible, .side-btn:focus-visible { outline-color: var(--brand); }
+
+.sidebar__footer { margin-top: auto; display: grid; gap: var(--space-2); }
+.side-btn {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; min-height: 40px;
+  border: 1px solid var(--night-line); border-radius: var(--radius-sm); background: var(--night-2); color: var(--night-fg);
+  font-size: var(--text-sm); font-weight: var(--weight-semibold); cursor: pointer;
+}
+.side-btn:hover { background: var(--night-3); }
+.side-btn--quiet { background: transparent; color: var(--night-muted); }
+.sidebar__status { margin-top: var(--space-2); display: flex; align-items: center; gap: var(--space-2); color: #d8e3d9; font-size: var(--text-sm); }
+.sidebar__dot { width: 8px; height: 8px; border-radius: 50%; background: #b8df74; }
+.sidebar__sources { color: var(--night-muted); font-size: 11px; font-weight: var(--weight-semibold); letter-spacing: .04em; }
+
+/* Mobile : barre de navigation en bas de l’écran */
+@media (max-width: 800px) {
+  .sidebar {
+    position: fixed; inset: auto 0 0 0; z-index: 20; height: auto; flex-direction: row;
+    padding: var(--space-1) var(--space-1) calc(var(--space-1) + env(safe-area-inset-bottom)); border-top: 1px solid var(--night-line);
+  }
+  .sidebar__brand, .sidebar__footer { display: none; }
+  .sidebar__nav { display: flex; width: 100%; gap: var(--space-1); }
+  .nav-link { position: relative; flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: var(--space-1); font-size: 11px; text-align: center; }
+  .nav-link__badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }
+}

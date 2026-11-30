@@ -1,0 +1,10 @@
+.tag {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--line);
+  background: var(--chip); color: var(--chip-fg);
+  font-size: var(--text-xs); font-weight: var(--weight-semibold); line-height: 1.6; white-space: nowrap;
+}
+.tag--ok { background: transparent; border-color: transparent; color: var(--ok); padding-inline: 0; }
+.tag--dark { background: #ffffff1f; border-color: #ffffff33; color: #e6f2e2; }
+.tag--outline { background: transparent; border-color: #56705f; color: #d3e2d5; }
+.tag-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }

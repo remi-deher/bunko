@@ -1,0 +1,7 @@
+/* Grille à deux colonnes : la zone de contenu commence en haut, quelle que soit sa hauteur. */
+.shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); align-items: start; min-height: 100vh; }
+.shell__main { width: 100%; max-width: var(--content-max); margin-inline: auto; padding: var(--page-pad-y) var(--page-pad-x) var(--space-10); }
+@media (max-width: 800px) {
+  .shell { display: block; }
+  .shell__main { padding: var(--space-6) var(--space-4) calc(var(--bottom-nav-h) + var(--space-8) + env(safe-area-inset-bottom)); }
+}

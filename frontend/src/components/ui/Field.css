@@ -1,0 +1,17 @@
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
+.field--inline { display: flex; align-items: center; gap: var(--space-3); }
+.field__label { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.field__hint { color: var(--muted); font-size: var(--text-xs); }
+
+.input {
+  width: 100%; min-width: 0; min-height: var(--control-md); padding: 0 var(--space-3);
+  border: 1px solid var(--field); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
+}
+.input--sm { min-height: var(--control-sm); }
+.input:disabled { opacity: .6; }
+.select { width: auto; padding-right: var(--space-6); cursor: pointer; }
+.input[type=number] { width: 6.5em; }
+
+.check { display: flex; align-items: flex-start; gap: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
+.check input { margin-top: 2px; }
+.select--full { width: 100%; }

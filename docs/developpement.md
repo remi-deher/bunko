@@ -11,11 +11,16 @@ python -m venv .venv
 | --- | --- |
 | Tests Python | `.venv/bin/python -m unittest discover -s tests` |
 | Tests de l'interface (Node.js 22.7+) | `node --test tests/js/*.test.mjs` |
+| Dépendances de l'interface | `cd frontend && npm ci` |
+| Construction de l'interface | `cd frontend && npm run build` (résultat dans `frontend/dist/`, servi par FastAPI) |
+| Interface en développement | `cd frontend && npm run dev` (rechargement à chaud, `/api` relayé vers le serveur Python du port 8000 ; `BUNKO_API` pour un autre) |
 | Lint et formatage | `.venv/bin/ruff check src tests` et `.venv/bin/ruff format src tests` |
 | Serveur de développement | `PYTHONPATH=src .venv/bin/python -m uvicorn bunko.api.app:app --reload` |
 
-Les tests utilisent un dossier temporaire et un faux script de téléchargement (`tests/fakes/`) : aucun accès aux sources ni à vos fichiers. La logique pure de l'interface (`web/js/logic.js`, `util.js`) est testée avec le lanceur intégré de Node.js, sans navigateur ; `tests/js/modules.test.mjs` vérifie aussi la cohérence des modules ES (imports résolus, aucune variable globale oubliée). Ces tests sont lancés par `python -m unittest` (`tests/test_frontend.py`, ignoré si Node.js est absent ou trop ancien). Ils ne remplacent pas un essai dans le navigateur pour les vues elles-mêmes.
+Les tests utilisent un dossier temporaire et un faux script de téléchargement (`tests/fakes/`) : aucun accès aux sources ni à vos fichiers. La logique pure de l'interface (`frontend/src/lib/logic.js`, `util.js`, `features/jobs/format.js`, `login/destination.js`) est testée avec le lanceur intégré de Node.js, sans navigateur ni `npm ci`. `tests/js/styles.test.mjs` vérifie que les marges et espacements viennent de l'échelle de valeurs, et que chaque composant de base est exporté par `components/ui/index.js`. Ces tests sont lancés par `python -m unittest` (`tests/test_frontend.py`, ignoré si Node.js est absent ou trop ancien). Ils ne remplacent pas un essai dans le navigateur pour les vues elles-mêmes.
+
+Sans `frontend/dist/`, le serveur démarre quand même : l'API répond et la page d'accueil explique comment construire l'interface. `BUNKO_WEB_DIR` permet de servir un autre dossier construit.
 
 Style : `ruff` (lignes de 130 caractères, apostrophes ; configuration dans `pyproject.toml`). Les dépendances sont dans `requirements*.txt`, que `pyproject.toml` relit.
 
-La CI (GitHub Actions) vérifie les workflows, le lint, les tests et le démarrage des deux variantes de l'image. Une release se publie en poussant un tag : `git tag v1.2.3 && git push origin v1.2.3` construit et publie les images sur `ghcr.io/remi-deher/bunko`.
+La CI (GitHub Actions) vérifie les workflows, le lint, les tests, la construction de l'interface et le démarrage des deux variantes de l'image. L'image Docker construit l'interface dans une première étape Node.js ; l'image finale ne contient que `frontend/dist/`. Une release se publie en poussant un tag : `git tag v1.2.3 && git push origin v1.2.3` construit et publie les images sur `ghcr.io/remi-deher/bunko`.

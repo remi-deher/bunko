@@ -1,5 +1,15 @@
 # syntax=docker/dockerfile:1
-# Image de base figée par empreinte : Dependabot propose les mises à jour (voir .github/dependabot.yml).
+# Images de base figées par empreinte : Dependabot propose les mises à jour (voir .github/dependabot.yml).
+
+# 1. Interface : construite par Vite ; seul le dossier dist/ passe dans l'image finale (ni Node.js ni node_modules).
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS interface
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# 2. Application Python
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # INSTALL_BROWSER=false : image « slim » sans Chromium ni Weston (EpsilonSoft indisponible, le reste fonctionne).
@@ -26,7 +36,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && if [ "$INSTALL_BROWSER" = true ]; then pip install --no-cache-dir -r requirements-browser.txt; fi
 
 COPY src ./src
-COPY web ./web
+COPY --from=interface /build/dist ./frontend/dist
 COPY docker/entrypoint.sh /usr/local/bin/bunko-entrypoint
 
 ENV PYTHONPATH=/app/src \
