@@ -10,11 +10,10 @@ import sqlite3
 import time
 from contextlib import contextmanager
 
-from bunko.config import DATA, DB_PATH, import_library_path
+from bunko.config import DB_PATH
 from bunko.contracts.enums import ACTIVE_JOB_STATUSES, JobStatus
-from bunko.naming import slug_title
 
-SCHEMA = f"""CREATE TABLE IF NOT EXISTS series(url TEXT PRIMARY KEY,slug TEXT NOT NULL,title TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',updated REAL NOT NULL);
+_TABLES = """CREATE TABLE IF NOT EXISTS series(url TEXT PRIMARY KEY,slug TEXT NOT NULL,title TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',updated REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL,selection TEXT NOT NULL,format TEXT NOT NULL,lecture TEXT NOT NULL,grouping TEXT NOT NULL,size INTEGER,status TEXT NOT NULL,detail TEXT NOT NULL DEFAULT '',created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS series_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL DEFAULT '',preferred TEXT,created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS reading(url TEXT PRIMARY KEY,kind TEXT NOT NULL,name TEXT NOT NULL,chapter TEXT,title TEXT,page INTEGER NOT NULL DEFAULT 0,updated REAL NOT NULL);
@@ -23,8 +22,13 @@ CREATE TABLE IF NOT EXISTS seen(url TEXT PRIMARY KEY,count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS prefs(url TEXT PRIMARY KEY,lecture TEXT NOT NULL,format TEXT NOT NULL,grouping TEXT NOT NULL,size INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tracked_chapters(slug TEXT NOT NULL,chapter TEXT NOT NULL,formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,chapter));
-CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));
-UPDATE jobs SET status='{JobStatus.INTERRUPTED}',detail='Interrompu lors du redémarrage ; relancez la sélection.' WHERE status IN ('{JobStatus.PENDING}','{JobStatus.RUNNING}');"""
+CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));"""
+
+# Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
+_RESET_JOBS = (
+    f"UPDATE jobs SET status='{JobStatus.INTERRUPTED}',detail='Interrompu lors du redémarrage ; relancez la sélection.' "
+    f"WHERE status IN ('{JobStatus.PENDING}','{JobStatus.RUNNING}')"
+)
 
 # Colonnes ajoutées après coup : (table, colonne, définition).
 ADDED_COLUMNS = (
@@ -37,6 +41,10 @@ ADDED_COLUMNS = (
     ('series', 'auto_download', 'INTEGER NOT NULL DEFAULT 0'),
     ('series', 'last_check', 'REAL'),
     ('series', 'last_new', 'REAL'),
+    ('tracked_chapters', 'lecture', 'TEXT'),
+    ('tracked_chapters', 'destination', 'TEXT'),
+    ('tracked_books', 'lecture', 'TEXT'),
+    ('tracked_books', 'destination', 'TEXT'),
 )
 
 
@@ -52,33 +60,20 @@ def connect():
         conn.close()
 
 
+def ensure_schema(c):
+    """Crée les tables manquantes et ajoute les colonnes ajoutées après coup. Sans effet sur les données et sans toucher aux tâches."""
+    c.executescript(_TABLES)
+    for table, col, ddl in ADDED_COLUMNS:
+        if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
+            c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
+
+
 def init():
-    """Crée le schéma, ajoute les colonnes manquantes et importe l'ancien suivi (sans rien écraser)."""
+    """Prépare la base au démarrage de l'application : schéma, colonnes manquantes, tâches inachevées marquées interrompues."""
     with connect() as c:
         c.execute('PRAGMA journal_mode=WAL')
-        c.executescript(SCHEMA)
-        for table, col, ddl in ADDED_COLUMNS:
-            if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
-                c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
-        path = import_library_path()
-        if path and path.exists():
-            try:
-                blob = json.loads(path.read_text())
-                if isinstance(blob, dict):
-                    for slug, entry in blob.items():
-                        if isinstance(entry, dict) and entry.get('url'):
-                            add_series_stub(c, entry['url'], slug, slug_title(slug))
-                    import_tracking_blob(c, blob, replace=False)
-            except (ValueError, OSError):
-                pass
-        legacy = DATA / 'suivi-scripts.json'
-        if legacy.exists():
-            try:
-                blob = json.loads(legacy.read_text())
-                if isinstance(blob, dict):
-                    import_tracking_blob(c, blob, replace=True)
-            except (ValueError, OSError):
-                pass
+        ensure_schema(c)
+        c.execute(_RESET_JOBS)
 
 
 # --- Séries ---------------------------------------------------------------
@@ -334,31 +329,73 @@ def add_setting(c, key, value):
 
 # --- Suivi des chapitres et livres téléchargés ------------------------------
 def import_tracking_blob(c, data, replace=True):
-    """Importe un dictionnaire de suivi (`suivi-scripts.json` ou `bibliotheque.json`) dans SQLite."""
+    """Importe un dictionnaire de suivi (`{slug: {completed, books}}`, ancien format des scripts) dans SQLite."""
     ch_sql = (
-        'INSERT INTO tracked_chapters(slug,chapter,formats) VALUES(?,?,?) '
-        'ON CONFLICT(slug,chapter) DO UPDATE SET formats=excluded.formats'
+        'INSERT INTO tracked_chapters(slug,chapter,formats,lecture,destination) VALUES(?,?,?,?,?) '
+        'ON CONFLICT(slug,chapter) DO UPDATE SET formats=excluded.formats,lecture=excluded.lecture,destination=excluded.destination'
         if replace
-        else 'INSERT OR IGNORE INTO tracked_chapters(slug,chapter,formats) VALUES(?,?,?)'
+        else 'INSERT OR IGNORE INTO tracked_chapters(slug,chapter,formats,lecture,destination) VALUES(?,?,?,?,?)'
     )
     bk_sql = (
-        'INSERT INTO tracked_books(slug,name,chapters,formats) VALUES(?,?,?,?) '
-        'ON CONFLICT(slug,name) DO UPDATE SET chapters=excluded.chapters,formats=excluded.formats'
+        'INSERT INTO tracked_books(slug,name,chapters,formats,lecture,destination) VALUES(?,?,?,?,?,?) '
+        'ON CONFLICT(slug,name) DO UPDATE SET chapters=excluded.chapters,formats=excluded.formats,'
+        'lecture=excluded.lecture,destination=excluded.destination'
         if replace
-        else 'INSERT OR IGNORE INTO tracked_books(slug,name,chapters,formats) VALUES(?,?,?,?)'
+        else 'INSERT OR IGNORE INTO tracked_books(slug,name,chapters,formats,lecture,destination) VALUES(?,?,?,?,?,?)'
     )
     for slug, entry in data.items():
         if not isinstance(entry, dict):
             continue
         for ch, info in (entry.get('completed') or {}).items():
             if isinstance(info, dict):
-                c.execute(ch_sql, (slug, str(ch), json.dumps(info.get('formats') or [])))
+                c.execute(
+                    ch_sql,
+                    (slug, str(ch), json.dumps(info.get('formats') or []), info.get('lecture'), info.get('destination')),
+                )
         for name, info in (entry.get('books') or {}).items():
             if isinstance(info, dict):
                 c.execute(
                     bk_sql,
-                    (slug, str(name), json.dumps(info.get('chapters') or []), json.dumps(info.get('formats') or [])),
+                    (
+                        slug,
+                        str(name),
+                        json.dumps(info.get('chapters') or []),
+                        json.dumps(info.get('formats') or []),
+                        info.get('lecture'),
+                        info.get('destination'),
+                    ),
                 )
+
+
+def _known(info):
+    return {k: v for k, v in info.items() if v is not None}
+
+
+def load_tracking_entry(c, slug):
+    """Suivi d'une série : ({chapitre: {formats, lecture, destination}}, {livre: {chapters, formats, lecture, destination}})."""
+    completed = {
+        r['chapter']: _known({'formats': json.loads(r['formats']), 'lecture': r['lecture'], 'destination': r['destination']})
+        for r in c.execute('SELECT chapter,formats,lecture,destination FROM tracked_chapters WHERE slug=?', (slug,))
+    }
+    books = {
+        r['name']: _known(
+            {
+                'chapters': json.loads(r['chapters']),
+                'formats': json.loads(r['formats']),
+                'lecture': r['lecture'],
+                'destination': r['destination'],
+            }
+        )
+        for r in c.execute('SELECT name,chapters,formats,lecture,destination FROM tracked_books WHERE slug=?', (slug,))
+    }
+    return completed, books
+
+
+def save_tracking_entry(c, slug, completed, books, removed_books=()):
+    """Enregistre le suivi d'une série. N'efface que les livres explicitement retirés : une tâche parallèle n'est jamais écrasée."""
+    import_tracking_blob(c, {slug: {'completed': completed, 'books': books}}, replace=True)
+    for name in removed_books:
+        c.execute('DELETE FROM tracked_books WHERE slug=? AND name=?', (slug, name))
 
 
 def list_tracked_chapters(c, slug=None):

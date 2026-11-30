@@ -2,13 +2,11 @@
 
 import json
 import re
-import threading
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from bunko import db, sources
-from bunko.config import DATA, import_library_path
 from bunko.contracts import (
     ACTIVE_JOB_STATUSES,
     RETRYABLE_JOB_STATUSES,
@@ -71,39 +69,9 @@ def resolve_book_file(url: str, name: str) -> Path:
     return p
 
 
-# --- Suivi : stocké dans SQLite, synchronisé si les fichiers JSON du script changent ---
-_SYNC_LOCK = threading.Lock()
-_SYNCED_MTIMES: dict[tuple[str, str], tuple[int, int]] = {}
-
-
-def sync_tracking() -> None:
-    """Importe les modifications récentes des fichiers JSON de suivi dans SQLite (stat uniquement si inchangés)."""
-    imported = import_library_path()
-    sources_to_sync = (*(((imported, False),) if imported else ()), (DATA / 'suivi-scripts.json', True))
-    with _SYNC_LOCK:
-        for path, replace in sources_to_sync:
-            p = Path(path)
-            try:
-                st = p.stat()
-            except OSError:
-                continue
-            key = (str(p), str(db.DB_PATH))
-            sig = (st.st_mtime_ns, st.st_size)
-            if _SYNCED_MTIMES.get(key) == sig:
-                continue
-            try:
-                blob = json.loads(p.read_text())
-            except (OSError, ValueError):
-                continue
-            if isinstance(blob, dict):
-                with connect() as c:
-                    db.import_tracking_blob(c, blob, replace=replace)
-            _SYNCED_MTIMES[key] = sig
-
-
+# --- Suivi : stocké dans SQLite, écrit par le moteur de téléchargement ---
 def _load_tracking_data(slug: str | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """Charge le suivi depuis SQLite : ({slug: {ch: info}}, {slug: {name: info}})."""
-    sync_tracking()
     done_by_slug: dict[str, dict[str, Any]] = {}
     books_by_slug: dict[str, dict[str, Any]] = {}
     with connect() as c:

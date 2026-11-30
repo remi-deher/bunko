@@ -77,7 +77,7 @@ def main(argv=None):
     print(f'Série : {series_url}', flush=True)
     try:
         found = sources.discover(series_url, args.pause)
-        library = load_library()
+        library = load_library(slug)
     except (RuntimeError, OSError, ValueError) as exc:
         print(f'Erreur lors de la découverte ou de la lecture de la bibliothèque : {exc}', file=sys.stderr)
         return 1

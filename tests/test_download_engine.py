@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -10,10 +11,11 @@ import zipfile
 from decimal import Decimal
 from pathlib import Path
 
+os.environ.setdefault('MANGA_DATA', tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 from PIL import Image
 from bunko import sources
-from bunko import http
+from bunko import db, http
 from bunko.download import cli, tracking
 from bunko.download.progress import apply_event
 from bunko.download.selection import chapter_label, grouped_name, label_number, parse_selection
@@ -81,8 +83,11 @@ class FullRun(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.images, self.books = root / 'images', root / 'livres'
-        self.old_path, self.old_fetch = tracking.LIBRARY_PATH, http.fetch
-        tracking.LIBRARY_PATH = root / 'suivi.json'
+        self.old_fetch = http.fetch
+        with db.connect() as c:
+            db.ensure_schema(c)
+            c.execute("DELETE FROM tracked_chapters WHERE slug='demodl:x'")
+            c.execute("DELETE FROM tracked_books WHERE slug='demodl:x'")
         self.fetched = []
 
         def fake_fetch(url, referer=None, retries=3):
@@ -93,7 +98,7 @@ class FullRun(unittest.TestCase):
         sources.register(Demo())
 
     def tearDown(self):
-        http.fetch, tracking.LIBRARY_PATH = self.old_fetch, self.old_path
+        http.fetch = self.old_fetch
         sources._registry.pop('demo-dl', None)
         self.tmp.cleanup()
 
@@ -115,7 +120,7 @@ class FullRun(unittest.TestCase):
         with zipfile.ZipFile(self.books / 'chapitre-001.cbz') as z:
             self.assertEqual(sorted(z.namelist()), ['0001.png', '0002.png', '0003.png', 'ComicInfo.xml'])
         self.assertTrue((self.books / 'chapitre-001.pdf').read_bytes().startswith(b'%PDF-1.4'))
-        done = json.loads(tracking.LIBRARY_PATH.read_text())['demodl:x']['completed']
+        done = tracking.load_library('demodl:x')['demodl:x']['completed']
         self.assertEqual(sorted(done), ['1', '2'])
         self.assertEqual(done['1']['formats'], ['cbz', 'pdf'])
 
@@ -139,7 +144,7 @@ class FullRun(unittest.TestCase):
             info = z.read('ComicInfo.xml').decode()
         self.assertIn('YesAndRightToLeft', info)
         self.assertIn('Bookmark="Chapitre 10.5"', info)
-        entry = json.loads(tracking.LIBRARY_PATH.read_text())['demodl:x']['books']
+        entry = tracking.load_library('demodl:x')['demodl:x']['books']
         self.assertEqual(list(entry.values())[0]['chapters'], ['1', '2', '10.5'])
 
     def test_invalid_selection_fails_cleanly(self):

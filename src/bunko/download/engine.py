@@ -157,6 +157,7 @@ def run_grouped(args, chapters, found, source, destination, slug, series_url, li
                         previous['formats'] = remaining
                     else:
                         books.pop(name, None)
+                        entry.setdefault('removed_books', []).append(name)
             elif produced:
                 books[name] = {
                     'chapters': list(map(str, group)),
