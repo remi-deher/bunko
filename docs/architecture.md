@@ -7,7 +7,7 @@ src/bunko/
 ├─ config.py  db.py   naming.py  errors.py  processes.py  cache.py  http.py  events.py
 ├─ contracts/  StrEnum métier et contrats Pydantic d'entrée/sortie + événements SSE (exposés dans /openapi.json)
 ├─ api/        routeurs FastAPI minces (events, series, search, follow, jobs, groups, reader, state) ; app.py assemble l'application
-├─ services/   logique métier sans FastAPI (library, refresh, follow, jobs, groups, reader, search, state, covers, lookup)
+├─ services/   logique métier sans FastAPI (library, libraries, refresh, follow, jobs, groups, reader, search, state, covers, lookup)
 ├─ download/   moteur de téléchargement (python -m bunko.download), livres CBZ/PDF, suivi, progression
 ├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
 └─ sources/    contrat découplé (base.py, contracts.py) et un module par site (Mangas Origines, EpsilonSoft)

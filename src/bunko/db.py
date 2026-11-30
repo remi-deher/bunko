@@ -10,7 +10,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 
-from bunko.config import DB_PATH
+from bunko.config import DB_PATH, library_root
 from bunko.contracts.enums import ACTIVE_JOB_STATUSES, JobStatus
 
 _TABLES = """CREATE TABLE IF NOT EXISTS series(url TEXT PRIMARY KEY,slug TEXT NOT NULL,title TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',updated REAL NOT NULL);
@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS seen(url TEXT PRIMARY KEY,count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS prefs(url TEXT PRIMARY KEY,lecture TEXT NOT NULL,format TEXT NOT NULL,grouping TEXT NOT NULL,size INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tracked_chapters(slug TEXT NOT NULL,chapter TEXT NOT NULL,formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,chapter));
-CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));"""
+CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));
+CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,path TEXT NOT NULL UNIQUE,is_default INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);"""
 
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
@@ -45,7 +46,10 @@ ADDED_COLUMNS = (
     ('tracked_chapters', 'destination', 'TEXT'),
     ('tracked_books', 'lecture', 'TEXT'),
     ('tracked_books', 'destination', 'TEXT'),
+    ('series', 'library_id', 'INTEGER'),
 )
+
+DEFAULT_LIBRARY_NAME = 'Bibliothèque'
 
 
 @contextmanager
@@ -66,6 +70,22 @@ def ensure_schema(c):
     for table, col, ddl in ADDED_COLUMNS:
         if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
             c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
+    _seed_default_library(c)
+
+
+def _seed_default_library(c):
+    """Garantit l'existence de la bibliothèque par défaut (dossier `library_root()`) et y rattache les séries qui n'en ont pas.
+    Idempotent : sans effet une fois la bibliothèque créée, et sans danger si plusieurs processus l'appellent en même temps."""
+    root = str(library_root())
+    default = c.execute('SELECT path FROM libraries WHERE is_default=1').fetchone()
+    if default is None:
+        c.execute(
+            'INSERT OR IGNORE INTO libraries(name,path,is_default,created) VALUES(?,?,1,?)',
+            (DEFAULT_LIBRARY_NAME, root, time.time()),
+        )
+    elif default['path'] != root:  # `MANGA_LIBRARY_DIR` fait foi pour la bibliothèque par défaut
+        c.execute('UPDATE OR IGNORE libraries SET path=? WHERE is_default=1', (root,))
+    c.execute('UPDATE series SET library_id=(SELECT id FROM libraries WHERE is_default=1) WHERE library_id IS NULL')
 
 
 def init():
@@ -94,7 +114,8 @@ def series_titles(c):
 def add_series_stub(c, url, slug, title):
     """Série importée sans chapitres ; ne remplace jamais une série existante."""
     c.execute(
-        'INSERT OR IGNORE INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',
+        'INSERT OR IGNORE INTO series(url,slug,title,chapters,updated,library_id) '
+        'VALUES(?,?,?,?,?,(SELECT id FROM libraries WHERE is_default=1))',
         (url, slug, title, '[]', time.time()),
     )
 
@@ -104,12 +125,24 @@ def save_chapters(c, url, slug, title, chapters, cover, chapter_urls):
     de chapitres vide ne remplace pas l'existante."""
     urls_json = json.dumps(chapter_urls or {})
     c.execute(
-        'INSERT INTO series(url,slug,title,chapters,updated,cover,chapter_urls) VALUES(?,?,?,?,?,?,?) '
+        'INSERT INTO series(url,slug,title,chapters,updated,cover,chapter_urls,library_id) '
+        'VALUES(?,?,?,?,?,?,?,(SELECT id FROM libraries WHERE is_default=1)) '
         'ON CONFLICT(url) DO UPDATE SET chapters=excluded.chapters,updated=excluded.updated,title=excluded.title,'
         'cover=COALESCE(excluded.cover,series.cover),'
         "chapter_urls=CASE WHEN ?='{}' THEN series.chapter_urls ELSE excluded.chapter_urls END",
         (url, slug, title, json.dumps(chapters), time.time(), cover, urls_json, urls_json),
     )
+
+
+# --- Bibliothèques ----------------------------------------------------------
+def default_library(c):
+    return c.execute('SELECT * FROM libraries WHERE is_default=1').fetchone()
+
+
+def series_library(c, url):
+    """Bibliothèque d'une série (la bibliothèque par défaut si la série n'est pas rattachée ou n'existe pas encore)."""
+    row = c.execute('SELECT l.* FROM series s JOIN libraries l ON l.id=s.library_id WHERE s.url=?', (url,)).fetchone()
+    return row or default_library(c)
 
 
 # --- Suivi automatique ------------------------------------------------------

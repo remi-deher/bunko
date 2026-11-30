@@ -22,6 +22,7 @@ from bunko.events import bus
 from bunko.naming import clean_title, legacy_slug_title, num, slug_title
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover
+from bunko.services.libraries import root_for_series
 
 BOOK_SUFFIXES = ('.cbz', '.pdf')
 
@@ -56,7 +57,7 @@ def canon_with_slug(url: str) -> tuple[str, str]:
 
 def book_dir(url: str) -> Path:
     _, slug = canon_with_slug(url)
-    return sources.for_slug(slug).books_dir(slug)
+    return sources.for_slug(slug).books_dir(slug, root_for_series(url))
 
 
 def resolve_book_file(url: str, name: str) -> Path:
