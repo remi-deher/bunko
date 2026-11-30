@@ -1,0 +1,45 @@
+/* Grille des séries : la même tuile change de forme selon l’affichage choisi. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--space-6) var(--space-4); }
+.tiles--compact { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--space-4) var(--space-3); }
+.tiles--list { grid-template-columns: 1fr; gap: var(--space-2); }
+
+.tile { position: relative; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.tile__cover { position: relative; border-radius: var(--radius-md); box-shadow: 0 6px 18px var(--shadow-color); transition: transform .18s var(--ease), box-shadow .18s; }
+.tile:hover .tile__cover, .tile:focus-within .tile__cover { transform: translateY(-4px); box-shadow: 0 16px 34px #0003; }
+.tile__cover--stack::before, .tile__cover--stack::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-3); }
+.tile__cover--stack::before { transform: translate(7px, -6px) rotate(2deg); }
+.tile__cover--stack::after { transform: translate(14px, -11px) rotate(4deg); opacity: .6; }
+.tile__new { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 2; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--brand); color: var(--brand-fg); font-size: 11px; font-weight: 800; box-shadow: 0 2px 8px #0004; }
+.tile__progress { position: absolute; inset: auto 0 0; z-index: 2; height: 5px; background: #0006; }
+.tile__progress i { display: block; height: 100%; background: var(--brand); }
+.tile__overlay { position: absolute; inset: 0; z-index: 3; display: flex; align-items: flex-end; padding: var(--space-3); border-radius: inherit; background: linear-gradient(transparent 40%, #0b140ee6); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.tile:hover .tile__overlay, .tile:focus-within .tile__overlay { opacity: 1; }
+.tile__resume { width: 100%; white-space: normal; pointer-events: auto; }
+@media (hover: none) { .tile__overlay { opacity: 1; background: linear-gradient(transparent 65%, #0b140ecc); } }
+
+.tile__info { display: grid; gap: var(--space-1); min-width: 0; }
+.tile__title { font-family: var(--font-sans); font-size: var(--text-md); font-weight: var(--weight-bold); letter-spacing: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.tile__title a { color: var(--text); text-decoration: none; }
+.tile__title a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.tile__info p { font-size: var(--text-xs); }
+.tile__read { display: none; }
+
+/* Liste : une ligne par série */
+.tiles--list .tile { flex-direction: row; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.tiles--list .tile__cover { width: 54px; flex: none; box-shadow: none; transform: none !important; }
+.tiles--list .tile__cover--stack::before, .tiles--list .tile__cover--stack::after, .tiles--list .tile__overlay, .tiles--list .tile__progress { display: none; }
+.tiles--list .tile__info { flex: 1; }
+.tiles--list .tile__read { display: grid; gap: var(--space-1); width: 150px; flex: none; color: var(--muted); font-size: var(--text-xs); }
+
+/* Compact : couvertures seules ; le titre reste lisible par les lecteurs d’écran et rend la tuile cliquable. */
+.tiles--compact .tile__overlay, .tiles--compact .tile__cover--stack::before, .tiles--compact .tile__cover--stack::after { display: none; }
+.tiles--compact .tile__info { position: absolute; inset: 0; opacity: 0; }
+.tiles--compact .tile__info > :not(.tile__title) { display: none; }
+.tiles--compact .tile:focus-within .tile__cover { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 800px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
+  .tiles--compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tiles--list { grid-template-columns: 1fr; }
+  .tiles--list .tile__read { display: none; }
+}
