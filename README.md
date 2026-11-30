@@ -16,7 +16,10 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
 [Configuration](docs/configuration.md) ·
 [Documentation](#-documentation)
 
-<!-- Ajoutez ici une capture : <img src="docs/images/accueil.png" alt="Interface de Bunko" width="820"> -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bibliotheque-dark.png">
+  <img src="docs/images/bibliotheque-light.png" alt="Bibliothèque de Bunko : couvertures, nouveaux chapitres et reprise de la lecture" width="820">
+</picture>
 
 </div>
 
@@ -33,6 +36,47 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
 | 🔗 **Groupes** | Une série présente sur deux sites devient une fiche unifiée, avec téléchargement réparti. |
 | 🔔 **Suivi** | Actualisation périodique, nouveaux chapitres signalés, téléchargement automatique facultatif. |
 | 🔒 **Sécurité** | Mot de passe, session signée, limitation des essais. Tout reste chez vous (SQLite, pas de compte externe). |
+
+## 🖼️ Aperçu
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/serie-dark.png">
+  <img src="docs/images/serie-light.png" alt="Fiche d'une série : chapitres, état de téléchargement, réglages" width="400">
+</picture>
+
+<sub><b>Fiche série</b> · chapitres, état, téléchargement</sub>
+
+</td>
+    <td width="50%" align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/telechargements-dark.png">
+  <img src="docs/images/telechargements-light.png" alt="File de téléchargements avec progression et historique" width="400">
+</picture>
+
+<sub><b>Téléchargements</b> · progression, reprise, erreurs</sub>
+
+</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lecteur-dark.png">
+  <img src="docs/images/lecteur-light.png" alt="Visionneuse intégrée en défilement vertical" width="560">
+</picture>
+
+<sub><b>Lecteur</b> · défilement ou page par page, sens manga</sub>
+
+</td>
+  </tr>
+</table>
+
+> Captures réalisées avec une bibliothèque de démonstration fictive ; l'interface suit le thème clair ou sombre de votre navigateur.
 
 ## 🚀 Démarrage rapide
 
