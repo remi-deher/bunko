@@ -20,6 +20,7 @@ from bunko.download.selection import chapter_label
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.naming import clean_title, legacy_slug_title, num, slug_title
+from bunko.services import libraries
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover
 from bunko.services.libraries import root_for_series
@@ -252,12 +253,23 @@ def series_details_many(urls: list[str]) -> list[dict[str, Any]]:
     return out
 
 
-def add_series(raw_url: str, title: str | None = None) -> dict[str, Any]:
-    """Découvre de façon synchrone les chapitres d'une série, l'enregistre et renvoie sa fiche complète."""
+def add_series(raw_url: str, title: str | None = None, library_id: int | None = None) -> dict[str, Any]:
+    """Découvre de façon synchrone les chapitres d'une série, l'enregistre et renvoie sa fiche complète.
+    `library_id` ne s'applique qu'à une série nouvelle ; une série déjà enregistrée garde sa bibliothèque."""
     url, slug = canon_with_slug(raw_url)
+    if library_id is not None:
+        libraries.require_library(library_id)
     data = lookup_service.lookup('chapters', url)
+    is_new = not is_registered(url)
     save_series(url, slug, title, data)
+    if is_new and library_id is not None:
+        libraries.assign_series(url, library_id)
     return series_detail(url)
+
+
+def is_registered(url: str) -> bool:
+    with connect() as c:
+        return db.get_series(c, url) is not None
 
 
 def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any]) -> list[str]:

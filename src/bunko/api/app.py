@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from bunko import db
 from bunko.api import auth as auth_api
-from bunko.api import events, follow, groups, jobs, reader, search, series, state
+from bunko.api import events, follow, groups, jobs, libraries, reader, search, series, state
 from bunko.auth import AuthConfig
 from bunko.config import WEB
 from bunko.contracts import ErrorOut
@@ -85,7 +85,7 @@ def create_app(auth: AuthConfig | None = None) -> FastAPI:
         return JSONResponse({'detail': exc.detail}, status_code=status_for_error(exc))
 
     app.include_router(auth_api.router)
-    for module in (events, search, series, follow, jobs, reader, groups, state):
+    for module in (events, search, series, follow, jobs, reader, groups, libraries, state):
         app.include_router(module.router)
     app.mount('/', StaticFiles(directory=WEB, html=True), name='static')
     return app

@@ -10,6 +10,27 @@ NUM_RE = r'\d+(?:\.\d+)?'
 class SeriesIn(BaseModel):
     url: str
     title: str | None = Field(default=None, max_length=200)
+    library_id: int | None = None  # bibliothèque d'une nouvelle série (sinon la bibliothèque par défaut)
+
+
+class SeriesLibraryIn(BaseModel):
+    url: str
+    library_id: int
+
+
+class LibraryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    path: str = Field(min_length=1, max_length=4096)
+
+
+class LibraryPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    path: str | None = Field(default=None, min_length=1, max_length=4096)
+
+
+class MkdirIn(BaseModel):
+    parent: str = Field(min_length=1, max_length=4096)
+    name: str = Field(min_length=1, max_length=255)
 
 
 class JobIn(BaseModel):
