@@ -4,20 +4,17 @@ import { Brand } from '../components/layout/Brand.jsx';
 import { Alert, Button, Field, Panel } from '../components/ui/index.js';
 import '../styles/tokens.css';
 import '../styles/base.css';
+import { destination } from './destination.js';
 import './login.css';
 
 /* Page de connexion : envoie le mot de passe, puis revient à la page demandée. */
-function destination() {
-  const next = new URLSearchParams(location.search).get('next') || '/';
-  // Seuls les chemins du même site sont acceptés (pas de redirection vers un autre domaine).
-  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
-}
+const back = () => destination(new URLSearchParams(location.search).get('next'), location.origin);
 
 function LoginPage() {
   const [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const field = useRef(null);
   useEffect(() => {
-    fetch('/api/auth/session').then(r => r.json()).then(s => { if (s.authenticated) location.replace(destination()); }).catch(() => { /* la page reste utilisable */ });
+    fetch('/api/auth/session').then(r => r.json()).then(s => { if (s.authenticated) location.replace(back()); }).catch(() => { /* la page reste utilisable */ });
   }, []);
 
   async function submit(e) {
@@ -27,7 +24,7 @@ function LoginPage() {
     setBusy(true);
     try {
       const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
-      if (response.ok) { location.replace(destination()); return; }
+      if (response.ok) { location.replace(back()); return; }
       let detail = null;
       try { detail = (await response.json()).detail; } catch { /* réponse non JSON */ }
       setError(detail || `Erreur ${response.status}.`);
