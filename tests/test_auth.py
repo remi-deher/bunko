@@ -193,6 +193,14 @@ class Disabled(unittest.TestCase):
         self.assertEqual(client.post('/api/auth/password', json={'current': 'x', 'new': 'y' * 8}).status_code, 409)
 
 
+class EnvSessions(unittest.TestCase):
+    def test_session_survives_restart_but_not_a_new_password(self):
+        token = make_auth().issue_token()
+        self.assertTrue(make_auth().valid_token(token))  # même mot de passe et même clé : nouveau processus
+        other = AuthConfig(enabled=True, password='un-autre-mot-de-passe', secret=b'cle-de-test')
+        self.assertFalse(other.valid_token(token))
+
+
 class Hashing(unittest.TestCase):
     def test_hash_roundtrip_and_salt(self):
         a, b = hash_password(PASSWORD), hash_password(PASSWORD)

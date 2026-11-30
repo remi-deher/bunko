@@ -139,6 +139,7 @@ class AuthConfig:
     password_hash: str = ''  # empreinte du mot de passe choisi dans l'interface
     hash_path: Path | None = None  # fichier où l'enregistrer
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _env_seal: str = field(default='', repr=False)
 
     @classmethod
     def disabled(cls) -> 'AuthConfig':
@@ -239,9 +240,17 @@ class AuthConfig:
         return False
 
     def _seal(self) -> str:
-        # Le mot de passe (ou son empreinte, qui change à chaque modification) entre dans la signature :
-        # le changer ferme toutes les sessions ouvertes.
-        return hashlib.sha256((self.password or self.password_hash).encode()).hexdigest()
+        """Empreinte scrypt du mot de passe, intégrée à la signature des sessions : le changer les ferme toutes.
+
+        Mot de passe imposé par l'environnement : son empreinte est calculée une seule fois, avec un sel tiré
+        de la clé de session, pour rester identique d'un redémarrage à l'autre (les sessions survivent).
+        """
+        if self.source == 'env':
+            if not self._env_seal:
+                salt = hmac.new(self.secret, b'bunko-session-seal', hashlib.sha256).digest()[:16]
+                self._env_seal = hash_password(self.password, salt=salt)
+            return self._env_seal
+        return self.password_hash
 
     def _signature(self, expires: int) -> str:
         return hmac.new(self.secret, f'{expires}|{self._seal()}'.encode(), hashlib.sha256).hexdigest()
