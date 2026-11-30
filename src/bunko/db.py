@@ -61,7 +61,7 @@ def init():
             if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
                 c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
         path = import_library_path()
-        if path.exists():
+        if path and path.exists():
             try:
                 blob = json.loads(path.read_text())
                 if isinstance(blob, dict):

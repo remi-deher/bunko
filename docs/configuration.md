@@ -16,6 +16,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL=1` | émule WebGL par logiciel (SwiftShader), nécessaire sans GPU : EpsilonSoft refuse de charger ses résultats sans cela | activé dans l'image Docker |
+| `MANGA_IMPORT_LIBRARY` | chemin d'un ancien fichier JSON de suivi (scripts d'avant Bunko) à importer au démarrage ; sans cette variable, rien n'est importé | aucun |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
 
 Le conteneur démarré avec `user:` ou `--user` n'est pas root : `PUID`/`PGID` sont alors ignorés et les dossiers montés doivent déjà lui appartenir.

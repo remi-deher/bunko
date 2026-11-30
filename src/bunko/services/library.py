@@ -78,7 +78,8 @@ _SYNCED_MTIMES: dict[tuple[str, str], tuple[int, int]] = {}
 
 def sync_tracking() -> None:
     """Importe les modifications récentes des fichiers JSON de suivi dans SQLite (stat uniquement si inchangés)."""
-    sources_to_sync = ((import_library_path(), False), (DATA / 'suivi-scripts.json', True))
+    imported = import_library_path()
+    sources_to_sync = (*(((imported, False),) if imported else ()), (DATA / 'suivi-scripts.json', True))
     with _SYNC_LOCK:
         for path, replace in sources_to_sync:
             p = Path(path)

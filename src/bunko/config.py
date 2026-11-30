@@ -23,10 +23,10 @@ def library_root() -> Path:
     return Path(override) if override else Path.home() / 'Mangas'
 
 
-def import_library_path() -> Path:
-    """Fichier de suivi des anciens scripts, importé au premier lancement (lu à chaque appel)."""
-    default = Path.home() / '.local/share/mangas-origines/bibliotheque.json'
-    return Path(os.environ.get('MANGA_IMPORT_LIBRARY', str(default)))
+def import_library_path() -> Path | None:
+    """Ancien fichier de suivi à importer au premier lancement : `MANGA_IMPORT_LIBRARY`, sinon aucun (lu à chaque appel)."""
+    value = os.environ.get('MANGA_IMPORT_LIBRARY')
+    return Path(value) if value else None
 
 
 def series_override(prefix: str, slug: str) -> Path | None:
