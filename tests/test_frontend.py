@@ -19,7 +19,9 @@ def node_version():
 class Frontend(unittest.TestCase):
     @unittest.skipUnless(node_version() and node_version() >= (22, 7), 'Node.js 22.7 ou plus récent requis')
     def test_node_suite(self):
-        r = subprocess.run(['node', '--test', str(JS_TESTS)], capture_output=True, text=True, timeout=120)
+        r = subprocess.run(
+            ['node', '--test', *map(str, sorted(JS_TESTS.glob('*.test.mjs')))], capture_output=True, text=True, timeout=120
+        )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 

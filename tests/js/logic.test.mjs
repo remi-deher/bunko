@@ -1,4 +1,4 @@
-// Tests de la logique pure de l'interface : `node --test tests/js`
+// Tests de la logique pure de l'interface : `node --test tests/js/*.test.mjs`
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
