@@ -1,0 +1,154 @@
+"""Cycle de vie commun d’un navigateur Botasaurus hors écran."""
+import base64
+from io import BytesIO
+import math
+import os
+from pathlib import Path
+import secrets
+import shutil
+import site
+import subprocess
+import tempfile
+import time
+from PIL import Image, ImageChops
+
+
+class BrowserSession:
+    def __init__(self):
+        if not shutil.which('weston'):
+            raise RuntimeError('Weston est nécessaire pour le navigateur hors écran')
+        for path in (Path(os.environ.get('MANGA_BOTA_VENV', str(Path.home()/'.local/share/mangas-origines/venv')))/'lib').glob('python*/site-packages'):
+            site.addsitedir(str(path))
+        try:
+            from botasaurus_driver import Driver, cdp
+        except ImportError as exc:
+            raise RuntimeError('Botasaurus est absent de son environnement isolé') from exc
+        self.cdp, self.driver, self.weston = cdp, None, None
+        runtime = os.environ.get('XDG_RUNTIME_DIR')
+        self.runtime_dir = None
+        if not runtime:
+            self.runtime_dir = tempfile.TemporaryDirectory(prefix='rayon-runtime-')
+            runtime = self.runtime_dir.name
+        self.socket = 'rayon-browser-' + secrets.token_hex(6)
+        self.log = tempfile.TemporaryFile()
+        try:
+            self.weston = subprocess.Popen(['weston','--backend=headless-backend.so','--socket='+self.socket,
+                '--idle-time=0','--width=1280','--height=2400','--no-config'],stdout=self.log,stderr=self.log,
+                env={**os.environ, 'XDG_RUNTIME_DIR': runtime})
+            for _ in range(100):
+                if self.weston.poll() is not None: raise RuntimeError('Weston hors écran a quitté')
+                if (Path(runtime)/self.socket).exists(): break
+                time.sleep(.1)
+            else: raise RuntimeError('Weston hors écran ne répond pas')
+            old_wayland, old_display = os.environ.get('WAYLAND_DISPLAY'), os.environ.pop('DISPLAY', None)
+            old_runtime = os.environ.get('XDG_RUNTIME_DIR')
+            os.environ['XDG_RUNTIME_DIR'] = runtime
+            os.environ['WAYLAND_DISPLAY'] = self.socket
+            try:
+                self.driver = Driver(headless=False,chrome_executable_path='/usr/bin/google-chrome-stable',
+                    wait_for_complete_page_load=False,arguments=['--ozone-platform=wayland'])
+            finally:
+                if old_wayland is None: os.environ.pop('WAYLAND_DISPLAY',None)
+                else: os.environ['WAYLAND_DISPLAY']=old_wayland
+                if old_display is not None: os.environ['DISPLAY']=old_display
+                if old_runtime is None: os.environ.pop('XDG_RUNTIME_DIR',None)
+                else: os.environ['XDG_RUNTIME_DIR']=old_runtime
+        except Exception:
+            self.close()
+            raise
+
+    def navigate(self, url, timeout=60, *, cloudflare=False):
+        """Ouvre une URL avec le pilote configuré pour cette session."""
+        self.driver.google_get(url, bypass_cloudflare=cloudflare, timeout=timeout)
+
+    def evaluate(self, script):
+        return self.driver.run_js(script)
+
+    def set_viewport(self, width, height):
+        self.driver.run_cdp_command(self.cdp.emulation.set_device_metrics_override(
+            width=width, height=height, device_scale_factor=1, mobile=False))
+
+    def hide_fixed_overlays(self):
+        self.evaluate("document.querySelectorAll('*').forEach(e=>{if(['fixed','sticky'].includes(getComputedStyle(e).position))e.style.setProperty('visibility','hidden','important')})")
+
+    def closed_canvas_groups(self):
+        """Retourne les groupes de canevas dans les composants fermés, dans l'ordre du DOM."""
+        groups = []
+        def walk(node, group=None):
+            if node.node_name == 'CANVAS' and group is not None:
+                group.append(node)
+            for child in node.children or []:
+                walk(child, group)
+            for shadow in node.shadow_roots or []:
+                sub = [] if 'CLOSED' in str(shadow.shadow_root_type) else group
+                if sub is not group:
+                    groups.append(sub)
+                walk(shadow, sub)
+            if node.content_document:
+                walk(node.content_document, group)
+        root = self.driver.run_cdp_command(self.cdp.dom.get_document(depth=-1, pierce=True))
+        walk(root)
+        return [group for group in groups if group]
+
+    def capture_stable_canvas(self, node, viewport_height=2400, timeout=60):
+        """Capture un canevas après chargement et stabilisation ; échoue si douteux."""
+        obj = self.driver.run_cdp_command(self.cdp.dom.resolve_node(backend_node_id=node.backend_node_id))
+        def scroll():
+            self.driver.run_cdp_command(self.cdp.runtime.call_function_on(
+                'function(){this.parentElement.scrollIntoView({block:"center",behavior:"instant"})}', object_id=obj.object_id))
+        scroll()
+        last = None
+        stable = 0
+        started = time.monotonic()
+        while time.monotonic() - started < timeout:
+            time.sleep(.8)
+            result, error = self.driver.run_cdp_command(self.cdp.runtime.call_function_on(
+                'function(){let r=this.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,w:r.width,h:r.height,iw:this.width,ih:this.height,top:r.top,bottom:r.bottom,view:innerHeight}}',
+                object_id=obj.object_id, return_by_value=True))
+            if error:
+                raise RuntimeError('Impossible de mesurer la page à capturer')
+            v = result.value or {}
+            if min(v.get('iw',0), v.get('ih',0), v.get('w',0), v.get('h',0)) <= 0:
+                scroll(); last = None; stable = 0; continue
+            if v['h'] + 200 > viewport_height:
+                viewport_height = math.ceil(v['h'] + 300)
+                if viewport_height > 16000:
+                    raise RuntimeError('Page trop haute pour une capture fiable')
+                self.set_viewport(1280, viewport_height)
+                scroll(); last = None; stable = 0; continue
+            if v['top'] < -1 or v['bottom'] > v['view'] + 1:
+                scroll(); last = None; stable = 0; continue
+            clip = self.cdp.page.Viewport(x=v['x'], y=v['y'], width=v['w'], height=v['h'], scale=1)
+            raw = base64.b64decode(self.driver.run_cdp_command(self.cdp.page.capture_screenshot(
+                format_='png', clip=clip, from_surface=True, capture_beyond_viewport=False)))
+            with Image.open(BytesIO(raw)).convert('RGB') as image:
+                points = [image.getpixel((int(image.width*x),int(image.height*y))) for x in (.25,.5,.75) for y in (.2,.5,.8)]
+                blank = all(max(c)-min(c)<3 and 25<=sum(c)/3<=40 for c in points)
+                same = last is not None and image.size == last.size and ImageChops.difference(image,last).getbbox() is None
+                last = image.copy()
+            stable = stable + 1 if same and not blank else 0
+            if stable >= 2:
+                return raw, viewport_height
+        raise RuntimeError('Page vide ou instable ; aucun livre incomplet créé')
+
+    def close(self):
+        if self.driver:
+            try: self.driver.close()
+            except Exception: pass
+            self.driver=None
+        if self.weston and self.weston.poll() is None:
+            self.weston.terminate()
+            try: self.weston.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.weston.kill();self.weston.wait()
+        if getattr(self,'log',None) and not self.log.closed: self.log.close()
+        if self.runtime_dir is not None:
+            self.runtime_dir.cleanup()
+            self.runtime_dir = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()
+

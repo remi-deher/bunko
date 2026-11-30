@@ -1,0 +1,16 @@
+services:
+  rayon:
+    build: .
+    user: "1000:1000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    shm_size: 1gb
+    environment:
+      MANGA_IMPORT_LIBRARY: /import/bibliotheque.json
+    volumes:
+      - ./data:/data
+      - ~/.local/share/mangas-origines/bibliotheque.json:/import/bibliotheque.json:ro
+      - ~/Mangas:/home/manga/Mangas
+      - ~/Overgeared:/home/manga/Overgeared
+      - ~/Overgeared-livres:/home/manga/Overgeared-livres
+    restart: unless-stopped

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rayon — votre bibliothèque</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<div class="shell">
+  <aside>
+    <div class="brand"><span class="mark" aria-hidden="true">▤</span><span>rayon<small>VOTRE BIBLIOTHÈQUE</small></span></div>
+    <nav aria-label="Navigation principale">
+      <a href="#/decouvrir" data-route="decouvrir"><span aria-hidden="true">⌕</span><span>Découvrir</span></a>
+      <a href="#/bibliotheque" data-route="bibliotheque"><span aria-hidden="true">▦</span><span>Bibliothèque</span></a>
+      <a href="#/telechargements" data-route="telechargements"><span aria-hidden="true">⇩</span><span>Téléchargements <b id="active-badge" class="badge" hidden></b></span></a>
+    </nav>
+    <div class="side-bottom"><button type="button" id="theme-btn" class="theme-btn" aria-label="Changer le thème d’affichage">◐ Thème : auto</button>
+      <span class="dot" aria-hidden="true"></span> Application locale<small id="source-names"></small></div>
+  </aside>
+
+  <main id="contenu">
+    <!-- 1. Découvrir -->
+    <section id="view-decouvrir" class="view" aria-labelledby="h-decouvrir" hidden>
+      <header class="page-head"><p class="eyebrow">RECHERCHER</p><h1 id="h-decouvrir" tabindex="-1">Trouver une série</h1><p>Cherchez un titre sur toutes les sources, puis ouvrez sa fiche pour choisir vos chapitres.</p></header>
+      <div class="panel">
+        <form id="search-form" role="search" aria-label="Rechercher une série">
+          <label for="query">Nom de la série</label>
+          <div class="searchbox"><input id="query" name="q" type="search" placeholder="Par exemple : Overgeared" minlength="2" maxlength="100" required autocomplete="off"><button type="submit">Rechercher</button></div>
+        </form>
+        <div id="search-sources" class="source-chips" aria-live="polite"></div>
+        <p id="search-status" class="status" role="status"></p>
+        <div id="results" class="results-list"></div>
+        <details class="by-url"><summary>Ajouter une série par son lien</summary>
+          <form id="url-form"><label for="url">Lien de la série (d’une des sources)</label>
+          <div class="searchbox"><input id="url" name="url" type="url" placeholder="https://…" required><button type="submit">Ouvrir la fiche</button></div></form>
+          <p id="url-status" class="status" role="status"></p>
+        </details>
+      </div>
+    </section>
+
+    <!-- 2. Bibliothèque -->
+    <section id="view-bibliotheque" class="view" aria-labelledby="h-bibliotheque" hidden>
+      <header class="page-head"><p class="eyebrow">VOTRE COLLECTION</p><h1 id="h-bibliotheque" tabindex="-1">Bibliothèque</h1><p id="series-count" class="count-line"></p></header>
+      <div class="lib-tools" id="lib-tools" hidden>
+        <div class="field"><label for="lib-search">Rechercher dans la bibliothèque</label><input id="lib-search" type="search" placeholder="Titre de la série" autocomplete="off"></div>
+        <div class="field"><label for="lib-sort">Trier par</label><select id="lib-sort"><option value="recent">Récemment ajoutées</option><option value="az">Titre A → Z</option><option value="unread">Non lues / nouveautés</option><option value="chapters">Plus de chapitres</option></select></div>
+        <div class="field"><label for="lib-filter">Afficher</label><select id="lib-filter"><option value="all">Toutes les séries</option><option value="new">Avec nouveautés</option><option value="reading">Lecture en cours</option><option value="books">Avec des livres</option><option value="nobooks">Sans livre</option></select></div>
+      </div>
+      <p id="series-status" class="status" role="status"></p>
+      <div id="series" class="cards"></div>
+    </section>
+
+    <!-- 3. Fiche série -->
+    <section id="view-serie" class="view" aria-labelledby="serie-title" hidden>
+      <p><a href="#/bibliotheque" class="back">← Bibliothèque</a></p>
+      <div id="serie-state" class="status" role="status"></div>
+      <div id="serie-body" hidden>
+        <section class="hero" aria-labelledby="serie-title">
+          <div id="cover" class="cover"></div>
+          <div class="hero-info">
+            <div class="hero-meta"><span id="serie-source" class="source-tag"></span><span id="fact-updated" class="hero-date"></span><span id="members" class="hero-date"></span></div>
+            <h1 id="serie-title" tabindex="-1"></h1>
+            <div id="read-progress" class="read-progress" hidden>
+              <div class="rp-line"><span id="rp-label"></span><span id="rp-count"></span></div>
+              <div id="rp-bar" class="rp-bar" role="progressbar" aria-label="Chapitres lus" aria-valuemin="0"><div id="rp-fill"></div></div>
+            </div>
+            <div class="hero-actions">
+              <button id="resume-btn" type="button" hidden>▶ Reprendre la lecture</button>
+              <button id="refresh" type="button" class="secondary">Actualiser la liste</button>
+              <button id="refresh-cancel" type="button" class="secondary" hidden>Annuler l’attente</button>
+              <button id="refresh-retry" type="button" class="secondary" hidden>Réessayer</button>
+              <a id="other-source" class="linkbtn" hidden></a>
+              <button id="link-btn" type="button" class="secondary" hidden></button>
+              <button id="unlink-btn" type="button" class="secondary" hidden>Dissocier</button>
+              <a id="site-link" class="linkbtn" target="_blank" rel="noopener noreferrer">Voir sur le site ↗</a>
+            </div>
+            <p id="refresh-status" class="status"></p><p id="refresh-live" class="sr" role="status"></p>
+            <dl class="stats">
+              <div><dt>Disponibles</dt><dd id="stat-total">0</dd></div>
+              <div><dt>Téléchargés</dt><dd id="stat-done">0</dd></div>
+              <div class="hl"><dt>À télécharger</dt><dd id="stat-new">0</dd></div>
+              <div><dt>À vérifier</dt><dd id="stat-check">0</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <form id="job-form" class="dl-layout" aria-label="Choisir et télécharger des chapitres">
+          <section class="panel chapters-card" aria-labelledby="h-prepare">
+            <div class="card-head"><h2 id="h-prepare">Chapitres</h2><span id="chap-count" class="muted"></span></div>
+            <div class="pills">
+              <div id="state-pills" class="pill-group" role="group" aria-label="Filtrer par état"></div>
+              <div class="num-filter"><label for="filter" class="sr">Filtrer par numéro</label><input id="filter" type="search" inputmode="decimal" placeholder="N° du chapitre"></div>
+            </div>
+            <div id="fresh-notice" class="fresh" hidden><span id="fresh-text"></span><button type="button" id="fresh-select"></button></div>
+            <div class="sel-tools">
+              <button type="button" class="secondary" id="sel-all">Tout</button>
+              <button type="button" class="secondary" id="sel-new">Nouveaux</button>
+              <button type="button" class="secondary" id="sel-none">Aucun</button>
+              <div class="range-group">
+                <label for="range">Plage</label>
+                <input id="range" type="text" inputmode="decimal" placeholder="1-20, 25" autocomplete="off">
+                <button type="button" id="range-apply" class="secondary">Ajouter</button>
+              </div>
+            </div>
+            <p id="select-hint" class="status" role="status"></p>
+            <fieldset class="chapters-box"><legend class="sr">Chapitres disponibles</legend><div id="chapters" class="chapters"></div></fieldset>
+          </section>
+
+          <aside class="panel dl-panel" aria-labelledby="h-dl">
+            <h2 id="h-dl">Télécharger</h2>
+            <p id="selected-count" class="sel-count" role="status">Aucun chapitre sélectionné</p>
+            <fieldset id="pref-field" hidden><legend>Source préférée</legend>
+              <div id="pref-seg" class="seg c2"></div>
+              <small class="seg-hint">Un chapitre absent de cette source est pris sur l’autre.</small>
+            </fieldset>
+            <fieldset><legend>Sens de lecture</legend>
+              <div class="seg c2">
+                <label title="Défilement vertical"><input type="radio" name="lecture" value="webtoon" checked>Webtoon</label>
+                <label title="Pages, de droite à gauche"><input type="radio" name="lecture" value="manga">Manga</label>
+              </div>
+              <small class="seg-hint">Webtoon : défilement vertical · Manga : pages, de droite à gauche</small>
+            </fieldset>
+            <fieldset><legend>Format de fichier</legend>
+              <div class="seg c3">
+                <label><input type="radio" name="format" value="cbz" checked>CBZ</label>
+                <label><input type="radio" name="format" value="pdf">PDF</label>
+                <label><input type="radio" name="format" value="les-deux">Les deux</label>
+              </div>
+            </fieldset>
+            <fieldset><legend>Regroupement</legend>
+              <div class="opts">
+                <label class="opt"><input type="radio" name="grouping" value="chapitre" checked>Un fichier par chapitre</label>
+                <label class="opt"><input type="radio" name="grouping" value="ensemble">Un seul livre pour la sélection</label>
+                <label class="opt"><input type="radio" name="grouping" value="lots">Plusieurs livres</label>
+              </div>
+              <div class="lot-size" hidden><label for="size">Chapitres par livre</label><input id="size" name="size" type="number" min="1" max="1000" value="10" inputmode="numeric"></div>
+              <small class="seg-hint">Ces livres sont des regroupements personnels, pas des tomes officiels.</small>
+            </fieldset>
+            <label id="redo-row" class="redo" hidden><input type="checkbox" id="redo"> Refaire les chapitres déjà téléchargés depuis l’autre source</label>
+            <div class="summary" aria-live="polite"><strong>Résumé</strong><p id="summary"></p><p id="summary-plan" class="plan" hidden></p><p id="summary-warn" class="warn"></p></div>
+            <div class="form-bottom"><span id="job-status" class="status" role="status"></span><button type="submit" id="launch">Lancer le téléchargement</button></div>
+            <p class="hint">Aucun fichier existant n’est supprimé ni remplacé : un livre déjà présent est conservé.</p>
+            <p id="prefs-note" class="prefs-note"></p>
+          </aside>
+        </form>
+
+        <section class="books-sec" aria-labelledby="h-books">
+          <div class="card-head"><h2 id="h-books">Livres créés</h2><span id="books-meta" class="muted"></span></div>
+          <div id="books" class="books"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 4. Téléchargements -->
+    <section id="view-telechargements" class="view" aria-labelledby="h-jobs" hidden>
+      <header class="page-head"><p class="eyebrow">SUIVRE</p><h1 id="h-jobs" tabindex="-1">Téléchargements</h1><p>Les tâches sont exécutées l’une après l’autre. Les images déjà enregistrées sont réutilisées à la reprise.</p>
+        <div class="job-tools"><button type="button" id="notif-btn" class="secondary" hidden>🔔 Être prévenu à la fin d’une tâche</button><span id="notif-state" class="muted"></span></div></header>
+      <p id="jobs-status" class="status" role="status"></p>
+      <div id="jobs" class="jobs"></div>
+    </section>
+  </main>
+</div>
+<dialog id="ask" aria-labelledby="ask-title">
+  <form method="dialog" id="ask-form">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <div id="ask-field" class="ask-field" hidden><label for="ask-select" id="ask-label"></label><select id="ask-select"></select></div>
+    <div class="ask-actions"><button type="button" class="secondary" id="ask-cancel">Annuler</button><button type="submit" id="ask-ok">Confirmer</button></div>
+  </form>
+</dialog>
+<dialog id="reader" aria-labelledby="reader-title">
+  <div class="reader-bar">
+    <button type="button" id="reader-close" class="secondary">✕ Fermer</button>
+    <div class="reader-titles"><strong id="reader-title"></strong><small id="reader-sub"></small></div>
+    <div class="reader-tools">
+      <button type="button" id="rd-prev" class="secondary" aria-label="Chapitre précédent" hidden>‹ Chapitre</button>
+      <button type="button" id="rd-next" class="secondary" aria-label="Chapitre suivant" hidden>Chapitre ›</button>
+      <label class="sr" for="rd-jump">Aller à</label><select id="rd-jump" hidden></select>
+      <label class="sr" for="rd-mode">Mode de lecture</label>
+      <select id="rd-mode"><option value="scroll">Défilement vertical</option><option value="page">Page par page</option><option value="page-rtl">Page par page, droite à gauche</option></select>
+      <button type="button" id="rd-full" class="secondary" aria-label="Plein écran (touche F)">⛶</button>
+      <a id="rd-source" class="linkbtn" target="_blank" rel="noopener noreferrer" hidden>Voir sur le site ↗</a>
+    </div>
+  </div>
+  <p id="reader-note" class="reader-note" role="status"></p>
+  <div id="reader-body" class="reader-body" tabindex="0"></div>
+  <div id="reader-pager" class="reader-pager" hidden>
+    <button type="button" id="pg-prev" class="secondary">‹ Page précédente</button>
+    <span id="pg-count" role="status"></span>
+    <button type="button" id="pg-next" class="secondary">Page suivante ›</button>
+  </div>
+  <p class="reader-keys"><kbd>←</kbd> <kbd>→</kbd> pages · <kbd>Espace</kbd> suite · <kbd>N</kbd>/<kbd>P</kbd> chapitre · <kbd>F</kbd> plein écran · <kbd>Échap</kbd> fermer</p>
+</dialog>
+</body>
+</html>
