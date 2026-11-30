@@ -64,7 +64,7 @@ web/
 
 Côté interface, l'état d'exécution partagé est l'objet `app` de `state.js` (fiche affichée, bibliothèque, sources) ; l'état persistant (progression, chapitres lus, réglages) est `S` dans `store.js`.
 
-Dépendances à sens unique : `api → services → db / sources / download`. La progression d'un téléchargement n'est plus lue dans le texte de sortie : le moteur appelle un rappel `progress(event='chapter'|'image', …)` et, avec `--progress-json`, l'écrit en lignes `PROGRESS:{json}` que l'application relit. Les services lèvent `AppError(status, message)` ; l'API la convertit en réponse HTTP. `python -m rayon` lance le serveur (`--host`, `--port`).
+Dépendances à sens unique : `api → services → db / sources / download`. Tout le SQL est dans `db.py` : des fonctions qui prennent la connexion (`db.get_series(c, url)`, `db.insert_job(c, …)`) ; le service ouvre la transaction (`with connect() as c:`) et enchaîne les appels. La progression d'un téléchargement n'est plus lue dans le texte de sortie : le moteur appelle un rappel `progress(event='chapter'|'image', …)` et, avec `--progress-json`, l'écrit en lignes `PROGRESS:{json}` que l'application relit. Les services lèvent `AppError(status, message)` ; l'API la convertit en réponse HTTP. `python -m rayon` lance le serveur (`--host`, `--port`).
 
 ## Style du code
 

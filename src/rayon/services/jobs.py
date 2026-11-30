@@ -8,9 +8,9 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
+from rayon import db
 from rayon.config import ROOT
 from rayon.db import connect
 from rayon.download.progress import PREFIX, apply_event
@@ -33,10 +33,10 @@ def script_cmd():
 
 def _run(job):
     with connect() as c:
-        row = c.execute('SELECT * FROM jobs WHERE id=?', (job,)).fetchone()
+        row = db.get_job(c, job)
         if not row or row['status'] != 'en attente':
             return
-        c.execute("UPDATE jobs SET status='en cours' WHERE id=?", (job,))
+        db.start_job(c, job)
     args = [
         sys.executable,
         '-u',
@@ -60,7 +60,7 @@ def _run(job):
     with LOCK:
         PROCESSES[job] = p
         with connect() as c:
-            current = c.execute('SELECT status FROM jobs WHERE id=?', (job,)).fetchone()['status']
+            current = db.job_status(c, job)
         if current == 'annulé':
             os.killpg(p.pid, signal.SIGTERM)
     lines = []
@@ -75,12 +75,11 @@ def _run(job):
         else:
             lines = (lines + [line])[-40:]
         with connect() as c:
-            c.execute('UPDATE jobs SET detail=?,progress=? WHERE id=?', ('\n'.join(lines), json.dumps(progress), job))
+            db.set_job_log(c, job, '\n'.join(lines), progress)
     code = p.wait()
     with connect() as c:
-        status = c.execute('SELECT status FROM jobs WHERE id=?', (job,)).fetchone()['status']
-        if status != 'annulé':
-            c.execute('UPDATE jobs SET status=? WHERE id=?', ('terminé' if code == 0 else 'erreur', job))
+        if db.job_status(c, job) != 'annulé':
+            db.set_job_status(c, job, 'terminé' if code == 0 else 'erreur')
 
 
 def work():
@@ -91,7 +90,7 @@ def work():
             _run(job)
         except Exception as e:
             with connect() as c:
-                c.execute("UPDATE jobs SET status='erreur',detail=? WHERE id=?", (str(e), job))
+                db.fail_job(c, job, str(e))
         finally:
             with LOCK:
                 PROCESSES.pop(job, None)
@@ -119,24 +118,11 @@ def create_job(b):
         raise AppError(400, 'Indiquez une série ou un groupe.')
     url = canon(b.url)
     with connect() as c:
-        row = c.execute('SELECT chapters FROM series WHERE url=?', (url,)).fetchone()
+        row = db.get_series(c, url)
         if not row or not set(b.chapters).issubset(set(json.loads(row['chapters']))):
             raise AppError(400, 'Actualisez la liste des chapitres avant de télécharger.')
         chapters = sorted(dict.fromkeys(b.chapters), key=num)
-        cur = c.execute(
-            'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created) VALUES(?,?,?,?,?,?,?,?)',
-            (
-                url,
-                ','.join(chapters),
-                b.format,
-                b.lecture,
-                b.grouping,
-                b.size if b.grouping == 'lots' else None,
-                'en attente',
-                time.time(),
-            ),
-        )
-        job = cur.lastrowid
+        job = db.insert_job(c, url, ','.join(chapters), b.format, b.lecture, b.grouping, b.size if b.grouping == 'lots' else None)
     QUEUE.put(job)
     return {'id': job}
 
@@ -186,20 +172,16 @@ def add_group_jobs(b):
         for u in order:  # un job par source ; les jobs d'un même lot partagent `batch`
             if u in plan:
                 ids.append(
-                    c.execute(
-                        'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created,batch) VALUES(?,?,?,?,?,?,?,?,?)',
-                        (
-                            u,
-                            ','.join(sorted(plan[u], key=num)),
-                            b.format,
-                            b.lecture,
-                            b.grouping,
-                            b.size if b.grouping == 'lots' else None,
-                            'en attente',
-                            time.time(),
-                            batch,
-                        ),
-                    ).lastrowid
+                    db.insert_job(
+                        c,
+                        u,
+                        ','.join(sorted(plan[u], key=num)),
+                        b.format,
+                        b.lecture,
+                        b.grouping,
+                        b.size if b.grouping == 'lots' else None,
+                        batch,
+                    )
                 )
     for i in ids:
         QUEUE.put(i)
@@ -225,8 +207,8 @@ def job_view(row):
 
 def list_jobs():
     with connect() as c:
-        titles = {r['url']: r['title'] for r in c.execute('SELECT url,title FROM series')}
-        out = [job_view(x) for x in c.execute('SELECT * FROM jobs ORDER BY id DESC LIMIT 100')]
+        titles = db.series_titles(c)
+        out = [job_view(x) for x in db.list_jobs(c)]
     for d in out:
         d['title'] = titles.get(d['url']) or d['url']
     return out
@@ -234,8 +216,7 @@ def list_jobs():
 
 def cancel_job(job):
     with connect() as c:
-        cur = c.execute("UPDATE jobs SET status='annulé' WHERE id=? AND status IN ('en attente','en cours')", (job,))
-        if not cur.rowcount:
+        if not db.cancel_job(c, job):
             raise AppError(404, 'Tâche non active.')
     with LOCK:
         if job in PROCESSES:
@@ -247,24 +228,11 @@ def retry_job(job):
     """Relance une tâche interrompue, annulée ou en erreur : nouvelle tâche, mêmes options.
     Les images déjà enregistrées sont reprises par le script."""
     with connect() as c:
-        row = c.execute('SELECT * FROM jobs WHERE id=?', (job,)).fetchone()
+        row = db.get_job(c, job)
         if not row:
             raise AppError(404, 'Tâche introuvable.')
         if row['status'] not in ('interrompu', 'annulé', 'erreur'):
             raise AppError(409, 'Cette tâche ne peut pas être relancée.')
-        cur = c.execute(
-            'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created) VALUES(?,?,?,?,?,?,?,?)',
-            (
-                row['url'],
-                row['selection'],
-                row['format'],
-                row['lecture'],
-                row['grouping'],
-                row['size'],
-                'en attente',
-                time.time(),
-            ),
-        )
-        new = cur.lastrowid
+        new = db.insert_job(c, row['url'], row['selection'], row['format'], row['lecture'], row['grouping'], row['size'])
     QUEUE.put(new)
     return {'id': new}

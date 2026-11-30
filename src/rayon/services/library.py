@@ -2,11 +2,10 @@
 
 import json
 import re
-import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from rayon import sources
+from rayon import db, sources
 from rayon.config import DATA, import_library_path
 from rayon.db import connect
 from rayon.download.selection import chapter_label
@@ -82,7 +81,7 @@ def chapter_states(url, chapters):
     except OSError:
         present = set()
     with connect() as c:
-        jobs = [dict(x) for x in c.execute('SELECT id,selection,status FROM jobs WHERE url=? ORDER BY id', (url,))]
+        jobs = [dict(x) for x in db.series_jobs(c, url)]
     last = {}
     for j in jobs:
         for ch in j['selection'].split(','):
@@ -172,8 +171,8 @@ def series_row(row):
 def list_series():
     """Toutes les séries (sans les adresses de chapitres), avec le titre et la source préférée de leur groupe."""
     with connect() as c:
-        rows = [series_row(x) for x in c.execute('SELECT * FROM series ORDER BY updated DESC')]
-        groups = {g['id']: g for g in c.execute('SELECT * FROM series_groups')}
+        rows = [series_row(x) for x in db.list_series(c)]
+        groups = db.list_groups(c)
     for r in rows:
         r.pop('urls', None)
         g = groups.get(r.get('group_id'))
@@ -187,7 +186,7 @@ def series_detail(url):
     """Fiche d'une série déjà enregistrée, sans interroger la source."""
     u = canon(url)
     with connect() as c:
-        row = c.execute('SELECT * FROM series WHERE url=?', (u,)).fetchone()
+        row = db.get_series(c, u)
     if not row:
         raise AppError(404, 'Série non enregistrée.')
     d = series_row(row)
@@ -203,7 +202,7 @@ def save_series(url, slug, title_in, data):
         raise ValueError('La source a renvoyé une liste vide ; la liste précédente est conservée.')
     cover = cache_cover(url, data.get('cover'))
     with connect() as c:
-        old = c.execute('SELECT title,chapters FROM series WHERE url=?', (url,)).fetchone()
+        old = db.get_series(c, url)
         before = len(json.loads(old['chapters'])) if old else 0
         if before >= 10 and len(chapters) < 0.8 * before:
             raise ValueError(
@@ -219,11 +218,4 @@ def save_series(url, slug, title_in, data):
             title = old['title']
         else:
             title = clean_title(data.get('title')) or (slug_title(slug) if auto or not old else old['title'])
-        urls = data.get('urls') or None
-        c.execute(
-            'INSERT INTO series(url,slug,title,chapters,updated,cover,chapter_urls) VALUES(?,?,?,?,?,?,?) '
-            'ON CONFLICT(url) DO UPDATE SET chapters=excluded.chapters,updated=excluded.updated,title=excluded.title,'
-            'cover=COALESCE(excluded.cover,series.cover),'
-            "chapter_urls=CASE WHEN ?='{}' THEN series.chapter_urls ELSE excluded.chapter_urls END",
-            (url, slug, title, json.dumps(chapters), time.time(), cover, json.dumps(urls or {}), json.dumps(urls or {})),
-        )
+        db.save_chapters(c, url, slug, title, chapters, cover, data.get('urls'))

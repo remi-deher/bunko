@@ -1,8 +1,7 @@
 """Groupes : une même série présente sur plusieurs sources (liaison, pas fusion).
 Chaque fiche garde son URL, ses chapitres, ses fichiers et ses tâches ; le groupe ne fait que les relier."""
 
-import time
-
+from rayon import db
 from rayon.db import connect
 from rayon.errors import AppError
 from rayon.naming import clean_title, num
@@ -17,7 +16,7 @@ def create_group(raw_urls, title):
     if len(set(urls)) != len(urls):
         raise AppError(400, 'Choisissez des fiches différentes.')
     with connect() as c:
-        rows = [c.execute('SELECT url,title,group_id FROM series WHERE url=?', (u,)).fetchone() for u in urls]
+        rows = [db.get_series(c, u) for u in urls]
         if not all(rows):
             raise AppError(404, 'Une des séries n’est pas enregistrée.')
         names = [source_name(u) for u in urls]
@@ -25,16 +24,13 @@ def create_group(raw_urls, title):
             raise AppError(409, 'Deux fiches viennent de la même source.')
         if any(r['group_id'] for r in rows):
             raise AppError(409, 'Une de ces fiches fait déjà partie d’un groupe.')
-        gid = c.execute(
-            'INSERT INTO series_groups(title,preferred,created) VALUES(?,?,?)',
-            (clean_title(title) or rows[0]['title'], urls[0], time.time()),
-        ).lastrowid
-        c.execute(f'UPDATE series SET group_id=? WHERE url IN ({",".join("?" * len(urls))})', (gid, *urls))
+        gid = db.create_group(c, clean_title(title) or rows[0]['title'], urls[0])
+        db.assign_group(c, gid, urls)
     return {'id': gid}
 
 
 def _require_group(c, gid):
-    if not c.execute('SELECT 1 FROM series_groups WHERE id=?', (gid,)).fetchone():
+    if not db.group_exists(c, gid):
         raise AppError(404, 'Groupe introuvable.')
 
 
@@ -43,15 +39,15 @@ def add_member(gid, raw_url):
     u = canon(raw_url)
     with connect() as c:
         _require_group(c, gid)
-        row = c.execute('SELECT group_id FROM series WHERE url=?', (u,)).fetchone()
+        row = db.get_series(c, u)
         if not row:
             raise AppError(404, 'Cette série n’est pas enregistrée.')
         if row['group_id']:
             raise AppError(409, 'Cette fiche fait déjà partie d’un groupe.')
-        present = {source_name(r['url']) for r in c.execute('SELECT url FROM series WHERE group_id=?', (gid,))}
+        present = {source_name(url) for url in db.group_member_urls(c, gid)}
         if source_name(u) in present:
             raise AppError(409, 'Le groupe contient déjà une fiche de cette source.')
-        c.execute('UPDATE series SET group_id=? WHERE url=?', (gid, u))
+        db.set_series_group(c, u, gid)
     return {'ok': True}
 
 
@@ -60,13 +56,13 @@ def remove_member(gid, raw_url):
     u = canon(raw_url)
     with connect() as c:
         _require_group(c, gid)
-        urls = [r['url'] for r in c.execute('SELECT url FROM series WHERE group_id=?', (gid,))]
+        urls = db.group_member_urls(c, gid)
         if u not in urls:
             raise AppError(400, 'Cette fiche ne fait pas partie du groupe.')
         if len(urls) <= 2:
             raise AppError(409, 'Un groupe garde au moins deux fiches : dissociez-le plutôt.')
-        c.execute('UPDATE series SET group_id=NULL WHERE url=?', (u,))
-        c.execute('UPDATE series_groups SET preferred=? WHERE id=? AND preferred=?', (next(x for x in urls if x != u), gid, u))
+        db.set_series_group(c, u, None)
+        db.replace_group_preferred(c, gid, u, next(x for x in urls if x != u))
     return {'ok': True}
 
 
@@ -74,27 +70,27 @@ def delete_group(gid):
     """Dissocie les fiches : ni les fiches, ni les fichiers, ni les tâches ne sont touchés."""
     with connect() as c:
         _require_group(c, gid)
-        c.execute('UPDATE series SET group_id=NULL WHERE group_id=?', (gid,))
-        c.execute('DELETE FROM series_groups WHERE id=?', (gid,))
+        db.clear_group(c, gid)
+        db.delete_group(c, gid)
     return {'ok': True}
 
 
 def set_preferred(gid, raw_url):
     u = canon(raw_url)
     with connect() as c:
-        if not c.execute('SELECT 1 FROM series WHERE url=? AND group_id=?', (u, gid)).fetchone():
+        if not db.is_group_member(c, u, gid):
             raise AppError(400, 'Cette fiche ne fait pas partie du groupe.')
-        c.execute('UPDATE series_groups SET preferred=? WHERE id=?', (u, gid))
+        db.set_group_preferred(c, gid, u)
     return {'ok': True}
 
 
 def group_detail(gid):
     """Fiche unifiée : même forme que series_detail (chapitres = union, états agrégés, livres de tous les membres)."""
     with connect() as c:
-        g = c.execute('SELECT * FROM series_groups WHERE id=?', (gid,)).fetchone()
+        g = db.get_group(c, gid)
         if not g:
             raise AppError(404, 'Groupe introuvable.')
-        urls = [r['url'] for r in c.execute('SELECT url FROM series WHERE group_id=? ORDER BY url', (gid,))]
+        urls = db.group_member_urls(c, gid, sort=True)
     members = [series_detail(u) for u in urls]
     if not members:
         raise AppError(404, 'Groupe vide.')

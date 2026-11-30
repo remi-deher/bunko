@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlencode
 
-from rayon import sources
+from rayon import db, sources
 from rayon.db import connect
 from rayon.download import http
 from rayon.download.images import IMG_EXT, image_extension
@@ -57,7 +57,7 @@ def preview_pages(url, chapter):
     if not src.can_preview:
         raise AppError(501, f"L'aperçu n'est pas disponible pour {src.name} : ouvrez le chapitre sur le site source.")
     with connect() as c:
-        row = c.execute('SELECT chapter_urls FROM series WHERE url=?', (url,)).fetchone()
+        row = db.get_series(c, url)
     page = (json.loads(row['chapter_urls'] or '{}') if row else {}).get(chapter)
     if not page:
         raise AppError(404, 'Adresse du chapitre inconnue : actualisez la liste des chapitres.')
@@ -129,7 +129,7 @@ def reader_info(url, kind, name):
         out['source_url'] = page
     if kind != 'preview':
         with connect() as c:
-            row = c.execute('SELECT chapter_urls FROM series WHERE url=?', (u,)).fetchone()
+            row = db.get_series(c, u)
         if row and kind == 'images':
             out['source_url'] = json.loads(row['chapter_urls'] or '{}').get(name)
     return out
