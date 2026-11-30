@@ -15,7 +15,7 @@ test('titleKey ignore casse, accents et ponctuation mais distingue les séries',
   assert.equal(norm('Élève'), 'eleve');
   assert.equal(titleKey('Solo  Leveling!'), titleKey('solo leveling'));
   assert.equal(titleKey('Épée-Magique'), titleKey('epee magique'));
-  assert.notEqual(titleKey('Overgeared'), titleKey('Overgeared (Remake)'));
+  assert.notEqual(titleKey('Ma série'), titleKey('Ma série (Remake)'));
 });
 
 test('fmtSize et fmtDuration', () => {

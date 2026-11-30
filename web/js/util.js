@@ -20,5 +20,5 @@ export const fmtDate = t => new Date(t * 1000).toLocaleDateString('fr-FR', { day
 export const num = x => Number(x);
 
 // Deux fiches sont « la même série » si leurs titres sont identiques à la casse, aux accents et à la ponctuation près.
-// « Overgeared » et « Overgeared (Remake) » restent donc deux séries distinctes.
+// « Ma série » et « Ma série (Remake) » restent donc deux séries distinctes.
 export const titleKey = t => norm(t).replace(/[^a-z0-9]+/g, ' ').trim();

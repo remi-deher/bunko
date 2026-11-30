@@ -14,9 +14,9 @@ COVERS = DATA / 'covers'
 
 
 def library_root() -> Path:
-    """Dossier racine de stockage des mangas (`MANGA_LIBRARY_DIR`, sinon `~/Mangas` évalué à l'appel)."""
+    """Dossier racine de stockage des mangas (`MANGA_LIBRARY_DIR`, sinon `library/` à la racine du projet, évalué à l'appel)."""
     override = os.environ.get('MANGA_LIBRARY_DIR')
-    return Path(override) if override else Path.home() / 'Mangas'
+    return Path(override) if override else ROOT / 'library'
 
 
 def series_override(prefix: str, slug: str) -> Path | None:
