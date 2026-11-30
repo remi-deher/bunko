@@ -1,9 +1,9 @@
 <div align="center">
 
-# 📚 Bunko
+# Bunko
 
-**Votre bibliothèque de mangas, auto-hébergée.**<br>
-Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitres.
+**Bibliothèque de mangas auto-hébergée.**<br>
+Recherche, téléchargement, lecture et suivi des nouveaux chapitres.
 
 [![CI](https://github.com/remi-deher/bunko/actions/workflows/ci.yml/badge.svg)](https://github.com/remi-deher/bunko/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/remi-deher/bunko?include_prereleases)](https://github.com/remi-deher/bunko/releases)
@@ -11,10 +11,10 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab.svg)
 ![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ed.svg)
 
-[Démarrage rapide](#-démarrage-rapide) ·
-[Fonctionnalités](#-fonctionnalités) ·
+[Démarrage rapide](#démarrage-rapide) ·
+[Fonctionnalités](#fonctionnalités) ·
 [Configuration](docs/configuration.md) ·
-[Documentation](#-documentation)
+[Documentation](#documentation)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/bibliotheque-dark.png">
@@ -23,21 +23,26 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
 
 </div>
 
-> [!NOTE]
-> Bunko est un outil personnel. Vous êtes responsable du respect des conditions d'utilisation des sites interrogés et des droits d'auteur des œuvres téléchargées.
+> **Avertissement.** Bunko est un outil à usage personnel. L'utilisateur est responsable du respect des conditions d'utilisation des sites interrogés et des droits d'auteur des œuvres téléchargées.
 
-## ✨ Fonctionnalités
+## Présentation
 
-| | |
+Bunko centralise la recherche, le téléchargement et la lecture de mangas dans une application web unique, hébergée sur votre propre machine. Les données (base SQLite, couvertures, livres) restent locales ; aucun compte externe n'est requis.
+
+Sources prises en charge : Mangas Origines et EpsilonSoft. D'autres sites peuvent être ajoutés sous la forme de modules (voir [Ajouter une source](docs/sources.md)).
+
+## Fonctionnalités
+
+| Domaine | Description |
 | --- | --- |
-| 🔎 **Recherche** | Plusieurs sources interrogées en parallèle : Mangas Origines et EpsilonSoft. |
-| 📥 **Téléchargement** | CBZ et/ou PDF, par chapitre, par lots ou en un seul livre. File de tâches avec progression, annulation et reprise. |
-| 📖 **Lecture** | Visionneuse intégrée : défilement ou page par page, sens manga, signets et progression. |
-| 🔗 **Groupes** | Une série présente sur deux sites devient une fiche unifiée, avec téléchargement réparti. |
-| 🔔 **Suivi** | Actualisation périodique, nouveaux chapitres signalés, téléchargement automatique facultatif. |
-| 🔒 **Sécurité** | Mot de passe, session signée, limitation des essais. Tout reste chez vous (SQLite, pas de compte externe). |
+| Recherche | Interrogation de plusieurs sources en parallèle. |
+| Téléchargement | Formats CBZ et PDF, par chapitre, par lots ou en un seul livre. File de tâches avec progression, annulation et reprise. |
+| Lecture | Visionneuse intégrée : défilement vertical ou page par page, sens de lecture manga, signets et progression. |
+| Groupes | Réunion d'une même série présente sur plusieurs sources en une fiche unifiée, avec téléchargement réparti. |
+| Suivi | Actualisation périodique des séries suivies, signalement des nouveaux chapitres, téléchargement automatique facultatif. |
+| Sécurité | Authentification par mot de passe, session signée, limitation des tentatives de connexion. |
 
-## 🖼️ Aperçu
+## Aperçu
 
 <table>
   <tr>
@@ -48,7 +53,7 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
   <img src="docs/images/serie-light.png" alt="Fiche d'une série : chapitres, état de téléchargement, réglages" width="400">
 </picture>
 
-<sub><b>Fiche série</b> · chapitres, état, téléchargement</sub>
+<sub><b>Fiche série</b> : chapitres, état, téléchargement</sub>
 
 </td>
     <td width="50%" align="center">
@@ -58,15 +63,15 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
   <img src="docs/images/telechargements-light.png" alt="File de téléchargements avec progression et historique" width="400">
 </picture>
 
-<sub><b>Téléchargements</b> · progression, reprise, erreurs</sub>
+<sub><b>Téléchargements</b> : progression, reprise, erreurs</sub>
 
 </td>
   </tr>
 </table>
 
-> Captures d'une vraie instance (séries Mangas Origines, quelques chapitres téléchargés). Les couvertures appartiennent à leurs ayants droit. L'interface suit le thème clair ou sombre de votre navigateur.
+Captures d'une instance réelle (séries Mangas Origines, quelques chapitres téléchargés). Les couvertures appartiennent à leurs ayants droit. L'interface suit le thème clair ou sombre du navigateur.
 
-## 🚀 Démarrage rapide
+## Démarrage rapide
 
 Prérequis : Docker avec le plugin Compose.
 
@@ -80,8 +85,8 @@ services:
     shm_size: 1gb                             # nécessaire à Chromium (EpsilonSoft)
     ports: ["127.0.0.1:8000:8000"]
     environment:
-      PUID: "1000"                            # votre uid (`id -u`) ; PGID : `id -g`
-      PGID: "1000"
+      PUID: "1000"                            # uid de l'utilisateur propriétaire des fichiers (`id -u`)
+      PGID: "1000"                            # gid correspondant (`id -g`)
       # BUNKO_PASSWORD: "choisissez-un-mot-de-passe"
     volumes:
       - ./data:/data                          # base SQLite, couvertures
@@ -90,23 +95,22 @@ services:
 
 ```bash
 docker compose up -d
-docker compose logs bunko    # mot de passe généré au premier démarrage, si vous n'en avez pas défini
+docker compose logs bunko    # affiche le mot de passe généré au premier démarrage, s'il n'a pas été défini
 ```
 
-Ouvrez **http://127.0.0.1:8000**.
+L'interface est disponible sur http://127.0.0.1:8000.
 
-> [!WARNING]
-> N'exposez pas Bunko directement sur Internet. Placez-le derrière un proxy HTTPS : voir [Déploiement](docs/deploiement.md).
+> **Sécurité.** Bunko ne doit pas être exposé directement sur Internet. Placez-le derrière un proxy HTTPS : voir [Déploiement](docs/deploiement.md).
 
 | Image | Contenu | Taille | Sources |
 | --- | --- | --- | --- |
-| `latest`, `x.y.z` | Chromium + Weston | ~1,8 Go | Mangas Origines, EpsilonSoft |
-| `slim`, `x.y.z-slim` | sans navigateur | ~250 Mo | Mangas Origines |
+| `latest`, `x.y.z` | Chromium et Weston inclus | environ 1,8 Go | Mangas Origines, EpsilonSoft |
+| `slim`, `x.y.z-slim` | sans navigateur | environ 250 Mo | Mangas Origines |
 
 <details>
-<summary><b>Installer depuis les sources</b></summary>
+<summary><b>Installation depuis les sources</b></summary>
 
-Prérequis : Python 3.12+. Pour EpsilonSoft : Chromium (ou Chrome) et Weston, utilisés hors écran.
+Prérequis : Python 3.12 ou plus récent. EpsilonSoft nécessite en outre Chromium (ou Chrome) et Weston, utilisés hors écran.
 
 ```bash
 git clone https://github.com/remi-deher/bunko.git && cd bunko
@@ -115,18 +119,18 @@ python -m venv .venv
 .venv/bin/bunko --port 8000
 ```
 
-La base est dans `data/`, les téléchargements dans `library/` (`MANGA_LIBRARY_DIR` pour changer). Le mot de passe généré est écrit dans `data/.password`.
+La base est créée dans `data/` et les téléchargements dans `library/` (variable `MANGA_LIBRARY_DIR` pour changer d'emplacement). Le mot de passe généré est écrit dans `data/.password`.
 
 </details>
 
 <details>
-<summary><b>Déployer sur TrueNAS SCALE</b></summary>
+<summary><b>Déploiement sur TrueNAS SCALE</b></summary>
 
-Collez [`deploy/truenas/compose.yaml`](deploy/truenas/compose.yaml) dans *Apps → Custom App → Install via YAML*, puis adaptez `PUID`/`PGID` et les deux chemins de datasets. Détails : [Déploiement](docs/deploiement.md).
+Collez [`deploy/truenas/compose.yaml`](deploy/truenas/compose.yaml) dans *Apps → Custom App → Install via YAML*, puis adaptez `PUID`, `PGID` et les deux chemins de datasets. Détails : [Déploiement](docs/deploiement.md).
 
 </details>
 
-## 🧩 Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -138,32 +142,32 @@ flowchart LR
     SRC --> BR["browser/<br/>Chromium hors écran"]
 ```
 
-Les dépendances vont dans un seul sens, `api → services → db / sources / download`. Tout le SQL est dans `db.py`, les services lèvent des erreurs métier typées que l'API traduit en codes HTTP, et chaque site est un module indépendant. Voir [Architecture](docs/architecture.md).
+Les dépendances sont orientées dans un seul sens : `api → services → db / sources / download`. Toutes les requêtes SQL sont regroupées dans `db.py`. Les services lèvent des erreurs métier typées, que la couche API traduit en codes HTTP. Chaque site est un module indépendant. Voir [Architecture](docs/architecture.md).
 
-## 📖 Documentation
+## Documentation
 
 | Page | Contenu |
 | --- | --- |
 | [Utilisation](docs/utilisation.md) | Parcours, recherche, couvertures et visionneuse |
 | [Groupes](docs/groupes.md) | Séries présentes sur plusieurs sources |
 | [Suivi automatique](docs/suivi-automatique.md) | Nouveaux chapitres, réglages, API |
-| [Configuration](docs/configuration.md) | Variables d'environnement, authentification |
+| [Configuration](docs/configuration.md) | Variables d'environnement, authentification, reprise d'un ancien suivi |
 | [Déploiement](docs/deploiement.md) | Docker, proxy HTTPS, TrueNAS |
 | [Architecture](docs/architecture.md) | Couches, composants réutilisables |
-| [Ajouter une source](docs/sources.md) | Écrire le module d'un nouveau site |
-| [Développement](docs/developpement.md) | Tests, style, CI, publication |
+| [Ajouter une source](docs/sources.md) | Écriture du module d'un nouveau site |
+| [Développement](docs/developpement.md) | Tests, style, intégration continue, publication |
 
-## 🛠️ Contribuer
+## Contribution
 
 ```bash
 .venv/bin/pip install -r requirements.txt -r requirements-browser.txt -r requirements-dev.txt -e .
 .venv/bin/python -m unittest discover -s tests      # tests Python
-node --test tests/js/*.test.mjs                     # tests de l'interface (Node 22.7+)
+node --test tests/js/*.test.mjs                     # tests de l'interface (Node.js 22.7 ou plus récent)
 .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
 ```
 
-Les PR sont les bienvenues : voir [Développement](docs/developpement.md). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
+Les contributions sont les bienvenues : voir [Développement](docs/developpement.md). Pour signaler une vulnérabilité, consultez [SECURITY.md](SECURITY.md).
 
-## 📄 Licence
+## Licence
 
-[MIT](LICENSE)
+Distribué sous licence [MIT](LICENSE).
