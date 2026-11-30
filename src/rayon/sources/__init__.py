@@ -1,9 +1,10 @@
 """Registre des sources. Ajouter un site = ajouter un module `sources/<site>.py` qui appelle `register(MaSource())`."""
+
 import importlib
 import pkgutil
 from urllib.parse import urlparse
 
-from .base import Source
+from .base import Source  # noqa: F401  (réexporté : `sources.Source`)
 
 _registry = {}
 
@@ -49,12 +50,18 @@ def url_hint():
     return ' ou '.join(s.url_hint for s in all() if s.url_hint)
 
 
-
 def series_url_and_slug(value):
     """(url canonique, slug) d'une adresse de série ; ValueError si aucune source ne la reconnaît."""
     parsed = urlparse(value)
     try:
-        invalid = parsed.scheme not in ('http', 'https') or parsed.query or parsed.fragment or parsed.username or parsed.password or parsed.port
+        invalid = (
+            parsed.scheme not in ('http', 'https')
+            or parsed.query
+            or parsed.fragment
+            or parsed.username
+            or parsed.password
+            or parsed.port
+        )
     except ValueError:
         invalid = True
     if invalid:

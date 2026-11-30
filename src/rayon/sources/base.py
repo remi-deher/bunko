@@ -1,4 +1,5 @@
 """Contrat commun des sources (sites de lecture). Une source = une sous-classe de `Source`, enregistrée par `register`."""
+
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -13,17 +14,17 @@ def safe_cover(url, base):
 
 class Source:
     # --- Identité (à renseigner) ---
-    id = ''                  # clé stable : API (/api/search/<id>), préfixe de dossier
-    name = ''                # nom affiché
-    short = ''               # pastille courte
-    hosts = ()               # noms d'hôte reconnus
-    url_hint = ''            # forme d'URL attendue, pour le message d'erreur
-    slug_prefix = ''         # préfixe des slugs de cette source ('' = source historique, sans préfixe)
-    order = 100              # ordre d'affichage et de reconnaissance des URL
+    id = ''  # clé stable : API (/api/search/<id>), préfixe de dossier
+    name = ''  # nom affiché
+    short = ''  # pastille courte
+    hosts = ()  # noms d'hôte reconnus
+    url_hint = ''  # forme d'URL attendue, pour le message d'erreur
+    slug_prefix = ''  # préfixe des slugs de cette source ('' = source historique, sans préfixe)
+    order = 100  # ordre d'affichage et de reconnaissance des URL
     # --- Capacités ---
-    needs_browser = False    # navigateur nécessaire : worker persistant, préchauffe
-    failure_cooldown = False # délai imposé après des échecs d'actualisation
-    can_preview = False      # aperçu d'un chapitre non téléchargé
+    needs_browser = False  # navigateur nécessaire : worker persistant, préchauffe
+    failure_cooldown = False  # délai imposé après des échecs d'actualisation
+    can_preview = False  # aperçu d'un chapitre non téléchargé
 
     # --- Obligatoire ---
     def parse_url(self, parsed):
@@ -51,6 +52,7 @@ class Source:
         """→ (liste d'images, nombre ignoré). Par défaut : page HTTP puis `chapter_image_urls`.
         `progress(event='image', image=i, images=n)` est appelé après chaque image (voir rayon.download.progress)."""
         from rayon.download.chapters import download_http_chapter  # import tardif : chapters importe le registre
+
         return download_http_chapter(self, label, page, root, pause, ignore_error, progress)
 
     def preview_images(self, page):
@@ -65,7 +67,7 @@ class Source:
 
     # --- Dossiers locaux ---
     def local_slug(self, slug):
-        return slug[len(self.slug_prefix):] if self.slug_prefix and slug.startswith(self.slug_prefix) else slug
+        return slug[len(self.slug_prefix) :] if self.slug_prefix and slug.startswith(self.slug_prefix) else slug
 
     def library_dir(self):
         return Path.home() / 'Mangas' / self.id

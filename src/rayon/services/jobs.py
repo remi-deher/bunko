@@ -1,4 +1,5 @@
 """Tâches de téléchargement : file d'attente, exécution en série dans un sous-processus, annulation."""
+
 import json
 import os
 import queue
@@ -36,12 +37,26 @@ def _run(job):
         if not row or row['status'] != 'en attente':
             return
         c.execute("UPDATE jobs SET status='en cours' WHERE id=?", (job,))
-    args = [sys.executable, '-u', *script_cmd(), row['url'], '--selection', row['selection'], '--format', row['format'],
-            '--lecture', row['lecture'], '--regroupement', row['grouping'], '--progress-json']
+    args = [
+        sys.executable,
+        '-u',
+        *script_cmd(),
+        row['url'],
+        '--selection',
+        row['selection'],
+        '--format',
+        row['format'],
+        '--lecture',
+        row['lecture'],
+        '--regroupement',
+        row['grouping'],
+        '--progress-json',
+    ]
     if row['size']:
         args += ['--taille-lot', str(row['size'])]
-    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT, env=child_env(),
-                         start_new_session=True)
+    p = subprocess.Popen(
+        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT, env=child_env(), start_new_session=True
+    )
     with LOCK:
         PROCESSES[job] = p
         with connect() as c:
@@ -54,7 +69,7 @@ def _run(job):
         line = line.rstrip()
         if line.startswith(PREFIX):  # événement structuré : alimente la progression, pas le journal
             try:
-                apply_event(progress, json.loads(line[len(PREFIX):]))
+                apply_event(progress, json.loads(line[len(PREFIX) :]))
             except ValueError:
                 pass
         else:
@@ -89,9 +104,12 @@ def start_worker():
 
 def create_job(b):
     """Crée une tâche pour une série, ou (si `b.group`) une tâche par source d'un groupe."""
-    if (b.format not in ('cbz', 'pdf', 'les-deux') or b.lecture not in ('manga', 'webtoon')
-            or b.grouping not in ('chapitre', 'ensemble', 'lots')
-            or (b.grouping == 'lots' and (b.size is None or not 1 <= b.size <= 1000))):
+    if (
+        b.format not in ('cbz', 'pdf', 'les-deux')
+        or b.lecture not in ('manga', 'webtoon')
+        or b.grouping not in ('chapitre', 'ensemble', 'lots')
+        or (b.grouping == 'lots' and (b.size is None or not 1 <= b.size <= 1000))
+    ):
         raise AppError(400, 'Options invalides.')
     if any(not re.fullmatch(r'\d+(?:\.\d+)?', x) for x in b.chapters + b.redo):
         raise AppError(400, 'Numéro de chapitre invalide.')
@@ -105,9 +123,19 @@ def create_job(b):
         if not row or not set(b.chapters).issubset(set(json.loads(row['chapters']))):
             raise AppError(400, 'Actualisez la liste des chapitres avant de télécharger.')
         chapters = sorted(dict.fromkeys(b.chapters), key=num)
-        cur = c.execute('INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created) VALUES(?,?,?,?,?,?,?,?)',
-                        (url, ','.join(chapters), b.format, b.lecture, b.grouping,
-                         b.size if b.grouping == 'lots' else None, 'en attente', time.time()))
+        cur = c.execute(
+            'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created) VALUES(?,?,?,?,?,?,?,?)',
+            (
+                url,
+                ','.join(chapters),
+                b.format,
+                b.lecture,
+                b.grouping,
+                b.size if b.grouping == 'lots' else None,
+                'en attente',
+                time.time(),
+            ),
+        )
         job = cur.lastrowid
     QUEUE.put(job)
     return {'id': job}
@@ -138,7 +166,7 @@ def plan_group_download(gid, chapters, prefer, redo):
             continue
         if st['state'] == 'telecharge':
             if ch not in redo:
-                skipped.append({'chapter': ch, 'reason': f"déjà téléchargé ({st['source']})"})
+                skipped.append({'chapter': ch, 'reason': f'déjà téléchargé ({st["source"]})'})
                 continue
             cands = [u for u in cands if st['per_source'].get(src[u]) != 'telecharge']
             if not cands:
@@ -157,14 +185,31 @@ def add_group_jobs(b):
     with connect() as c:
         for u in order:  # un job par source ; les jobs d'un même lot partagent `batch`
             if u in plan:
-                ids.append(c.execute(
-                    'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created,batch) VALUES(?,?,?,?,?,?,?,?,?)',
-                    (u, ','.join(sorted(plan[u], key=num)), b.format, b.lecture, b.grouping,
-                     b.size if b.grouping == 'lots' else None, 'en attente', time.time(), batch)).lastrowid)
+                ids.append(
+                    c.execute(
+                        'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created,batch) VALUES(?,?,?,?,?,?,?,?,?)',
+                        (
+                            u,
+                            ','.join(sorted(plan[u], key=num)),
+                            b.format,
+                            b.lecture,
+                            b.grouping,
+                            b.size if b.grouping == 'lots' else None,
+                            'en attente',
+                            time.time(),
+                            batch,
+                        ),
+                    ).lastrowid
+                )
     for i in ids:
         QUEUE.put(i)
-    return {'id': ids[0], 'ids': ids, 'batch': batch,
-            'plan': {u: sorted(plan[u], key=num) for u in order if u in plan}, 'skipped': skipped}
+    return {
+        'id': ids[0],
+        'ids': ids,
+        'batch': batch,
+        'plan': {u: sorted(plan[u], key=num) for u in order if u in plan},
+        'skipped': skipped,
+    }
 
 
 def job_view(row):
@@ -207,9 +252,19 @@ def retry_job(job):
             raise AppError(404, 'Tâche introuvable.')
         if row['status'] not in ('interrompu', 'annulé', 'erreur'):
             raise AppError(409, 'Cette tâche ne peut pas être relancée.')
-        cur = c.execute('INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created) VALUES(?,?,?,?,?,?,?,?)',
-                        (row['url'], row['selection'], row['format'], row['lecture'], row['grouping'], row['size'],
-                         'en attente', time.time()))
+        cur = c.execute(
+            'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created) VALUES(?,?,?,?,?,?,?,?)',
+            (
+                row['url'],
+                row['selection'],
+                row['format'],
+                row['lecture'],
+                row['grouping'],
+                row['size'],
+                'en attente',
+                time.time(),
+            ),
+        )
         new = cur.lastrowid
     QUEUE.put(new)
     return {'id': new}

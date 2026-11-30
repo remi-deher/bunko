@@ -1,4 +1,5 @@
 """Bibliothèque : séries, états des chapitres, livres présents sur le disque."""
+
 import json
 import re
 import time
@@ -91,25 +92,32 @@ def chapter_states(url, chapters):
         if ch in done:
             fmts = done[ch].get('formats', [])
             ok = all((directory / f'{label}.{f}').is_file() for f in fmts) and bool(fmts)
-            info = {'state': 'telecharge' if ok else 'incertain', 'formats': fmts,
-                    'note': '' if ok else 'Suivi présent mais fichier introuvable.',
-                    'book': label if label in present else None}
+            info = {
+                'state': 'telecharge' if ok else 'incertain',
+                'formats': fmts,
+                'note': '' if ok else 'Suivi présent mais fichier introuvable.',
+                'book': label if label in present else None,
+            }
         elif ch in covered:
             ok, fmts, stem = covered[ch]
-            info = {'state': 'telecharge' if ok else 'incertain', 'formats': fmts,
-                    'note': 'Inclus dans un livre regroupé.' if ok else 'Livre regroupé introuvable.',
-                    'book': stem if stem in present else None}
+            info = {
+                'state': 'telecharge' if ok else 'incertain',
+                'formats': fmts,
+                'note': 'Inclus dans un livre regroupé.' if ok else 'Livre regroupé introuvable.',
+                'book': stem if stem in present else None,
+            }
         elif label in present:
-            info = {'state': 'incertain', 'formats': [], 'note': 'Fichier présent mais non confirmé par le suivi.',
-                    'book': label}
+            info = {'state': 'incertain', 'formats': [], 'note': 'Fichier présent mais non confirmé par le suivi.', 'book': label}
         else:
             info = {'state': 'aucun', 'formats': [], 'note': '', 'book': None}
         st = last.get(ch)
         if st in ('en attente', 'en cours'):
             info.update(state='en-attente' if st == 'en attente' else 'en-cours', note='Dans une tâche active.')
         elif info['state'] not in ('telecharge',) and st in ('erreur', 'interrompu', 'annulé'):
-            info.update(state='erreur' if st == 'erreur' else 'interrompu',
-                        note='Dernière tâche en erreur.' if st == 'erreur' else 'Dernière tâche interrompue.')
+            info.update(
+                state='erreur' if st == 'erreur' else 'interrompu',
+                note='Dernière tâche en erreur.' if st == 'erreur' else 'Dernière tâche interrompue.',
+            )
         states[ch] = info
     return states
 
@@ -198,8 +206,10 @@ def save_series(url, slug, title_in, data):
         old = c.execute('SELECT title,chapters FROM series WHERE url=?', (url,)).fetchone()
         before = len(json.loads(old['chapters'])) if old else 0
         if before >= 10 and len(chapters) < 0.8 * before:
-            raise ValueError(f'La nouvelle liste semble incomplète ({len(chapters)} chapitres au lieu de {before}) ; '
-                             'la liste précédente est conservée.')
+            raise ValueError(
+                f'La nouvelle liste semble incomplète ({len(chapters)} chapitres au lieu de {before}) ; '
+                'la liste précédente est conservée.'
+            )
         # Un titre choisi (recherche, saisie) ou lu sur la page est conservé ; un titre jamais choisi, reconstruit à partir de
         # l'adresse par une ancienne version, est remplacé par le titre de la page (ou, à défaut, par un repli plus propre).
         auto = bool(old) and old['title'] in (legacy_slug_title(slug), slug_title(slug))
@@ -210,9 +220,10 @@ def save_series(url, slug, title_in, data):
         else:
             title = clean_title(data.get('title')) or (slug_title(slug) if auto or not old else old['title'])
         urls = data.get('urls') or None
-        c.execute("INSERT INTO series(url,slug,title,chapters,updated,cover,chapter_urls) VALUES(?,?,?,?,?,?,?) "
-                  "ON CONFLICT(url) DO UPDATE SET chapters=excluded.chapters,updated=excluded.updated,title=excluded.title,"
-                  "cover=COALESCE(excluded.cover,series.cover),"
-                  "chapter_urls=CASE WHEN ?='{}' THEN series.chapter_urls ELSE excluded.chapter_urls END",
-                  (url, slug, title, json.dumps(chapters), time.time(), cover, json.dumps(urls or {}),
-                   json.dumps(urls or {})))
+        c.execute(
+            'INSERT INTO series(url,slug,title,chapters,updated,cover,chapter_urls) VALUES(?,?,?,?,?,?,?) '
+            'ON CONFLICT(url) DO UPDATE SET chapters=excluded.chapters,updated=excluded.updated,title=excluded.title,'
+            'cover=COALESCE(excluded.cover,series.cover),'
+            "chapter_urls=CASE WHEN ?='{}' THEN series.chapter_urls ELSE excluded.chapter_urls END",
+            (url, slug, title, json.dumps(chapters), time.time(), cover, json.dumps(urls or {}), json.dumps(urls or {})),
+        )

@@ -1,4 +1,5 @@
 """Actualisation asynchrone de la liste des chapitres : états intermédiaires, annulation, réessai limité."""
+
 import json
 import subprocess
 import threading
@@ -34,24 +35,39 @@ def refresh_view(st):
     now = time.time()
     elapsed = int((st['ended'] or now) - st['started'])
     phase = st['progress'].get('phase')
-    msg = {'challenge': f'Vérification de sécurité en cours — {_seconds(elapsed)}',
-           'pages': f"Chargement des chapitres… ({st['progress'].get('found', 0)} trouvés)"}.get(phase)
+    msg = {
+        'challenge': f'Vérification de sécurité en cours — {_seconds(elapsed)}',
+        'pages': f'Chargement des chapitres… ({st["progress"].get("found", 0)} trouvés)',
+    }.get(phase)
     if not msg:
         msg = 'Ouverture de la série…' if phase in (None, 'open') else 'Chargement des chapitres…'
     if st['status'] == 'running' and phase == 'loading':
         msg = f'Chargement des chapitres… {_seconds(elapsed)}'
-    return {'id': st['id'], 'url': st['url'], 'status': st['status'], 'phase': phase,
-            'message': msg if st['status'] == 'running' else '', 'elapsed': elapsed, 'error': st['error'],
-            'retry_after': cooldown(st['url']) if st['status'] == 'error' else 0,
-            'failures': FAILS.get(st['url'], (0, 0))[0]}
+    return {
+        'id': st['id'],
+        'url': st['url'],
+        'status': st['status'],
+        'phase': phase,
+        'message': msg if st['status'] == 'running' else '',
+        'elapsed': elapsed,
+        'error': st['error'],
+        'retry_after': cooldown(st['url']) if st['status'] == 'error' else 0,
+        'failures': FAILS.get(st['url'], (0, 0))[0],
+    }
 
 
 def run_refresh(st):
     url = st['url']
     try:
-        proc = subprocess.Popen([*lookup_service.worker_cmd(), 'chapters', url], stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True, cwd=ROOT, env=child_env(),
-                                start_new_session=True)
+        proc = subprocess.Popen(
+            [*lookup_service.worker_cmd(), 'chapters', url],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            cwd=ROOT,
+            env=child_env(),
+            start_new_session=True,
+        )
         st['proc'] = proc
         if st['cancelled']:
             stop_proc(proc)
@@ -111,8 +127,19 @@ def start_refresh(raw_url, title):
         if wait:
             raise AppError(429, f'Plusieurs essais ont échoué : patientez {wait} secondes avant de réessayer.')
         rid = max(REFRESH, default=0) + 1
-        st = REFRESH[rid] = {'id': rid, 'url': url, 'title': title, 'status': 'running', 'progress': {}, 'error': None,
-                             'started': time.time(), 'ended': None, 'cancelled': False, 'alive': True, 'proc': None}
+        st = REFRESH[rid] = {
+            'id': rid,
+            'url': url,
+            'title': title,
+            'status': 'running',
+            'progress': {},
+            'error': None,
+            'started': time.time(),
+            'ended': None,
+            'cancelled': False,
+            'alive': True,
+            'proc': None,
+        }
         threading.Thread(target=run_refresh, args=(st,), daemon=True).start()
     return refresh_view(st)
 

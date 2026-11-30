@@ -5,7 +5,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 from rayon.browser import session as browser
 
 
@@ -16,20 +16,30 @@ class FakeProcess:
         self.socket = next(x.split('=', 1)[1] for x in args if x.startswith('--socket='))
         (self.runtime / self.socket).touch()
 
-    def poll(self): return None if self.running else 0
-    def terminate(self): self.running = False
-    def wait(self, timeout=None): return 0
-    def kill(self): self.running = False
+    def poll(self):
+        return None if self.running else 0
+
+    def terminate(self):
+        self.running = False
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        self.running = False
 
 
 class Driver:
     instances = []
+
     def __init__(self, **kwargs):
         self.runtime = os.environ['XDG_RUNTIME_DIR']
         self.wayland = os.environ['WAYLAND_DISPLAY']
         self.closed = False
         self.instances.append(self)
-    def close(self): self.closed = True
+
+    def close(self):
+        self.closed = True
 
 
 class TestBrowserSession(unittest.TestCase):
@@ -37,10 +47,12 @@ class TestBrowserSession(unittest.TestCase):
         old = {'WAYLAND_DISPLAY': 'original', 'DISPLAY': ':42'}
         fake = types.ModuleType('botasaurus_driver')
         fake.Driver, fake.cdp = Driver, object()
-        with patch.dict(os.environ, old, clear=True), \
-             patch.dict(sys.modules, {'botasaurus_driver': fake}), \
-             patch.object(browser.shutil, 'which', return_value='/usr/bin/weston'), \
-             patch.object(browser.subprocess, 'Popen', FakeProcess):
+        with (
+            patch.dict(os.environ, old, clear=True),
+            patch.dict(sys.modules, {'botasaurus_driver': fake}),
+            patch.object(browser.shutil, 'which', return_value='/usr/bin/weston'),
+            patch.object(browser.subprocess, 'Popen', FakeProcess),
+        ):
             with browser.BrowserSession() as session:
                 runtime = Path(session.driver.runtime)
                 self.assertTrue(runtime.is_dir())
@@ -57,6 +69,7 @@ class TestBrowserSession(unittest.TestCase):
         with patch.object(browser.shutil, 'which', return_value=None):
             with self.assertRaisesRegex(RuntimeError, 'Weston'):
                 browser.BrowserSession()
+
 
 if __name__ == '__main__':
     unittest.main()

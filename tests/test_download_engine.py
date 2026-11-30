@@ -1,4 +1,5 @@
 """Moteur de téléchargement : sélection, livres, progression structurée, et un téléchargement complet hors réseau."""
+
 import contextlib
 import io
 import json
@@ -128,8 +129,9 @@ class FullRun(unittest.TestCase):
         self.assertEqual(len(self.fetched) - first, 1)  # seule la page du chapitre est relue
 
     def test_grouped_books_with_bookmarks(self):
-        code, out, err = self.run_cli('--selection', '1-2,10.5', '--format', 'cbz', '--regroupement', 'ensemble',
-                                      '--lecture', 'manga')
+        code, out, err = self.run_cli(
+            '--selection', '1-2,10.5', '--format', 'cbz', '--regroupement', 'ensemble', '--lecture', 'manga'
+        )
         self.assertEqual(code, 0, err)
         book = next(self.books.glob('livre-chapitres-*.cbz'))
         with zipfile.ZipFile(book) as z:

@@ -1,4 +1,5 @@
 """`python -m rayon` : lance le serveur local."""
+
 import argparse
 
 import uvicorn

@@ -1,4 +1,5 @@
 """Fichier de suivi : chapitres terminés et livres créés, par série (lu aussi par l'application)."""
+
 import json
 import os
 from pathlib import Path
@@ -21,4 +22,5 @@ def load_library():
 def save_library(library):
     def write(temp):
         temp.write_text(json.dumps(library, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
     atomic_target(LIBRARY_PATH, write)

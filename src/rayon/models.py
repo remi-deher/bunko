@@ -1,4 +1,5 @@
 """Corps de requêtes de l'API."""
+
 from pydantic import BaseModel, Field
 
 NUM_RE = r'\d+(?:\.\d+)?'

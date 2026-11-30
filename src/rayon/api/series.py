@@ -1,10 +1,10 @@
 from fastapi import APIRouter
 
+from rayon import sources
+from rayon.errors import AppError
 from rayon.models import Series
 from rayon.services import library, refresh
 from rayon.services import lookup as lookup_service
-from rayon import sources
-from rayon.errors import AppError
 
 router = APIRouter(prefix='/api/series')
 

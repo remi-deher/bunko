@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rayon"
+version = "0.1.0"
+description = "Bibliothèque locale de mangas (Mangas Origines, EpsilonSoft)"
+requires-python = ">=3.12"
+dynamic = ["dependencies"]
+
+[project.scripts]
+rayon = "rayon.__main__:main"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 130
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+# E501 : les longues chaînes (SQL, messages) ne se coupent pas ; E731 : lambdas locales assumées.
+ignore = ["E501", "E731"]
+
+[tool.ruff.lint.per-file-ignores]
+# Les tests ajoutent src/ au chemin avant d'importer le paquet.
+"tests/**" = ["E402", "E501", "I001", "E401"]
+
+[tool.ruff.format]
+quote-style = "single"

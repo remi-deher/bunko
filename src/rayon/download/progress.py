@@ -5,6 +5,7 @@ Un rappel `progress(**événement)` reçoit :
   event='image', image=3, images=20          image enregistrée (ou déjà présente)
 Le moteur en ligne de commande les écrit en `PROGRESS:{json}` avec `--progress-json` ; l'application les relit.
 """
+
 import json
 
 PREFIX = 'PROGRESS:'

@@ -1,4 +1,5 @@
 """Application FastAPI : assemble les routeurs, le démarrage et l'interface statique."""
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request

@@ -1,4 +1,5 @@
 """Téléchargement des images d'un chapitre."""
+
 import sys
 import time
 
@@ -69,5 +70,9 @@ def download_http_chapter(owner, label, page, source, pause, ignore_error=False,
     if not images:
         raise RuntimeError('aucune image valide : aucun livre ne sera créé')
     if len(images) != total:
-        print(f'  Attention : chapitre incomplet, {total - len(images)} image(s) ignorée(s) sur {total}.', file=sys.stderr, flush=True)
+        print(
+            f'  Attention : chapitre incomplet, {total - len(images)} image(s) ignorée(s) sur {total}.',
+            file=sys.stderr,
+            flush=True,
+        )
     return images, total - len(images)

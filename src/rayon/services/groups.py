@@ -1,5 +1,6 @@
 """Groupes : une même série présente sur plusieurs sources (liaison, pas fusion).
 Chaque fiche garde son URL, ses chapitres, ses fichiers et ses tâches ; le groupe ne fait que les relier."""
+
 import time
 
 from rayon.db import connect
@@ -24,9 +25,11 @@ def create_group(raw_urls, title):
             raise AppError(409, 'Deux fiches viennent de la même source.')
         if any(r['group_id'] for r in rows):
             raise AppError(409, 'Une de ces fiches fait déjà partie d’un groupe.')
-        gid = c.execute('INSERT INTO series_groups(title,preferred,created) VALUES(?,?,?)',
-                        (clean_title(title) or rows[0]['title'], urls[0], time.time())).lastrowid
-        c.execute(f"UPDATE series SET group_id=? WHERE url IN ({','.join('?' * len(urls))})", (gid, *urls))
+        gid = c.execute(
+            'INSERT INTO series_groups(title,preferred,created) VALUES(?,?,?)',
+            (clean_title(title) or rows[0]['title'], urls[0], time.time()),
+        ).lastrowid
+        c.execute(f'UPDATE series SET group_id=? WHERE url IN ({",".join("?" * len(urls))})', (gid, *urls))
     return {'id': gid}
 
 
@@ -63,8 +66,7 @@ def remove_member(gid, raw_url):
         if len(urls) <= 2:
             raise AppError(409, 'Un groupe garde au moins deux fiches : dissociez-le plutôt.')
         c.execute('UPDATE series SET group_id=NULL WHERE url=?', (u,))
-        c.execute('UPDATE series_groups SET preferred=? WHERE id=? AND preferred=?',
-                  (next(x for x in urls if x != u), gid, u))
+        c.execute('UPDATE series_groups SET preferred=? WHERE id=? AND preferred=?', (next(x for x in urls if x != u), gid, u))
     return {'ok': True}
 
 
@@ -119,11 +121,31 @@ def group_detail(gid):
         states[ch] = {**st, 'owner_url': m['url'], 'source': m['source'], 'per_source': per}
     books = [{**b, 'url': m['url'], 'source': m['source']} for m in members for b in m['books']]
     first = members[0]
-    return {'group': True, 'id': gid, 'title': clean_title(g['title']) or first['title'], 'url': first['url'],
-            'preferred': pref, 'source': ' + '.join(m['source'] for m in members),
-            'cover': next((m['cover'] for m in members if m.get('cover')), None),
-            'chapters': chapters, 'urls': chapter_urls, 'by_source': by_source, 'states': states, 'books': books,
-            'book_count': len(books), 'book_size': sum(b['size'] for b in books),
-            'updated': max((m['updated'] or 0) for m in members),
-            'members': [{'url': m['url'], 'source': m['source'], 'title': m['title'], 'chapters': len(m['chapters']),
-                         'chapter_list': m['chapters'], 'updated': m['updated']} for m in members]}
+    return {
+        'group': True,
+        'id': gid,
+        'title': clean_title(g['title']) or first['title'],
+        'url': first['url'],
+        'preferred': pref,
+        'source': ' + '.join(m['source'] for m in members),
+        'cover': next((m['cover'] for m in members if m.get('cover')), None),
+        'chapters': chapters,
+        'urls': chapter_urls,
+        'by_source': by_source,
+        'states': states,
+        'books': books,
+        'book_count': len(books),
+        'book_size': sum(b['size'] for b in books),
+        'updated': max((m['updated'] or 0) for m in members),
+        'members': [
+            {
+                'url': m['url'],
+                'source': m['source'],
+                'title': m['title'],
+                'chapters': len(m['chapters']),
+                'chapter_list': m['chapters'],
+                'updated': m['updated'],
+            }
+            for m in members
+        ],
+    }

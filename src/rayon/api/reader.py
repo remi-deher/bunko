@@ -1,4 +1,5 @@
 """Livres, couvertures et visionneuse."""
+
 import re
 from pathlib import Path
 
@@ -11,8 +12,14 @@ from rayon.services import library, reader
 
 router = APIRouter(prefix='/api')
 
-MIME = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
-        '.avif': 'image/avif'}
+MIME = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.avif': 'image/avif',
+}
 
 
 @router.get('/books')
@@ -39,8 +46,7 @@ def cover_file(name: str):
     p = COVERS / name
     if p.is_symlink() or not p.is_file():
         raise AppError(404, 'Couverture introuvable.')
-    return FileResponse(p, media_type=MIME['.' + name.rsplit('.', 1)[1]],
-                        headers={'Cache-Control': 'private, max-age=86400'})
+    return FileResponse(p, media_type=MIME['.' + name.rsplit('.', 1)[1]], headers={'Cache-Control': 'private, max-age=86400'})
 
 
 @router.get('/reader/info')

@@ -1,4 +1,5 @@
 """Sous-processus : environnement des enfants et arrêt propre."""
+
 import os
 import signal
 import subprocess

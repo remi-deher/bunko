@@ -1,7 +1,9 @@
 """Validation et écriture atomique des images et autres fichiers."""
+
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
+
 from PIL import Image
 
 IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif')
@@ -20,6 +22,7 @@ def image_extension(data):
         return '.avif'
     return None
 
+
 def atomic_target(destination, writer):
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix='.' + destination.name + '.', suffix='.part', dir=destination.parent)
@@ -30,6 +33,7 @@ def atomic_target(destination, writer):
     finally:
         Path(temp_name).unlink(missing_ok=True)
 
+
 def valid_image(path):
     try:
         with Image.open(path) as image:
@@ -37,4 +41,3 @@ def valid_image(path):
         return True
     except (OSError, ValueError, Image.DecompressionBombError):
         return False
-

@@ -5,8 +5,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from PIL import Image
-sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 from rayon.sources.epsilonsoft import session as source
+
 
 class FakeBrowser:
     def __init__(self):
@@ -16,20 +18,34 @@ class FakeBrowser:
         buffer = io.BytesIO()
         Image.new('RGB', (8, 12), 'red').save(buffer, 'PNG')
         self.image = buffer.getvalue()
-    def navigate(self, url, **kwargs): self.url = url
-    def close(self): self.closed = True
-    def set_viewport(self, width, height): self.size = (width, height)
-    def hide_fixed_overlays(self): pass
-    def closed_canvas_groups(self): return [self.nodes]
+
+    def navigate(self, url, **kwargs):
+        self.url = url
+
+    def close(self):
+        self.closed = True
+
+    def set_viewport(self, width, height):
+        self.size = (width, height)
+
+    def hide_fixed_overlays(self):
+        pass
+
+    def closed_canvas_groups(self):
+        return [self.nodes]
+
     def capture_stable_canvas(self, node, viewport_height):
         self.captures.append(node)
         return self.image, viewport_height
 
+
 class TestEpsilonSource(unittest.TestCase):
     def test_capture_uses_browser_interface_and_resumes(self):
-        with tempfile.TemporaryDirectory() as folder, \
-             patch.object(source, 'BrowserSession', FakeBrowser), \
-             patch.object(source.time, 'sleep'):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(source, 'BrowserSession', FakeBrowser),
+            patch.object(source.time, 'sleep'),
+        ):
             adapter = source.EpsilonSession()
             files, missing = adapter.capture('https://epsilonsoft.to/chapter', Path(folder))
             self.assertEqual([p.name for p in files], ['001.png', '002.png'])
@@ -44,15 +60,26 @@ class TestEpsilonSource(unittest.TestCase):
         adapter = source.EpsilonSession.__new__(source.EpsilonSession)
         adapter._chapter_lists = {}
         adapter.navigate = lambda url: None
+
         class Browser:
-            def __init__(self): self.calls = 0
+            def __init__(self):
+                self.calls = 0
+
             def evaluate(self, script):
                 self.calls += 1
-                if self.calls == 1: return {'count': 0, 'title': 'Un instant…', 'text': ''}
-                if self.calls == 2: return {'count': 2, 'title': 'Série', 'text': ''}
-                return {'links': ['https://epsilonsoft.to/serie/a/chapter/id-chapitre-1',
-                                  'https://epsilonsoft.to/serie/a/chapter/id-chapitre-2'],
-                        'buttons': 0, 'nextDisabled': None}
+                if self.calls == 1:
+                    return {'count': 0, 'title': 'Un instant…', 'text': ''}
+                if self.calls == 2:
+                    return {'count': 2, 'title': 'Série', 'text': ''}
+                return {
+                    'links': [
+                        'https://epsilonsoft.to/serie/a/chapter/id-chapitre-1',
+                        'https://epsilonsoft.to/serie/a/chapter/id-chapitre-2',
+                    ],
+                    'buttons': 0,
+                    'nextDisabled': None,
+                }
+
         adapter.browser = Browser()
         with patch.object(source.time, 'sleep'):
             result = adapter.discover('https://epsilonsoft.to/serie/a')
@@ -63,11 +90,16 @@ class TestEpsilonSource(unittest.TestCase):
         adapter = source.EpsilonSession.__new__(source.EpsilonSession)
         adapter._chapter_lists = {}
         adapter.navigate = lambda url: None
+
         class Browser:
-            def evaluate(self, script): return {'count': 0, 'title': 'Access denied', 'text': ''}
+            def evaluate(self, script):
+                return {'count': 0, 'title': 'Access denied', 'text': ''}
+
         adapter.browser = Browser()
         with self.assertRaisesRegex(RuntimeError, 'explicitement refusé l’accès'):
             adapter.discover('https://epsilonsoft.to/serie/a')
         self.assertEqual(adapter._chapter_lists, {})
 
-if __name__ == '__main__': unittest.main()
+
+if __name__ == '__main__':
+    unittest.main()

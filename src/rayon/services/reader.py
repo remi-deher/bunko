@@ -1,4 +1,5 @@
 """Visionneuse : pages de livres CBZ, images enregistrées et aperçus de chapitres non téléchargés."""
+
 import json
 import re
 import time
@@ -31,16 +32,20 @@ def natural(name):
 def cbz_info(path):
     """Pages (triées), sens de lecture droite-à-gauche et signets d'un CBZ."""
     with zipfile.ZipFile(path) as z:
-        names = sorted((i.filename for i in z.infolist() if not i.is_dir() and Path(i.filename).suffix.lower() in IMG_EXT),
-                       key=natural)
+        names = sorted(
+            (i.filename for i in z.infolist() if not i.is_dir() and Path(i.filename).suffix.lower() in IMG_EXT), key=natural
+        )
         rtl = False
         marks = []
         if 'ComicInfo.xml' in z.namelist() and z.getinfo('ComicInfo.xml').file_size < 1_000_000:
             try:
                 root = ET.fromstring(z.read('ComicInfo.xml'))
                 rtl = (root.findtext('Manga') or '') == 'YesAndRightToLeft'
-                marks = [{'page': int(x.get('Image')), 'title': x.get('Bookmark')} for x in root.iter('Page')
-                         if x.get('Bookmark') and (x.get('Image') or '').isdigit()]
+                marks = [
+                    {'page': int(x.get('Image')), 'title': x.get('Bookmark')}
+                    for x in root.iter('Page')
+                    if x.get('Bookmark') and (x.get('Image') or '').isdigit()
+                ]
             except ET.ParseError:
                 pass
     return names, rtl, marks
@@ -89,8 +94,16 @@ def _is_image(p):
 
 def reader_info(url, kind, name):
     u, kind, name = reader_target(url, kind, name)
-    out = {'kind': kind, 'name': name, 'pages': 0, 'rtl': False, 'bookmarks': [], 'pdf': None, 'partial': False,
-           'source_url': None}
+    out = {
+        'kind': kind,
+        'name': name,
+        'pages': 0,
+        'rtl': False,
+        'bookmarks': [],
+        'pdf': None,
+        'partial': False,
+        'source_url': None,
+    }
     if kind == 'book':
         d = book_dir(u)
         cbz, pdf = d / f'{name}.cbz', d / f'{name}.pdf'

@@ -9,6 +9,13 @@ cd ~/GitHub/manga-bibliotheque
 PYTHONPATH=src ~/.local/share/mangas-origines/venv/bin/python -m uvicorn rayon.api.app:app --host 127.0.0.1 --port 8000
 ```
 
+Variante, avec une installation éditable (le paquet `rayon` et la commande `rayon`, depuis le dossier du projet) :
+
+```bash
+~/.local/share/mangas-origines/venv/bin/pip install -e .
+~/.local/share/mangas-origines/venv/bin/rayon --port 8000
+```
+
 Ouvrez http://127.0.0.1:8000. La base est dans `data/`. Les fichiers restent dans les dossiers habituels (`~/Mangas`, `~/Overgeared` et `~/Overgeared-livres`). EpsilonSoft utilise Chrome, Botasaurus et Weston hors écran.
 
 ## Parcours
@@ -58,6 +65,15 @@ web/
 Côté interface, l'état d'exécution partagé est l'objet `app` de `state.js` (fiche affichée, bibliothèque, sources) ; l'état persistant (progression, chapitres lus, réglages) est `S` dans `store.js`.
 
 Dépendances à sens unique : `api → services → db / sources / download`. La progression d'un téléchargement n'est plus lue dans le texte de sortie : le moteur appelle un rappel `progress(event='chapter'|'image', …)` et, avec `--progress-json`, l'écrit en lignes `PROGRESS:{json}` que l'application relit. Les services lèvent `AppError(status, message)` ; l'API la convertit en réponse HTTP. `python -m rayon` lance le serveur (`--host`, `--port`).
+
+## Style du code
+
+Python : `ruff format` et `ruff check` (configuration dans `pyproject.toml` : lignes de 130 caractères, apostrophes). Les dépendances sont déclarées dans `requirements.txt`, que `pyproject.toml` relit.
+
+```bash
+uvx ruff format src tests
+uvx ruff check src tests
+```
 
 ## Tests
 

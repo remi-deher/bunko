@@ -1,7 +1,8 @@
 """Numéros de chapitres : noms de fichiers, sélection (« 1-10,12,14.5 ») et noms de livres regroupés."""
-from decimal import Decimal
+
 import hashlib
 import re
+from decimal import Decimal
 
 
 def chapter_label(number):

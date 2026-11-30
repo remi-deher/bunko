@@ -1,4 +1,5 @@
 """Chemins et réglages d'environnement communs à toute l'application."""
+
 import os
 from pathlib import Path
 

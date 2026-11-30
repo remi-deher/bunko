@@ -1,4 +1,5 @@
 """Mangas Origines : simple HTTP, sans navigateur."""
+
 import html
 import re
 import time
@@ -17,51 +18,100 @@ IMAGE_PATH = '/wp-content/uploads/WP-manga/data/'
 
 
 class Parser(HTMLParser):
- """Résultats de recherche de Mangas Origines. Le lien d'une carte contient aussi la note, le genre et le type
- (« 4.8 Solo Leveling Action · Manhwa ») : on prend le titre dans `.ori-card-title`, à défaut l'`alt` de la couverture,
- et seulement en dernier recours le texte entier du lien (débarrassé de sa note)."""
- def __init__(self): super().__init__();self.links={};self.quality={};self.href=None;self.text=[];self.title_parts=[];self.alt=None;self.in_title=False;self.title=None
- def handle_starttag(self,tag,attrs):
-  a=dict(attrs)
-  if tag=='meta' and a.get('property')=='og:title':self.title=a.get('content')
-  if tag=='a':
-   u=a.get('href','');p=urlparse(u)
-   if p.hostname=='mangas-origines.fr' and re.fullmatch(r'/oeuvre/[a-zA-Z0-9-]+/?',p.path): self.href=u;self.text=[];self.title_parts=[];self.alt=None;self.in_title=False
-  elif self.href:
-   if tag=='span' and 'ori-card-title' in (a.get('class') or '').split():self.in_title=True
-   elif tag=='img' and a.get('alt') and self.alt is None:self.alt=a['alt']
- def handle_data(self,data):
-  if self.href:
-   self.text.append(data)
-   if self.in_title:self.title_parts.append(data)
- def handle_endtag(self,tag):
-  if tag=='span' and self.in_title:self.in_title=False
-  if tag=='a' and self.href:
-   norm=lambda t:' '.join(t.split())
-   u=self.href;full=re.sub(r'^\d(?:[.,]\d)?\s+','',norm(' '.join(self.text)))
-   best=(2,norm(''.join(self.title_parts))) if norm(''.join(self.title_parts)) else (1,norm(self.alt or '')) if norm(self.alt or '') else (0,full)
-   q,title=best
-   if title and len(title)>2:
-    old=self.links.get(u)
-    if old is None or q>self.quality[u] or (q==self.quality[u] and len(title)>len(old)):self.links[u]=title;self.quality[u]=q
-   self.href=None
+    """Résultats de recherche de Mangas Origines. Le lien d'une carte contient aussi la note, le genre et le type
+    (« 4.8 Solo Leveling Action · Manhwa ») : on prend le titre dans `.ori-card-title`, à défaut l'`alt` de la couverture,
+    et seulement en dernier recours le texte entier du lien (débarrassé de sa note)."""
+
+    def __init__(self):
+        super().__init__()
+        self.links = {}
+        self.quality = {}
+        self.href = None
+        self.text = []
+        self.title_parts = []
+        self.alt = None
+        self.in_title = False
+        self.title = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'meta' and a.get('property') == 'og:title':
+            self.title = a.get('content')
+        if tag == 'a':
+            u = a.get('href', '')
+            p = urlparse(u)
+            if p.hostname == 'mangas-origines.fr' and re.fullmatch(r'/oeuvre/[a-zA-Z0-9-]+/?', p.path):
+                self.href = u
+                self.text = []
+                self.title_parts = []
+                self.alt = None
+                self.in_title = False
+        elif self.href:
+            if tag == 'span' and 'ori-card-title' in (a.get('class') or '').split():
+                self.in_title = True
+            elif tag == 'img' and a.get('alt') and self.alt is None:
+                self.alt = a['alt']
+
+    def handle_data(self, data):
+        if self.href:
+            self.text.append(data)
+            if self.in_title:
+                self.title_parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'span' and self.in_title:
+            self.in_title = False
+        if tag == 'a' and self.href:
+            norm = lambda t: ' '.join(t.split())
+            u = self.href
+            full = re.sub(r'^\d(?:[.,]\d)?\s+', '', norm(' '.join(self.text)))
+            best = (
+                (2, norm(''.join(self.title_parts)))
+                if norm(''.join(self.title_parts))
+                else (1, norm(self.alt or ''))
+                if norm(self.alt or '')
+                else (0, full)
+            )
+            q, title = best
+            if title and len(title) > 2:
+                old = self.links.get(u)
+                if old is None or q > self.quality[u] or (q == self.quality[u] and len(title) > len(old)):
+                    self.links[u] = title
+                    self.quality[u] = q
+            self.href = None
 
 
 class MetaParser(HTMLParser):
- """Couverture et titre d'une page de série : `og:image`, `<h1>` (le plus propre) puis `og:title` sans son suffixe de site."""
- def __init__(self): super().__init__();self.meta={};self.h1=[];self.in_h1=False;self.seen_h1=False
- def handle_starttag(self,tag,attrs):
-  a=dict(attrs)
-  if tag=='meta' and a.get('property') in ('og:image','og:title') and a.get('content'):self.meta.setdefault(a['property'],a['content'])
-  if tag=='h1' and not self.seen_h1:self.in_h1=True
- def handle_data(self,data):
-  if self.in_h1:self.h1.append(data)
- def handle_endtag(self,tag):
-  if tag=='h1' and self.in_h1:self.in_h1=False;self.seen_h1=True
- def title(self):
-  t=' '.join(''.join(self.h1).split())
-  if not t:t=re.sub(r'\s+Scan FR\b.*$','',' '.join((self.meta.get('og:title') or '').split()))
-  return t[:200] or None
+    """Couverture et titre d'une page de série : `og:image`, `<h1>` (le plus propre) puis `og:title` sans son suffixe de site."""
+
+    def __init__(self):
+        super().__init__()
+        self.meta = {}
+        self.h1 = []
+        self.in_h1 = False
+        self.seen_h1 = False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'meta' and a.get('property') in ('og:image', 'og:title') and a.get('content'):
+            self.meta.setdefault(a['property'], a['content'])
+        if tag == 'h1' and not self.seen_h1:
+            self.in_h1 = True
+
+    def handle_data(self, data):
+        if self.in_h1:
+            self.h1.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'h1' and self.in_h1:
+            self.in_h1 = False
+            self.seen_h1 = True
+
+    def title(self):
+        t = ' '.join(''.join(self.h1).split())
+        if not t:
+            t = re.sub(r'\s+Scan FR\b.*$', '', ' '.join((self.meta.get('og:title') or '').split()))
+        return t[:200] or None
 
 
 class ImageParser(HTMLParser):
@@ -84,8 +134,12 @@ class ImageParser(HTMLParser):
                     continue
                 url = urljoin(self.page_url, html.unescape(parts[0]))
                 parsed = urlparse(url)
-                if (parsed.scheme in ('http', 'https') and parsed.hostname == 'mangas-origines.fr'
-                        and parsed.path.startswith(IMAGE_PATH) and re.search(r'\.(?:jpe?g|png|webp|gif|avif)$', parsed.path, re.I)):
+                if (
+                    parsed.scheme in ('http', 'https')
+                    and parsed.hostname == 'mangas-origines.fr'
+                    and parsed.path.startswith(IMAGE_PATH)
+                    and re.search(r'\.(?:jpe?g|png|webp|gif|avif)$', parsed.path, re.I)
+                ):
                     if url not in self.seen:
                         self.seen.add(url)
                         self.images.append(url)
@@ -138,12 +192,17 @@ class MangasOrigines(Source):
 
     def search(self, q):
         content, _ = http.fetch(BASE + '/?' + urlencode({'s': q, 'post_type': 'wp-manga'}), retries=2)
-        p = Parser();p.feed(content.decode('utf-8', 'replace'))
-        return [{'url': u, 'title': name[:120], 'source': self.name} for u, name in p.links.items() if q.casefold() in name.casefold()]
+        p = Parser()
+        p.feed(content.decode('utf-8', 'replace'))
+        return [
+            {'url': u, 'title': name[:120], 'source': self.name} for u, name in p.links.items() if q.casefold() in name.casefold()
+        ]
 
     def meta(self, url):
         try:
-            content, _ = http.fetch(url);p = MetaParser();p.feed(content.decode('utf-8', 'replace'))
+            content, _ = http.fetch(url)
+            p = MetaParser()
+            p.feed(content.decode('utf-8', 'replace'))
             return {'cover': safe_cover(p.meta.get('og:image'), url), 'title': p.title()}
         except Exception:
             return {'cover': None, 'title': None}

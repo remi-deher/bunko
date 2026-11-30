@@ -1,4 +1,5 @@
 """Client d'un worker de recherche persistant (`python -m rayon.browser.worker serve <source>`)."""
+
 import json
 import queue
 import subprocess
@@ -33,9 +34,16 @@ class BrowserWorker:
         out.put(None)
 
     def _start(self):
-        self.p = subprocess.Popen([sys.executable, '-u', '-m', 'rayon.browser.worker', 'serve', self.source.id],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                  cwd=ROOT, env=child_env(), start_new_session=True)
+        self.p = subprocess.Popen(
+            [sys.executable, '-u', '-m', 'rayon.browser.worker', 'serve', self.source.id],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            cwd=ROOT,
+            env=child_env(),
+            start_new_session=True,
+        )
         self.lines = queue.Queue()
         threading.Thread(target=self._reader, args=(self.p, self.lines), daemon=True).start()
 
@@ -59,7 +67,7 @@ class BrowserWorker:
             end = time.monotonic() + timeout
             while True:
                 try:
-                    r = self.lines.get(timeout=max(.1, end - time.monotonic()))
+                    r = self.lines.get(timeout=max(0.1, end - time.monotonic()))
                 except queue.Empty:
                     self._kill()
                     raise RuntimeError(f'{self.source.name} n’a pas répondu à temps.')

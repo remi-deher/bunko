@@ -1,4 +1,5 @@
 """Interrogation des sources dans un sous-processus (`rayon.browser.worker`)."""
+
 import json
 import os
 import subprocess
@@ -21,8 +22,14 @@ def worker_cmd():
 def lookup(kind, arg):
     """Exécute le worker une fois et renvoie son résultat ; HTTP 502/504 en cas d'échec."""
     try:
-        r = subprocess.run([sys.executable, '-m', 'rayon.browser.worker', kind, arg], capture_output=True, text=True,
-                           timeout=180, cwd=ROOT, env=child_env())
+        r = subprocess.run(
+            [sys.executable, '-m', 'rayon.browser.worker', kind, arg],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            cwd=ROOT,
+            env=child_env(),
+        )
     except subprocess.TimeoutExpired:
         raise AppError(504, 'La recherche a dépassé le délai prévu.')
     line = next((x[7:] for x in reversed(r.stdout.splitlines()) if x.startswith('RESULT:')), None)

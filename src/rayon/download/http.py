@@ -1,4 +1,5 @@
 """Requêtes HTTP avec reprises."""
+
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -17,7 +18,9 @@ def fetch(url, referer=None, retries=3):
                 return response.read(), response.headers.get_content_type()
         except HTTPError as exc:
             if exc.code == 403:
-                raise RuntimeError('accès refusé (HTTP 403), éventuellement par Cloudflare ; ouvrir le site dans un navigateur pour vérifier son accessibilité') from exc
+                raise RuntimeError(
+                    'accès refusé (HTTP 403), éventuellement par Cloudflare ; ouvrir le site dans un navigateur pour vérifier son accessibilité'
+                ) from exc
             if exc.code == 404:
                 raise RuntimeError('page ou image introuvable (HTTP 404)') from exc
             if exc.code != 429 and exc.code < 500:

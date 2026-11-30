@@ -1,6 +1,7 @@
 """Titres et numéros de chapitres."""
-from decimal import Decimal
+
 import re
+from decimal import Decimal
 
 
 def slug_title(slug):

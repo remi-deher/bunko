@@ -1,10 +1,11 @@
 """Couvertures copiées localement (hors ligne, sans hotlink)."""
+
 import hashlib
 import io
 
-from rayon.config import COVERS
 from PIL import Image
 
+from rayon.config import COVERS
 from rayon.download import http
 from rayon.download.images import atomic_target, image_extension
 

@@ -1,4 +1,5 @@
 """Recherche : sources indépendantes, navigateur persistant pour celles qui en ont besoin, cache court."""
+
 import threading
 import time
 
@@ -38,15 +39,17 @@ def search_source(source, q, fresh=False):
     results = WORKERS[source].call('search', q) if source in WORKERS else src.search(q)
     with cache_lock:
         SEARCH_CACHE[key] = (time.monotonic(), results)
-        for k in sorted(SEARCH_CACHE, key=lambda k: SEARCH_CACHE[k][0])[:max(0, len(SEARCH_CACHE) - 200)]:
+        for k in sorted(SEARCH_CACHE, key=lambda k: SEARCH_CACHE[k][0])[: max(0, len(SEARCH_CACHE) - 200)]:
             SEARCH_CACHE.pop(k, None)
     return results, False
 
 
 def list_sources():
     """Sources disponibles : l'interface construit colonnes de recherche, pastilles et aperçus à partir de cette liste."""
-    return [{'id': x.id, 'name': x.name, 'short': x.short or x.name, 'needs_browser': x.needs_browser,
-             'can_preview': x.can_preview} for x in sources.all()]
+    return [
+        {'id': x.id, 'name': x.name, 'short': x.short or x.name, 'needs_browser': x.needs_browser, 'can_preview': x.can_preview}
+        for x in sources.all()
+    ]
 
 
 def search_one(source, q, fresh=False):
@@ -59,10 +62,24 @@ def search_one(source, q, fresh=False):
     try:
         results, cached = search_source(source, q, fresh)
     except Exception as e:
-        return {'name': src.name, 'ok': False, 'count': 0, 'results': [], 'error': str(e), 'cached': False,
-                'ms': int((time.monotonic() - t) * 1000)}
-    return {'name': src.name, 'ok': True, 'count': len(results), 'results': results, 'error': None, 'cached': cached,
-            'ms': int((time.monotonic() - t) * 1000)}
+        return {
+            'name': src.name,
+            'ok': False,
+            'count': 0,
+            'results': [],
+            'error': str(e),
+            'cached': False,
+            'ms': int((time.monotonic() - t) * 1000),
+        }
+    return {
+        'name': src.name,
+        'ok': True,
+        'count': len(results),
+        'results': results,
+        'error': None,
+        'cached': cached,
+        'ms': int((time.monotonic() - t) * 1000),
+    }
 
 
 def warmup():
