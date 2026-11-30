@@ -62,21 +62,9 @@ Cherchez, téléchargez, lisez, et laissez Bunko surveiller les nouveaux chapitr
 
 </td>
   </tr>
-  <tr>
-    <td colspan="2" align="center">
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lecteur-dark.png">
-  <img src="docs/images/lecteur-light.png" alt="Visionneuse intégrée en défilement vertical" width="560">
-</picture>
-
-<sub><b>Lecteur</b> · défilement ou page par page, sens manga</sub>
-
-</td>
-  </tr>
 </table>
 
-> Captures réalisées avec une bibliothèque de démonstration fictive ; l'interface suit le thème clair ou sombre de votre navigateur.
+> Captures d'une vraie instance (séries Mangas Origines, quelques chapitres téléchargés). Les couvertures appartiennent à leurs ayants droit. L'interface suit le thème clair ou sombre de votre navigateur.
 
 ## 🚀 Démarrage rapide
 
