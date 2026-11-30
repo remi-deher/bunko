@@ -164,10 +164,20 @@ class LibrariesApi(unittest.TestCase):
             self.c.post('/api/libraries/browse/mkdir', json={'parent': str(self.root / 'absent'), 'name': 'x'}).status_code, 404
         )
 
-    def test_default_root_is_used_without_env(self):
+    def test_default_root_is_the_filesystem_root_without_system_folders(self):
         with patch.dict(os.environ):
             os.environ.pop('BUNKO_LIBRARY_ROOTS')
-            self.assertEqual(libraries.allowed_roots(), [(self.root / 'principale').resolve()])
+            self.assertEqual(libraries.allowed_roots(), [Path(os.sep)])
+            names = {e['name'] for e in self.c.get('/api/libraries/browse', params={'path': '/'}).json()['entries']}
+            self.assertFalse(names & libraries.SYSTEM_DIRS)
+            for path in ('/etc', '/usr/share', '/proc'):
+                self.assertEqual(self.c.get('/api/libraries/browse', params={'path': path}).status_code, 400, path)
+            r = self.c.post('/api/libraries', json={'name': 'X', 'path': '/etc/bibliotheque'})
+            self.assertEqual(r.status_code, 400)
+            self.assertFalse(Path('/etc/bibliotheque').exists())
+            # un dossier hors système (ici le dossier temporaire du test) reste utilisable, comme un montage
+            r = self.c.post('/api/libraries', json={'name': 'Montage', 'path': str(self.root / 'montage')})
+            self.assertEqual(r.status_code, 200, r.text)
 
     # --- Séries ---
     def test_new_series_goes_to_requested_library_and_exposes_it(self):

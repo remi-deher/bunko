@@ -16,6 +16,28 @@ from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 
 MAX_NAME = 100
+FS_ROOT = Path(os.sep)
+# Dossiers du système (et du conteneur) jamais proposés ni acceptés quand la racine autorisée est celle du système de fichiers.
+SYSTEM_DIRS = frozenset(
+    {
+        'bin',
+        'boot',
+        'dev',
+        'etc',
+        'lib',
+        'lib32',
+        'lib64',
+        'libx32',
+        'lost+found',
+        'proc',
+        'root',
+        'run',
+        'sbin',
+        'sys',
+        'usr',
+        'var',
+    }
+)
 
 
 def root_for_series(url: str) -> Path:
@@ -30,14 +52,20 @@ def root_for_series(url: str) -> Path:
 
 # --- Racines autorisées et explorateur ---------------------------------------
 def allowed_roots() -> list[Path]:
-    """Racines où une bibliothèque peut se trouver : `BUNKO_LIBRARY_ROOTS` (séparées par `:`), sinon `library_root()`."""
+    """Racines où une bibliothèque peut se trouver : `BUNKO_LIBRARY_ROOTS` (séparées par `:`), sinon la racine du système
+    de fichiers (en Docker, celle du conteneur : on y choisit parmi les dossiers montés, comme dans les applications *arr)."""
     raw = os.environ.get('BUNKO_LIBRARY_ROOTS', '')
-    roots = [Path(x).expanduser() for x in raw.split(os.pathsep) if x.strip()] or [library_root()]
+    roots = [Path(x).expanduser() for x in raw.split(os.pathsep) if x.strip()] or [FS_ROOT]
     return [r.resolve() for r in roots if r.is_absolute()]
 
 
 def _inside(path: Path, roots: list[Path]) -> bool:
     return any(path == r or r in path.parents for r in roots)
+
+
+def _is_system(path: Path, roots: list[Path]) -> bool:
+    """Dossier du système (`/etc`, `/usr`…) sous la racine du système de fichiers."""
+    return FS_ROOT in roots and len(path.parts) > 1 and path.parts[1] in SYSTEM_DIRS
 
 
 def _safe_path(raw: str) -> Path:
@@ -46,8 +74,11 @@ def _safe_path(raw: str) -> Path:
     if not p.is_absolute() or '\0' in raw:
         raise InvalidInputError('Le chemin doit être absolu.')
     resolved = p.resolve()
-    if not _inside(resolved, allowed_roots()):
+    roots = allowed_roots()
+    if not _inside(resolved, roots):
         raise InvalidInputError('Ce dossier est en dehors des racines autorisées.')
+    if _is_system(resolved, roots):
+        raise InvalidInputError('Les dossiers du système ne peuvent pas servir de bibliothèque.')
     return resolved
 
 
@@ -70,7 +101,11 @@ def browse(raw: str | None = None) -> dict[str, Any]:
         children = [p for p in path.iterdir() if not p.name.startswith('.') and p.is_dir()]
     except OSError:
         raise InvalidInputError('Ce dossier ne peut pas être lu.')
-    entries = [{'name': p.name, 'path': str(p.resolve())} for p in children if _inside(p.resolve(), roots)]
+    entries = [
+        {'name': p.name, 'path': str(p.resolve())}
+        for p in children
+        if _inside(p.resolve(), roots) and not _is_system(p.resolve(), roots)
+    ]
     entries.sort(key=lambda e: (e['name'].casefold(), e['name']))
     parent = None if path in roots else str(path.parent)
     return {'path': str(path), 'parent': parent, 'entries': entries, 'writable': _writable(path)}
