@@ -1,6 +1,7 @@
 import { api, post } from './api.js';
 import { selected, syncChecks } from './chapters.js';
 import { sseState } from './events.js';
+import { newSeriesLibrary } from './libraries.js';
 import { app, detailPath, emit, on, sameSeries } from './state.js';
 import { $, plural, setText } from './util.js';
 
@@ -11,7 +12,7 @@ const refreshWaiters = new Map();
 on('sse:refresh', st => { const wake = refreshWaiters.get(st.id); if (wake) wake(st); });
 
 export async function runRefresh(url, title, ui) {
-  let st = await post('/api/series/refresh', { url, title });
+  let st = await post('/api/series/refresh', { url, title, library_id: newSeriesLibrary() });
   const id = st.id;
   refreshRun.id = id; ui.update(st);
   try {

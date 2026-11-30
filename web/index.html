@@ -70,7 +70,11 @@
     <section id="view-bibliotheque" class="view" aria-labelledby="h-bibliotheque" hidden>
       <header class="page-head lib-head">
         <div><p class="eyebrow">VOTRE COLLECTION</p><h1 id="h-bibliotheque" tabindex="-1">Bibliothèque</h1><p id="series-count" class="count-line"></p></div>
-        <a class="linkbtn lib-add" href="#/decouvrir">＋ Ajouter une série</a>
+        <div class="lib-head-actions">
+          <div id="lib-switch" class="lib-switch" hidden><label class="sr" for="lib-select">Bibliothèque affichée</label><select id="lib-select"></select></div>
+          <button type="button" id="lib-manage" class="secondary">Bibliothèques</button>
+          <a class="linkbtn lib-add" href="#/decouvrir">＋ Ajouter une série</a>
+        </div>
       </header>
       <div id="lib-stats" class="lib-stats" hidden></div>
       <section id="lib-resume" hidden aria-labelledby="h-resume">
@@ -122,7 +126,7 @@
         <section class="hero" aria-labelledby="serie-title">
           <div id="cover" class="cover"></div>
           <div class="hero-info">
-            <div class="hero-meta"><span id="serie-source" class="source-tag"></span><span id="fact-updated" class="hero-date"></span><span id="members" class="hero-date"></span></div>
+            <div class="hero-meta"><span id="serie-source" class="source-tag"></span><span id="serie-library" class="source-tag" title="Bibliothèque" hidden></span><span id="fact-updated" class="hero-date"></span><span id="members" class="hero-date"></span></div>
             <h1 id="serie-title" tabindex="-1"></h1>
             <div id="read-progress" class="read-progress" hidden>
               <div class="rp-line"><span id="rp-label"></span><span id="rp-count"></span></div>
@@ -132,6 +136,7 @@
               <button id="resume-btn" type="button" hidden>▶ Reprendre la lecture</button>
               <button id="refresh" type="button" class="secondary">Actualiser la liste</button>
               <button id="follow-btn" type="button" class="secondary" aria-pressed="false">🔔 Suivre</button>
+              <button id="library-change" type="button" class="secondary" hidden>Changer de bibliothèque</button>
               <button id="refresh-cancel" type="button" class="secondary" hidden>Annuler l’attente</button>
               <button id="refresh-retry" type="button" class="secondary" hidden>Réessayer</button>
               <a id="other-source" class="linkbtn" hidden></a>
@@ -240,7 +245,36 @@
     </section>
   </main>
 </div>
-<dialog id="ask" aria-labelledby="ask-title">
+<dialog id="libs" class="box wide" aria-labelledby="libs-title">
+  <h1 id="libs-title">Bibliothèques</h1>
+  <p class="muted">Chaque bibliothèque range ses séries dans son propre dossier. Une série garde sa bibliothèque : ses fichiers ne sont jamais déplacés.</p>
+  <ul id="libs-list" class="libs-list"></ul>
+  <form id="libs-add" class="libs-add" aria-labelledby="libs-add-title">
+    <h2 id="libs-add-title">Ajouter une bibliothèque</h2>
+    <div class="libs-fields">
+      <div><label for="libs-name">Nom</label><input id="libs-name" type="text" maxlength="100" required autocomplete="off" placeholder="Mangas, BD, Livres…"></div>
+      <div><label for="libs-path">Dossier</label>
+        <div class="libs-path"><input id="libs-path" type="text" required autocomplete="off" spellcheck="false" placeholder="/library/mangas"><button type="button" id="libs-browse" class="secondary">Parcourir…</button></div></div>
+    </div>
+    <div class="ask-actions"><button type="submit">Ajouter la bibliothèque</button></div>
+  </form>
+  <p id="libs-status" class="status" role="status"></p>
+  <div class="ask-actions"><button type="button" id="libs-close" class="secondary" autofocus>Fermer</button></div>
+</dialog>
+<dialog id="picker" class="box wide" aria-labelledby="picker-title">
+  <h1 id="picker-title">Choisir un dossier</h1>
+  <nav id="picker-crumbs" class="picker-crumbs" aria-label="Chemin du dossier"></nav>
+  <p id="picker-status" class="status" role="status"></p>
+  <ul id="picker-list" class="picker-list"></ul>
+  <form id="picker-new" class="picker-new" hidden>
+    <label class="sr" for="picker-new-name">Nom du nouveau dossier</label>
+    <input id="picker-new-name" type="text" maxlength="255" required autocomplete="off" placeholder="Nom du nouveau dossier">
+    <button type="submit">Créer</button><button type="button" id="picker-new-cancel" class="secondary">Annuler</button>
+  </form>
+  <div class="ask-actions"><button type="button" id="picker-mkdir" class="secondary">Nouveau dossier</button><span class="grow"></span>
+    <button type="button" id="picker-cancel" class="secondary" autofocus>Annuler</button><button type="button" id="picker-ok" disabled>Choisir ce dossier</button></div>
+</dialog>
+<dialog id="ask" class="box" aria-labelledby="ask-title">
   <form method="dialog" id="ask-form">
     <h2 id="ask-title"></h2>
     <p id="ask-text"></p>

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildPlan, describe, followLabel, followSummary, parseRange, planText, quietValue, relTime, splitQuiet } from '../../web/js/logic.js';
+import { activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary, libraryFilter, parseRange, pathCrumbs, planText, quietValue, relTime, splitQuiet } from '../../web/js/logic.js';
 import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../web/js/util.js';
 
 test('plural accorde le mot au nombre', () => {
@@ -153,4 +153,30 @@ test('followSummary décrit le panneau de réglages', () => {
     followSummary({ settings: on, series: [{ alert: 'x' }, {}, { alert: 'y' }], next_check: now + 3600 }, now),
     '3 séries suivies · prochaine vérification dans 1 h · ⚠ 2 séries en échec',
   );
+});
+
+test('libraryFilter ne garde que la bibliothèque active', () => {
+  const rows = [{ url: 'a', library_id: 1 }, { url: 'b', library_id: 2 }, { url: 'c', library_id: 1 }];
+  assert.deepEqual(libraryFilter(rows, 1).map(r => r.url), ['a', 'c']);
+  assert.deepEqual(libraryFilter(rows, 2).map(r => r.url), ['b']);
+  assert.equal(libraryFilter(rows, 'all'), rows);
+  assert.equal(libraryFilter(rows, null), rows);
+  assert.deepEqual(libraryFilter(rows, 3), []);
+});
+
+test('activeLibraryId retombe sur « all » si la bibliothèque mémorisée n’existe plus', () => {
+  const libs = [{ id: 1 }, { id: 4 }];
+  assert.equal(activeLibraryId('4', libs), 4);
+  assert.equal(activeLibraryId('all', libs), 'all');
+  assert.equal(activeLibraryId(undefined, libs), 'all');
+  assert.equal(activeLibraryId('9', libs), 'all');
+  assert.equal(activeLibraryId('abc', libs), 'all');
+  assert.equal(activeLibraryId('4', []), 'all');
+});
+
+test('pathCrumbs et folderName', () => {
+  assert.deepEqual(pathCrumbs('/'), [{ name: '/', path: '/' }]);
+  assert.deepEqual(pathCrumbs('/data/Mangas/'), [{ name: '/', path: '/' }, { name: 'data', path: '/data' }, { name: 'Mangas', path: '/data/Mangas' }]);
+  assert.equal(folderName('/data/Mangas/'), 'Mangas');
+  assert.equal(folderName('/'), '');
 });

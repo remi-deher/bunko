@@ -96,4 +96,5 @@ ALLOWED_SETTINGS: dict[str, tuple[str, ...]] = {
     'sort': ('recent', 'az', 'unread', 'chapters'),
     'mode': ('scroll', 'page', 'page-rtl'),
     'view': ('grid', 'list', 'compact'),
+    'library': ('all',),  # ou l'identifiant d'une bibliothèque existante : validé par `save_setting`
 }
