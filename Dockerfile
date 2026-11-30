@@ -9,4 +9,4 @@ COPY . .
 RUN mkdir -p /home/manga && chown -R 1000:1000 /app /home/manga
 ENV PYTHONPATH=/app/src HOME=/home/manga MANGA_DATA=/data XDG_RUNTIME_DIR=/tmp/manga-runtime PYTHONUNBUFFERED=1
 EXPOSE 8000
-CMD ["sh", "-c", "mkdir -p /tmp/manga-runtime && chmod 700 /tmp/manga-runtime && exec uvicorn rayon.app:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "mkdir -p /tmp/manga-runtime && chmod 700 /tmp/manga-runtime && exec uvicorn rayon.api.app:app --host 0.0.0.0 --port 8000"]

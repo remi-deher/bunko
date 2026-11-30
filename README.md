@@ -6,7 +6,7 @@ Bibliothèque locale pour Mangas Origines et EpsilonSoft. Choisissez une série,
 
 ```bash
 cd ~/GitHub/manga-bibliotheque
-PYTHONPATH=src ~/.local/share/mangas-origines/venv/bin/python -m uvicorn rayon.app:app --host 127.0.0.1 --port 8000
+PYTHONPATH=src ~/.local/share/mangas-origines/venv/bin/python -m uvicorn rayon.api.app:app --host 127.0.0.1 --port 8000
 ```
 
 Ouvrez http://127.0.0.1:8000. La base est dans `data/`. Les fichiers restent dans les dossiers habituels (`~/Mangas`, `~/Overgeared` et `~/Overgeared-livres`). EpsilonSoft utilise Chrome, Botasaurus et Weston hors écran.
@@ -37,6 +37,20 @@ Tables : `series_groups(id, title, preferred, created)`, colonnes `series.group_
 
 Les couvertures sont copiées dans `data/covers/` lors du chargement ou de l'actualisation d'une série (repli sur l'adresse distante si la copie échoue). La visionneuse lit les livres CBZ (défilement ou page par page, sens manga détecté, signets de chapitres), les PDF (lecteur du navigateur) et les images enregistrées. L'**aperçu** d'un chapitre non téléchargé est disponible pour Mangas Origines uniquement ; pour EpsilonSoft, seul le lien vers la source est proposé. Les adresses de chapitres sont enregistrées à l'actualisation : actualisez une série ancienne pour obtenir les liens.
 
+## Architecture
+
+```
+src/rayon/
+├─ config.py  db.py  models.py  naming.py  errors.py  processes.py
+├─ api/        routeurs FastAPI minces (series, search, jobs, groups, reader, state) ; app.py assemble l'application
+├─ services/   logique métier sans FastAPI (library, refresh, jobs, groups, reader, search, state, covers, lookup)
+├─ download/   moteur de téléchargement et assemblage CBZ/PDF
+├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
+└─ sources/    un module par site (Mangas Origines, EpsilonSoft)
+```
+
+Dépendances à sens unique : `api → services → db / sources / download`. Les services lèvent `AppError(status, message)` ; l'API la convertit en réponse HTTP. `python -m rayon` lance le serveur (`--host`, `--port`).
+
 ## Tests
 
 ```bash
@@ -61,7 +75,7 @@ Arrêtez le serveur local avant de lancer le conteneur : ils utilisent tous les 
 - `src/rayon/browser/session.py` gère la création et la fermeture d’un navigateur Botasaurus sur un affichage Weston hors écran. Une source peut utiliser `with BrowserSession() as navigateur:` et appeler ses méthodes `navigate`, `evaluate`, `set_viewport`, `closed_canvas_groups` et `capture_stable_canvas`, sans dépendre directement de Botasaurus ou de CDP. L’affichage virtuel et son dossier temporaire sont fermés à la fermeture ; les cookies du navigateur personnel ne sont pas utilisés.
 - `src/rayon/sources/epsilonsoft/session.py` contient les règles propres à EpsilonSoft : navigation, liste des chapitres et capture du lecteur. `EpsilonSession` utilise une instance de `BrowserSession` par composition ; les règles et sélecteurs du site restent dans son adaptateur.
 - `src/rayon/download/images.py` regroupe la reconnaissance et la validation d’images ainsi que l’écriture atomique des fichiers. 
-- `src/rayon/download/engine.py` (ex `overgeared.py`) conserve l’orchestration, l’adaptation Mangas Origines et l’assemblage CBZ/PDF ; `src/rayon/browser/worker.py` (ex `lookup.py`) gère la recherche et `src/rayon/app.py` l’API et les tâches. Ajouter un site demande encore d’adapter ces points d’entrée : la prise en charge d’une nouvelle source n’est pas automatique.
+- `src/rayon/download/engine.py` (ex `overgeared.py`) conserve l’orchestration, l’adaptation Mangas Origines et l’assemblage CBZ/PDF ; `src/rayon/browser/worker.py` (ex `lookup.py`) gère la recherche et `src/rayon/api/` + `src/rayon/services/` l’API et les tâches (voir « Architecture »). Ajouter un site demande encore d’adapter ces points d’entrée : la prise en charge d’une nouvelle source n’est pas automatique.
 
 Lancer les tests :
 

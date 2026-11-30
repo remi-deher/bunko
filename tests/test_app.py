@@ -4,13 +4,20 @@ TMP=tempfile.mkdtemp()
 os.environ.update(HOME=TMP,MANGA_DATA=str(Path(TMP)/'data'),MANGA_IMPORT_LIBRARY=str(Path(TMP)/'none.json'),MANGA_SCRIPT=str(Path(__file__).parent/'fakes'/'fake_script.py'))
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
 from fastapi.testclient import TestClient
-from rayon import app as A
+import queue,subprocess,threading
+from rayon import db as database,sources
+from rayon.api.app import app
+from rayon.browser.client import BrowserWorker
+from rayon.download import engine as core
+from rayon.naming import slug_title
+from rayon.services import library,refresh,search as search_service
+from rayon.services import lookup as lookup_service
 URL='https://mangas-origines.fr/oeuvre/demo/'
 CH=['1','2','3','10','10.5']
 def fake_lookup(kind,arg):
     if kind=='search':return {'results':[{'url':URL,'title':'Demo','source':'Mangas Origines'}],'errors':['EpsilonSoft : bloqué'],'sources':[{'name':'Mangas Origines','ok':True,'count':1,'error':None},{'name':'EpsilonSoft','ok':False,'count':0,'error':'bloqué'}]}
     return {'url':arg,'slug':'demo','chapters':CH,'cover':'https://exemple/c.jpg'}
-A.lookup=fake_lookup
+lookup_service.lookup=fake_lookup
 def wait(c,job,states,t=10):
     end=time.time()+t
     while time.time()<end:
@@ -21,7 +28,7 @@ def wait(c,job,states,t=10):
 class T(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
     @classmethod
     def tearDownClass(cls):cls.ctx.__exit__(None,None,None)
     def test_1_search_partial(self):
@@ -69,8 +76,8 @@ class T(unittest.TestCase):
         self.assertEqual(self.c.get('/api/books/download',params={'url':URL,'name':'chapitre-002.cbz'}).status_code,200)
         self.assertEqual(self.c.post('/api/jobs/9999/retry').status_code,404)
     def test_6_restart_marks_interrupted(self):
-        with A.db() as c:c.execute("INSERT INTO jobs(url,selection,format,lecture,grouping,status,created) VALUES(?,?,?,?,?,?,?)",(URL,'1','cbz','manga','chapitre','en cours',time.time()))
-        A.init()
+        with database.connect() as c:c.execute("INSERT INTO jobs(url,selection,format,lecture,grouping,status,created) VALUES(?,?,?,?,?,?,?)",(URL,'1','cbz','manga','chapitre','en cours',time.time()))
+        database.init()
         self.assertEqual(self.c.get('/api/jobs').json()[0]['status'],'interrompu')
 
 
@@ -78,8 +85,8 @@ RURL='https://mangas-origines.fr/oeuvre/reader/'
 class ZReader(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
-        A.lookup=lambda k,a:{'url':a,'slug':'reader','chapters':CH,'cover':None,'urls':{x:f'https://mangas-origines.fr/oeuvre/reader/chapitre-{x}/' for x in CH}}
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
+        lookup_service.lookup=lambda k,a:{'url':a,'slug':'reader','chapters':CH,'cover':None,'urls':{x:f'https://mangas-origines.fr/oeuvre/reader/chapitre-{x}/' for x in CH}}
         cls.c.post('/api/series',json={'url':RURL})
         import zipfile,io
         from PIL import Image
@@ -91,7 +98,7 @@ class ZReader(unittest.TestCase):
         (d/'seul.pdf').write_bytes(b'%PDF-1.4')
         im=Path(TMP)/'Mangas/reader/images/chapitre-003';im.mkdir(parents=True);(im/'001.png').write_bytes(b.getvalue())
     @classmethod
-    def tearDownClass(cls):A.lookup=fake_lookup;cls.ctx.__exit__(None,None,None)
+    def tearDownClass(cls):lookup_service.lookup=fake_lookup;cls.ctx.__exit__(None,None,None)
     def test_book(self):
         q={'url':RURL,'kind':'book','name':'chapitre-001'}
         d=self.c.get('/api/reader/info',params=q).json()
@@ -119,14 +126,14 @@ class ZReader(unittest.TestCase):
         import io
         from PIL import Image
         b=io.BytesIO();Image.new('RGB',(2,2)).save(b,'PNG')
-        old=A.core.fetch;A.core.fetch=lambda u,referer=None,retries=3:(html,'text/html') if u==page else (b.getvalue(),'image/png')
+        old=core.fetch;core.fetch=lambda u,referer=None,retries=3:(html,'text/html') if u==page else (b.getvalue(),'image/png')
         try:
             d=self.c.get('/api/reader/info',params={'url':RURL,'kind':'preview','name':'1'}).json()
             self.assertEqual((d['pages'],d['source_url']),(1,page))
             self.assertEqual(self.c.get('/api/reader/page',params={'url':RURL,'kind':'preview','name':'1','i':0}).status_code,200)
-        finally:A.core.fetch=old
+        finally:core.fetch=old
         E='https://epsilonsoft.to/serie/demo'
-        A.lookup=lambda k,a:{'url':a,'slug':'epsilonsoft:demo','chapters':['1'],'cover':None,'urls':{'1':E+'/chapter/chapitre-1'}}
+        lookup_service.lookup=lambda k,a:{'url':a,'slug':'epsilonsoft:demo','chapters':['1'],'cover':None,'urls':{'1':E+'/chapter/chapitre-1'}}
         self.c.post('/api/series',json={'url':E})
         self.assertEqual(self.c.get('/api/reader/info',params={'url':E,'kind':'preview','name':'1'}).status_code,501)
 
@@ -134,11 +141,11 @@ class ZRefresh(unittest.TestCase):
     """Actualisation asynchrone : progression, annulation, échec, conservation de la liste."""
     @classmethod
     def setUpClass(cls):
-        A.LOOKUP=Path(__file__).parent/'fakes'/'fake_lookup.py'
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
+        lookup_service.LOOKUP=Path(__file__).parent/'fakes'/'fake_lookup.py'
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
     @classmethod
     def tearDownClass(cls):cls.ctx.__exit__(None,None,None)
-    def setUp(self):A.FAILS.clear()
+    def setUp(self):refresh.FAILS.clear()
     def start(self,url,mode):
         os.environ['FAKE_LOOKUP']=mode;r=self.c.post('/api/series/refresh',json={'url':url});return r
     def wait(self,rid,t=10):
@@ -149,7 +156,7 @@ class ZRefresh(unittest.TestCase):
             time.sleep(0.1)
         raise AssertionError(s)
     def chapters(self,url):
-        with A.db() as c:r=c.execute('SELECT chapters FROM series WHERE url=?',(url,)).fetchone()
+        with database.connect() as c:r=c.execute('SELECT chapters FROM series WHERE url=?',(url,)).fetchone()
         return len(json.loads(r['chapters'])) if r else None
     E='https://epsilonsoft.to/serie/rf'
     def test_a_success_with_progress(self):
@@ -161,20 +168,20 @@ class ZRefresh(unittest.TestCase):
         self.assertEqual(s['status'],'error');self.assertIn('accès n’a pas été obtenu',s['error']);self.assertEqual(self.chapters(self.E),20)
         self.assertGreater(s['retry_after'],0)
         again=self.start(self.E,'ok');self.assertEqual(again.status_code,429)   # pas de relance immédiate
-        A.FAILS[self.E]=(1,time.time()-31)                                      # délai écoulé
-        self.assertEqual(self.start(self.E,'ok').status_code,200);self.wait(max(A.REFRESH))
+        refresh.FAILS[self.E]=(1,time.time()-31)                                      # délai écoulé
+        self.assertEqual(self.start(self.E,'ok').status_code,200);self.wait(max(refresh.REFRESH))
     def test_c_cancel_keeps_list_and_kills_process(self):
         r=self.start(self.E,'slow').json();time.sleep(0.4)
         self.assertEqual(self.c.get(f"/api/series/refresh/{r['id']}").json()['phase'],'challenge')
         self.assertIn('Vérification de sécurité en cours',self.c.get(f"/api/series/refresh/{r['id']}").json()['message'])
-        p=A.REFRESH[r['id']]['proc'];self.assertEqual(self.c.post(f"/api/series/refresh/{r['id']}/cancel").json()['status'],'cancelled')
+        p=refresh.REFRESH[r['id']]['proc'];self.assertEqual(self.c.post(f"/api/series/refresh/{r['id']}/cancel").json()['status'],'cancelled')
         p.wait(timeout=5);self.assertEqual(p.returncode,143)
         time.sleep(0.3);self.assertEqual(self.c.get(f"/api/series/refresh/{r['id']}").json()['status'],'cancelled')
-        self.assertEqual(self.chapters(self.E),20);self.assertNotIn(self.E,A.FAILS)   # annuler n'est pas un échec
+        self.assertEqual(self.chapters(self.E),20);self.assertNotIn(self.E,refresh.FAILS)   # annuler n'est pas un échec
     def test_d_empty_or_incomplete_never_replaces(self):
         for mode in ('empty','short'):
             s=self.wait(self.start(self.E,mode).json()['id']);self.assertEqual(s['status'],'error',mode)
-            self.assertEqual(self.chapters(self.E),20);A.FAILS.clear()
+            self.assertEqual(self.chapters(self.E),20);refresh.FAILS.clear()
         self.assertIn('incomplète',s['error'])
     def test_e_concurrency_and_mo(self):
         r=self.start(self.E,'slow').json()
@@ -182,7 +189,7 @@ class ZRefresh(unittest.TestCase):
         self.assertEqual(self.c.post('/api/series/refresh',json={'url':self.E}).json()['id'],r['id'])   # même série : même suivi
         self.c.post(f"/api/series/refresh/{r['id']}/cancel");time.sleep(0.5)
         for _ in range(50):
-            if not A.REFRESH[r['id']]['alive']:break
+            if not refresh.REFRESH[r['id']]['alive']:break
             time.sleep(0.1)
         MO='https://mangas-origines.fr/oeuvre/zz/'
         s=self.wait(self.start(MO,'ok').json()['id']);self.assertEqual(s['status'],'done');self.assertEqual(self.chapters(MO),20)
@@ -191,7 +198,7 @@ class ZRefresh(unittest.TestCase):
 class ZState(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
     @classmethod
     def tearDownClass(cls):cls.ctx.__exit__(None,None,None)
     def test_progress_read_seen_prefs_settings(self):
@@ -227,13 +234,13 @@ class ZState(unittest.TestCase):
 class ZSearch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
-        cls.mo_src=A.sources.by_id('mangas-origines');cls.eps_w=A.WORKERS['epsilonsoft']
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
+        cls.mo_src=sources.by_id('mangas-origines');cls.eps_w=search_service.WORKERS['epsilonsoft']
     @classmethod
     def tearDownClass(cls):
         cls.mo_src.__dict__.pop('search',None);cls.eps_w.__dict__.pop('call',None);cls.ctx.__exit__(None,None,None)
     def setUp(self):
-        A.SEARCH_CACHE.clear();self.calls={'mo':0,'eps':0}
+        search_service.SEARCH_CACHE.clear();self.calls={'mo':0,'eps':0}
         def mo(q):self.calls['mo']+=1;return [{'url':'https://mangas-origines.fr/oeuvre/a/','title':'A '+q,'source':'Mangas Origines'}]
         def eps(cmd,q='',timeout=75):self.calls['eps']+=1;raise RuntimeError('EpsilonSoft a bloqué la recherche')
         self.mo_src.search=mo;self.eps_w.call=eps
@@ -276,14 +283,14 @@ class ZGroupsN(unittest.TestCase):
                 m=re.fullmatch(r'/s/(\w+)/?',p.path);return (f'https://demo.example/s/{m[1]}',f'demo:{m[1]}') if m else None
             def search(self,q):return []
             def discover(self,u,pause=0,progress=None):return {}
-        A.sources.register(Demo())
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
-        A.save_series(cls.TM,'tri','Tri',{'chapters':['1','2']})
-        A.save_series(cls.TE,'epsilonsoft:tri','Tri',{'chapters':['2','3']})
-        A.save_series(cls.TD,'demo:tri','Tri',{'chapters':['3','4']})
-        A.save_series('https://mangas-origines.fr/oeuvre/tri-bis/','tri-bis','Tri bis',{'chapters':['1']})
+        sources.register(Demo())
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
+        library.save_series(cls.TM,'tri','Tri',{'chapters':['1','2']})
+        library.save_series(cls.TE,'epsilonsoft:tri','Tri',{'chapters':['2','3']})
+        library.save_series(cls.TD,'demo:tri','Tri',{'chapters':['3','4']})
+        library.save_series('https://mangas-origines.fr/oeuvre/tri-bis/','tri-bis','Tri bis',{'chapters':['1']})
     @classmethod
-    def tearDownClass(cls):cls.ctx.__exit__(None,None,None);A.sources._registry.pop('demo',None)
+    def tearDownClass(cls):cls.ctx.__exit__(None,None,None);sources._registry.pop('demo',None)
     def test_three_sources(self):
         c=self.c;r=c.post('/api/groups',json={'urls':[self.TM,self.TE]});gid=r.json()['id']
         try:
@@ -308,11 +315,11 @@ class ZGroupsN(unittest.TestCase):
 
 class ZWorker(unittest.TestCase):
     def setUp(self):
-        self.w=A.BrowserWorker(A.sources.by_id('epsilonsoft'))
+        self.w=BrowserWorker(sources.by_id('epsilonsoft'))
         fake=str(Path(__file__).parent/'fakes'/'fake_worker.py')
         def start():
-            self.w.p=A.subprocess.Popen([sys.executable,'-u',fake],stdin=A.subprocess.PIPE,stdout=A.subprocess.PIPE,stderr=A.subprocess.DEVNULL,text=True,start_new_session=True)
-            self.w.lines=A.queue.Queue();A.threading.Thread(target=self.w._reader,args=(self.w.p,self.w.lines),daemon=True).start()
+            self.w.p=subprocess.Popen([sys.executable,'-u',fake],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+            self.w.lines=queue.Queue();threading.Thread(target=self.w._reader,args=(self.w.p,self.w.lines),daemon=True).start()
         self.w._start=start
     def tearDown(self):self.w._kill()
     def test_reuses_one_process(self):
@@ -341,11 +348,11 @@ class ZGroups(unittest.TestCase):
     """Groupes : deux fiches (une par source) reliées, sans rien fusionner côté fichiers."""
     @classmethod
     def setUpClass(cls):
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
-        A.save_series(GM,'grp','Groupe test',{'chapters':['1','2','3','4']})
-        A.save_series(GE,'epsilonsoft:grp','Groupe test',{'chapters':['3','4','5','6'],'urls':{'3':GE+'/chapter/chapitre-3','5':GE+'/chapter/chapitre-5'}})
-        A.save_series('https://mangas-origines.fr/oeuvre/autre/','autre','Autre',{'chapters':['1']})
-        A.save_series('https://epsilonsoft.to/serie/autre','epsilonsoft:autre','Autre',{'chapters':['1']})
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
+        library.save_series(GM,'grp','Groupe test',{'chapters':['1','2','3','4']})
+        library.save_series(GE,'epsilonsoft:grp','Groupe test',{'chapters':['3','4','5','6'],'urls':{'3':GE+'/chapter/chapitre-3','5':GE+'/chapter/chapitre-5'}})
+        library.save_series('https://mangas-origines.fr/oeuvre/autre/','autre','Autre',{'chapters':['1']})
+        library.save_series('https://epsilonsoft.to/serie/autre','epsilonsoft:autre','Autre',{'chapters':['1']})
         home=Path(TMP)
         mo=home/'Mangas/grp/livres';mo.mkdir(parents=True,exist_ok=True);(mo/'chapitre-001.cbz').write_bytes(b'x')
         ep=home/'Mangas/epsilonsoft/grp/livres';ep.mkdir(parents=True,exist_ok=True);(ep/'chapitre-003.cbz').write_bytes(b'yy')
@@ -436,37 +443,37 @@ class ZTitles(unittest.TestCase):
     """Titres : repli propre depuis l'adresse, titre de la page, jamais d'écrasement d'un titre choisi."""
     @classmethod
     def setUpClass(cls):
-        cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
+        cls.ctx=TestClient(app);cls.c=cls.ctx.__enter__()
     @classmethod
     def tearDownClass(cls):cls.ctx.__exit__(None,None,None)
     def title(self,url):
-        with A.db() as c:return c.execute('SELECT title FROM series WHERE url=?',(url,)).fetchone()['title']
+        with database.connect() as c:return c.execute('SELECT title FROM series WHERE url=?',(url,)).fetchone()['title']
     def test_slug_title(self):
-        self.assertEqual(A.slug_title('831-the-beginning-after-the-end'),'The Beginning After The End')
-        self.assertEqual(A.slug_title('epsilonsoft:overgeared'),'Overgeared')
-        self.assertEqual(A.slug_title('7-seeds'),'7 Seeds')  # un « 7 » appartient au titre ; seuls les numéros internes (3 chiffres ou plus) sont retirés
+        self.assertEqual(slug_title('831-the-beginning-after-the-end'),'The Beginning After The End')
+        self.assertEqual(slug_title('epsilonsoft:overgeared'),'Overgeared')
+        self.assertEqual(slug_title('7-seeds'),'7 Seeds')  # un « 7 » appartient au titre ; seuls les numéros internes (3 chiffres ou plus) sont retirés
     def test_new_series_takes_the_page_title(self):
         u='https://mangas-origines.fr/oeuvre/831-title-a/'
-        A.save_series(u,'831-title-a',None,{'chapters':['1'],'title':'Title A (vrai titre)'});self.assertEqual(self.title(u),'Title A (vrai titre)')
+        library.save_series(u,'831-title-a',None,{'chapters':['1'],'title':'Title A (vrai titre)'});self.assertEqual(self.title(u),'Title A (vrai titre)')
     def test_new_series_without_page_title_uses_clean_slug(self):
         u='https://mangas-origines.fr/oeuvre/832-title-b/'
-        A.save_series(u,'832-title-b',None,{'chapters':['1']});self.assertEqual(self.title(u),'Title B')
+        library.save_series(u,'832-title-b',None,{'chapters':['1']});self.assertEqual(self.title(u),'Title B')
     def test_legacy_slug_title_is_replaced_on_refresh(self):
         u='https://mangas-origines.fr/oeuvre/833-title-c/'
-        with A.db() as c:c.execute('INSERT INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(u,'833-title-c','833 Title C','[]',time.time()))
-        A.save_series(u,'833-title-c',None,{'chapters':['1'],'title':'Title C'});self.assertEqual(self.title(u),'Title C')
+        with database.connect() as c:c.execute('INSERT INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(u,'833-title-c','833 Title C','[]',time.time()))
+        library.save_series(u,'833-title-c',None,{'chapters':['1'],'title':'Title C'});self.assertEqual(self.title(u),'Title C')
     def test_legacy_slug_title_without_page_title_is_cleaned(self):
         u='https://mangas-origines.fr/oeuvre/834-title-d/'
-        with A.db() as c:c.execute('INSERT INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(u,'834-title-d','834 Title D','[]',time.time()))
-        A.save_series(u,'834-title-d',None,{'chapters':['1']});self.assertEqual(self.title(u),'Title D')
+        with database.connect() as c:c.execute('INSERT INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(u,'834-title-d','834 Title D','[]',time.time()))
+        library.save_series(u,'834-title-d',None,{'chapters':['1']});self.assertEqual(self.title(u),'Title D')
     def test_chosen_title_is_never_overwritten(self):
         u='https://mangas-origines.fr/oeuvre/835-title-e/'
-        A.save_series(u,'835-title-e','Mon titre',{'chapters':['1'],'title':'Titre de la page'});self.assertEqual(self.title(u),'Mon titre')
-        A.save_series(u,'835-title-e',None,{'chapters':['1','2'],'title':'Autre titre'});self.assertEqual(self.title(u),'Mon titre')
-        A.save_series(u,'835-title-e','Nouveau choix',{'chapters':['1','2']});self.assertEqual(self.title(u),'Nouveau choix')
+        library.save_series(u,'835-title-e','Mon titre',{'chapters':['1'],'title':'Titre de la page'});self.assertEqual(self.title(u),'Mon titre')
+        library.save_series(u,'835-title-e',None,{'chapters':['1','2'],'title':'Autre titre'});self.assertEqual(self.title(u),'Mon titre')
+        library.save_series(u,'835-title-e','Nouveau choix',{'chapters':['1','2']});self.assertEqual(self.title(u),'Nouveau choix')
     def test_other_old_titles_are_kept(self):
         u='https://mangas-origines.fr/oeuvre/836-title-f/'
-        with A.db() as c:c.execute('INSERT INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(u,'836-title-f','Un titre saisi','[]',time.time()))
-        A.save_series(u,'836-title-f',None,{'chapters':['1'],'title':'Titre de la page'});self.assertEqual(self.title(u),'Un titre saisi')
+        with database.connect() as c:c.execute('INSERT INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(u,'836-title-f','Un titre saisi','[]',time.time()))
+        library.save_series(u,'836-title-f',None,{'chapters':['1'],'title':'Titre de la page'});self.assertEqual(self.title(u),'Un titre saisi')
 
 if __name__=='__main__':unittest.main(verbosity=2)
