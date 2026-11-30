@@ -59,8 +59,17 @@ def allowed_roots() -> list[Path]:
     return [r.resolve() for r in roots if r.is_absolute()]
 
 
-def _inside(path: Path, roots: list[Path]) -> bool:
-    return any(path == r or r in path.parents for r in roots)
+def _confined(raw: str, roots: list[str]) -> str:
+    """Chemin réel de `raw` (liens symboliques résolus), à l'intérieur de l'un des dossiers `roots` ; InvalidInputError sinon.
+    La comparaison se fait sur le chemin normalisé, séparateur final compris : `/data2` n'est pas dans `/data`."""
+    if '\0' in raw or not os.path.isabs(raw):
+        raise InvalidInputError('Le chemin doit être absolu.')
+    real = os.path.realpath(raw)
+    probe = os.path.join(real, '')
+    for root in roots:
+        if probe.startswith(os.path.join(root, '')):
+            return probe.rstrip(os.sep) or os.sep
+    raise InvalidInputError('Ce dossier est en dehors des racines autorisées.')
 
 
 def _is_system(path: Path, roots: list[Path]) -> bool:
@@ -69,17 +78,17 @@ def _is_system(path: Path, roots: list[Path]) -> bool:
 
 
 def _safe_path(raw: str) -> Path:
-    """Chemin absolu résolu, à l'intérieur d'une racine autorisée ; InvalidInputError sinon."""
-    p = Path(raw)
-    if not p.is_absolute() or '\0' in raw:
-        raise InvalidInputError('Le chemin doit être absolu.')
-    resolved = p.resolve()
+    """Chemin absolu résolu, à l'intérieur d'une racine autorisée et hors des dossiers système ; InvalidInputError sinon."""
     roots = allowed_roots()
-    if not _inside(resolved, roots):
-        raise InvalidInputError('Ce dossier est en dehors des racines autorisées.')
+    resolved = Path(_confined(raw, [str(r) for r in roots]))
     if _is_system(resolved, roots):
         raise InvalidInputError('Les dossiers du système ne peuvent pas servir de bibliothèque.')
     return resolved
+
+
+def _is_listed(path: Path, roots: list[Path]) -> bool:
+    """Un sous-dossier n'est proposé que s'il reste dans une racine (liens symboliques compris) et hors des dossiers système."""
+    return any(path == r or r in path.parents for r in roots) and not _is_system(path, roots)
 
 
 def _writable(path: Path) -> bool:
@@ -101,11 +110,7 @@ def browse(raw: str | None = None) -> dict[str, Any]:
         children = [p for p in path.iterdir() if not p.name.startswith('.') and p.is_dir()]
     except OSError:
         raise InvalidInputError('Ce dossier ne peut pas être lu.')
-    entries = [
-        {'name': p.name, 'path': str(p.resolve())}
-        for p in children
-        if _inside(p.resolve(), roots) and not _is_system(p.resolve(), roots)
-    ]
+    entries = [{'name': p.name, 'path': str(p.resolve())} for p in children if _is_listed(p.resolve(), roots)]
     entries.sort(key=lambda e: (e['name'].casefold(), e['name']))
     parent = None if path in roots else str(path.parent)
     return {'path': str(path), 'parent': parent, 'entries': entries, 'writable': _writable(path)}
@@ -119,14 +124,15 @@ def make_folder(parent: str, name: str) -> dict[str, Any]:
     base = _safe_path(parent)
     if not base.is_dir():
         raise NotFoundError('Dossier parent introuvable.')
-    target = base / clean
-    if target.exists() or target.is_symlink():
+    candidate = os.path.join(base, clean)
+    target = _confined(candidate, [str(base)])
+    if target != candidate or os.path.lexists(target):  # un autre nom une fois résolu : lien symbolique
         raise ConflictError('Ce dossier existe déjà.')
     try:
-        target.mkdir()
+        os.mkdir(target)
     except OSError:
         raise InvalidInputError('Impossible de créer ce dossier (droits insuffisants ?).')
-    return browse(str(target))
+    return browse(target)
 
 
 # --- Bibliothèques -------------------------------------------------------------
