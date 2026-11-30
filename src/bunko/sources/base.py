@@ -63,11 +63,12 @@ class Source:
     def local_slug(self, slug: str) -> str:
         return slug[len(self.slug_prefix) :] if self.slug_prefix and slug.startswith(self.slug_prefix) else slug
 
-    def library_dir(self) -> Path:
-        return library_root() / self.id
+    def library_dir(self, root: Path | None = None) -> Path:
+        """Dossier de la source dans une bibliothèque (`root`, sinon la racine par défaut)."""
+        return (root or library_root()) / self.id
 
-    def images_dir(self, slug: str) -> Path:
-        return self.library_dir() / self.local_slug(slug) / 'images'
+    def images_dir(self, slug: str, root: Path | None = None) -> Path:
+        return self.library_dir(root) / self.local_slug(slug) / 'images'
 
-    def books_dir(self, slug: str) -> Path:
-        return self.library_dir() / self.local_slug(slug) / 'livres'
+    def books_dir(self, slug: str, root: Path | None = None) -> Path:
+        return self.library_dir(root) / self.local_slug(slug) / 'livres'

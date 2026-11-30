@@ -24,6 +24,7 @@ from bunko.errors import (
     SourceUnavailableError,
     UnsupportedCapabilityError,
 )
+from bunko.services.libraries import root_for_series
 from bunko.services.library import book_dir, canon, source_of
 
 PREVIEW: TTLCache[tuple[str, str], list[str]] = TTLCache(ttl=900, maxsize=20)
@@ -31,7 +32,7 @@ PREVIEW: TTLCache[tuple[str, str], list[str]] = TTLCache(ttl=900, maxsize=20)
 
 def images_dir(url: str) -> Path:
     _, slug = sources.series_url_and_slug(url)
-    return sources.for_slug(slug).images_dir(slug)
+    return sources.for_slug(slug).images_dir(slug, root_for_series(url))
 
 
 def natural(name: str) -> list[int | str]:
