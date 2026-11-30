@@ -12,8 +12,9 @@ from bunko.contracts import EventType, RefreshPhase, RefreshStatus
 from bunko.errors import ConflictError, CooldownError, NotFoundError
 from bunko.events import bus
 from bunko.processes import run_json_worker, stop_proc
+from bunko.services import libraries
 from bunko.services import lookup as lookup_service
-from bunko.services.library import canon, save_series
+from bunko.services.library import canon, is_registered, save_series
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +102,10 @@ def run_refresh(st: dict[str, Any]) -> None:
         if run.result.get('error'):
             raise RuntimeError(run.result['error'])
         _, slug = sources.series_url_and_slug(url)
+        is_new = not is_registered(url)
         added = save_series(url, slug, st['title'], run.result)
+        if is_new and st.get('library_id') is not None:
+            libraries.assign_series(url, st['library_id'])
         for hook in after_save:
             try:
                 hook(url, added)
@@ -131,9 +135,12 @@ def run_refresh(st: dict[str, Any]) -> None:
             bus.publish(EventType.REFRESH_UPDATED, final_view)
 
 
-def start_refresh(raw_url: str, title: str | None) -> dict[str, Any]:
-    """Lance une actualisation (ou renvoie celle déjà en cours pour cette série)."""
+def start_refresh(raw_url: str, title: str | None, library_id: int | None = None) -> dict[str, Any]:
+    """Lance une actualisation (ou renvoie celle déjà en cours pour cette série).
+    `library_id` ne s'applique qu'à une série nouvelle."""
     url = canon(raw_url)
+    if library_id is not None:
+        libraries.require_library(library_id)
     with rlock:
         for old in [k for k, v in REFRESH.items() if not v['alive'] and time.time() - (v['ended'] or 0) > 3600]:
             REFRESH.pop(old)
@@ -150,6 +157,7 @@ def start_refresh(raw_url: str, title: str | None) -> dict[str, Any]:
             'id': rid,
             'url': url,
             'title': title,
+            'library_id': library_id,
             'status': RefreshStatus.RUNNING,
             'progress': {},
             'error': None,

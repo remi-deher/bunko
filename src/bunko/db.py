@@ -145,6 +145,38 @@ def series_library(c, url):
     return row or default_library(c)
 
 
+def list_libraries(c):
+    """Toutes les bibliothèques avec leur nombre de séries, la bibliothèque par défaut d'abord."""
+    return c.execute(
+        'SELECT l.*,(SELECT COUNT(*) FROM series s WHERE s.library_id=l.id) AS series_count '
+        'FROM libraries l ORDER BY l.is_default DESC,l.name COLLATE NOCASE,l.id'
+    ).fetchall()
+
+
+def get_library(c, lid):
+    return c.execute('SELECT * FROM libraries WHERE id=?', (lid,)).fetchone()
+
+
+def create_library(c, name, path):
+    return c.execute('INSERT INTO libraries(name,path,is_default,created) VALUES(?,?,0,?)', (name, path, time.time())).lastrowid
+
+
+def update_library(c, lid, name, path):
+    c.execute('UPDATE libraries SET name=?,path=? WHERE id=?', (name, path, lid))
+
+
+def delete_library(c, lid):
+    c.execute('DELETE FROM libraries WHERE id=? AND is_default=0', (lid,))
+
+
+def count_series_in_library(c, lid):
+    return c.execute('SELECT COUNT(*) FROM series WHERE library_id=?', (lid,)).fetchone()[0]
+
+
+def set_series_library(c, url, lid):
+    c.execute('UPDATE series SET library_id=? WHERE url=?', (lid, url))
+
+
 # --- Suivi automatique ------------------------------------------------------
 def set_follow(c, url, follow, auto_download=False):
     """Active ou coupe le suivi d'une série ; le téléchargement automatique n'a de sens que si elle est suivie."""

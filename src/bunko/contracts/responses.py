@@ -122,6 +122,7 @@ class SeriesSummaryOut(BaseModel):
     updated: float
     cover: str | None = None
     group_id: int | None = None
+    library_id: int | None = None
     follow: bool = False
     auto_download: bool = False
     last_check: float | None = None
@@ -149,6 +150,7 @@ class SeriesDetailOut(BaseModel):
     updated: float
     cover: str | None = None
     group_id: int | None = None
+    library_id: int | None = None
     follow: bool = False
     auto_download: bool = False
     last_check: float | None = None
@@ -343,7 +345,7 @@ class JobProgressEventOut(BaseModel):
 
 
 class LibraryEventOut(BaseModel):
-    reason: Literal['series', 'group']
+    reason: Literal['series', 'group', 'libraries']
     url: str | None = None
     group_id: int | None = None
 
@@ -364,3 +366,25 @@ class ServerEventOut(BaseModel):
     id: int
     event: EventType
     data: dict
+
+
+class LibraryOut(BaseModel):
+    id: int
+    name: str
+    path: str
+    is_default: bool
+    series_count: int
+
+
+class FolderEntryOut(BaseModel):
+    name: str
+    path: str
+
+
+class BrowseOut(BaseModel):
+    """Contenu d'un dossier du serveur ; `path` et `parent` sont None pour la liste des racines autorisées."""
+
+    path: str | None
+    parent: str | None
+    entries: list[FolderEntryOut]
+    writable: bool

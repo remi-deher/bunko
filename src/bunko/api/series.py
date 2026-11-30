@@ -1,7 +1,16 @@
 from fastapi import APIRouter
 
-from bunko.contracts import FollowIn, FollowSeriesOut, RefreshOut, SeriesDetailOut, SeriesIn, SeriesSummaryOut
-from bunko.services import follow, library, refresh
+from bunko.contracts import (
+    AckOut,
+    FollowIn,
+    FollowSeriesOut,
+    RefreshOut,
+    SeriesDetailOut,
+    SeriesIn,
+    SeriesLibraryIn,
+    SeriesSummaryOut,
+)
+from bunko.services import follow, libraries, library, refresh
 
 router = APIRouter(prefix='/api/series', tags=['series'])
 
@@ -19,12 +28,12 @@ def series_detail(url: str):
 @router.post('', response_model=SeriesDetailOut)
 def add(body: SeriesIn):
     """Actualisation synchrone (conservée) ; l'interface utilise /api/series/refresh."""
-    return library.add_series(body.url, body.title)
+    return library.add_series(body.url, body.title, body.library_id)
 
 
 @router.post('/refresh', response_model=RefreshOut)
 def refresh_start(body: SeriesIn):
-    return refresh.start_refresh(body.url, body.title)
+    return refresh.start_refresh(body.url, body.title, body.library_id)
 
 
 @router.get('/refresh/{rid}', response_model=RefreshOut)
@@ -35,6 +44,12 @@ def refresh_state(rid: int):
 @router.post('/refresh/{rid}/cancel', response_model=RefreshOut)
 def refresh_cancel(rid: int):
     return refresh.cancel_refresh(rid)
+
+
+@router.put('/library', response_model=AckOut)
+def set_library(body: SeriesLibraryIn):
+    libraries.assign_series(body.url, body.library_id)
+    return {'ok': True}
 
 
 @router.put('/follow', response_model=FollowSeriesOut)
