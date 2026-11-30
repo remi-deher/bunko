@@ -1,10 +1,10 @@
 import os,sys,json,time,tempfile,unittest
 from pathlib import Path
 TMP=tempfile.mkdtemp()
-os.environ.update(HOME=TMP,MANGA_DATA=str(Path(TMP)/'data'),MANGA_IMPORT_LIBRARY=str(Path(TMP)/'none.json'),MANGA_SCRIPT=str(Path(__file__).parent/'fake_script.py'))
-sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+os.environ.update(HOME=TMP,MANGA_DATA=str(Path(TMP)/'data'),MANGA_IMPORT_LIBRARY=str(Path(TMP)/'none.json'),MANGA_SCRIPT=str(Path(__file__).parent/'fakes'/'fake_script.py'))
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
 from fastapi.testclient import TestClient
-import app as A
+from rayon import app as A
 URL='https://mangas-origines.fr/oeuvre/demo/'
 CH=['1','2','3','10','10.5']
 def fake_lookup(kind,arg):
@@ -134,7 +134,7 @@ class ZRefresh(unittest.TestCase):
     """Actualisation asynchrone : progression, annulation, échec, conservation de la liste."""
     @classmethod
     def setUpClass(cls):
-        A.LOOKUP=Path(__file__).parent/'fake_lookup.py'
+        A.LOOKUP=Path(__file__).parent/'fakes'/'fake_lookup.py'
         cls.ctx=TestClient(A.app);cls.c=cls.ctx.__enter__()
     @classmethod
     def tearDownClass(cls):cls.ctx.__exit__(None,None,None)
@@ -269,7 +269,7 @@ class ZGroupsN(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import re
-        from sources.base import Source
+        from rayon.sources.base import Source
         class Demo(Source):
             id='demo';name='Demo';short='DM';hosts=('demo.example',);url_hint='demo.example/s/...';slug_prefix='demo:';order=50
             def parse_url(self,p):
@@ -309,7 +309,7 @@ class ZGroupsN(unittest.TestCase):
 class ZWorker(unittest.TestCase):
     def setUp(self):
         self.w=A.BrowserWorker(A.sources.by_id('epsilonsoft'))
-        fake=str(Path(__file__).parent/'fake_worker.py')
+        fake=str(Path(__file__).parent/'fakes'/'fake_worker.py')
         def start():
             self.w.p=A.subprocess.Popen([sys.executable,'-u',fake],stdin=A.subprocess.PIPE,stdout=A.subprocess.PIPE,stderr=A.subprocess.DEVNULL,text=True,start_new_session=True)
             self.w.lines=A.queue.Queue();A.threading.Thread(target=self.w._reader,args=(self.w.p,self.w.lines),daemon=True).start()

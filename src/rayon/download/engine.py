@@ -15,8 +15,8 @@ import zipfile
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
-import sources
-from image_files import atomic_target, image_extension, valid_image
+from rayon import sources
+from rayon.download.images import atomic_target, image_extension, valid_image
 
 try:
     from PIL import Image, ImageOps

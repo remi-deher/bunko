@@ -6,7 +6,7 @@ Bibliothèque locale pour Mangas Origines et EpsilonSoft. Choisissez une série,
 
 ```bash
 cd ~/GitHub/manga-bibliotheque
-~/.local/share/mangas-origines/venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8000
+PYTHONPATH=src ~/.local/share/mangas-origines/venv/bin/python -m uvicorn rayon.app:app --host 127.0.0.1 --port 8000
 ```
 
 Ouvrez http://127.0.0.1:8000. La base est dans `data/`. Les fichiers restent dans les dossiers habituels (`~/Mangas`, `~/Overgeared` et `~/Overgeared-livres`). EpsilonSoft utilise Chrome, Botasaurus et Weston hors écran.
@@ -19,7 +19,7 @@ L'état d'un chapitre n'est « Téléchargé » que si le suivi du script le con
 
 ## Recherche
 
-Chaque source est interrogée séparément (`GET /api/search/mangas-origines` et `/api/search/epsilonsoft`) et l'interface affiche chaque colonne dès qu'elle est prête. Mangas Origines passe par une simple requête HTTP (< 1 s). EpsilonSoft impose un navigateur (Cloudflare refuse les requêtes directes) : un processus `lookup.py serve` garde ce navigateur ouvert, ce qui évite de repasser la vérification à chaque recherche (~11 s avant, ~1 s ensuite). Il est préchauffé en arrière-plan dès l'ouverture de « Découvrir » (`POST /api/search/warmup`) et se ferme seul après 10 minutes d'inactivité (`RAYON_SEARCH_IDLE`, en secondes). Les résultats sont gardés 5 minutes en mémoire ; relancer la même requête les rafraîchit. Le premier passage Cloudflare reste imposé par le site et varie (de ~8 s à près d'une minute).
+Chaque source est interrogée séparément (`GET /api/search/mangas-origines` et `/api/search/epsilonsoft`) et l'interface affiche chaque colonne dès qu'elle est prête. Mangas Origines passe par une simple requête HTTP (< 1 s). EpsilonSoft impose un navigateur (Cloudflare refuse les requêtes directes) : un processus `python -m rayon.browser.worker serve` garde ce navigateur ouvert, ce qui évite de repasser la vérification à chaque recherche (~11 s avant, ~1 s ensuite). Il est préchauffé en arrière-plan dès l'ouverture de « Découvrir » (`POST /api/search/warmup`) et se ferme seul après 10 minutes d'inactivité (`RAYON_SEARCH_IDLE`, en secondes). Les résultats sont gardés 5 minutes en mémoire ; relancer la même requête les rafraîchit. Le premier passage Cloudflare reste imposé par le site et varie (de ~8 s à près d'une minute).
 
 ## Séries présentes sur deux sources (groupes)
 
@@ -40,16 +40,16 @@ Les couvertures sont copiées dans `data/covers/` lors du chargement ou de l'act
 ## Tests
 
 ```bash
-~/.local/share/mangas-origines/venv/bin/python -I tests/test_app.py
+~/.local/share/mangas-origines/venv/bin/python -m unittest discover -s tests
 ```
 
-Les tests utilisent un dossier temporaire et un faux script de téléchargement : aucun accès aux sources ni à vos fichiers.
+Les doublures des scripts sont dans `tests/fakes/`. Les tests utilisent un dossier temporaire et un faux script de téléchargement : aucun accès aux sources ni à vos fichiers.
 
 ## Conteneur
 
 ```bash
 cd ~/GitHub/manga-bibliotheque
-./demarrer.sh
+./scripts/start.sh
 ```
 
 Le service est limité à la machine locale ; la base et les livres sont conservés dans les dossiers montés. Le premier démarrage peut créer les dossiers montés manquants. La configuration suppose un utilisateur Linux d'identifiant 1000 ; adaptez `user:` si nécessaire. Les données du profil navigateur et Cloudflare dans le conteneur sont distinctes de celles de votre navigateur. Lors des essais, EpsilonSoft a refusé de charger ses résultats dans le conteneur, même avec Chrome et un affichage virtuel. Utilisez le lancement local pour accéder aux deux sources. Mangas Origines a répondu dans le conteneur.
@@ -58,10 +58,10 @@ Arrêtez le serveur local avant de lancer le conteneur : ils utilisent tous les 
 
 ## Composants réutilisables
 
-- `browser_session.py` gère la création et la fermeture d’un navigateur Botasaurus sur un affichage Weston hors écran. Une source peut utiliser `with BrowserSession() as navigateur:` et appeler ses méthodes `navigate`, `evaluate`, `set_viewport`, `closed_canvas_groups` et `capture_stable_canvas`, sans dépendre directement de Botasaurus ou de CDP. L’affichage virtuel et son dossier temporaire sont fermés à la fermeture ; les cookies du navigateur personnel ne sont pas utilisés.
-- `epsilon_botasaurus.py` contient les règles propres à EpsilonSoft : navigation, liste des chapitres et capture du lecteur. `EpsilonSession` utilise une instance de `BrowserSession` par composition ; les règles et sélecteurs du site restent dans son adaptateur.
-- `image_files.py` regroupe la reconnaissance et la validation d’images ainsi que l’écriture atomique des fichiers. Les anciens imports depuis `overgeared.py` restent compatibles.
-- `overgeared.py` conserve l’orchestration, l’adaptation Mangas Origines et l’assemblage CBZ/PDF ; `lookup.py` gère la recherche et `app.py` l’API et les tâches. Ajouter un site demande encore d’adapter ces points d’entrée : la prise en charge d’une nouvelle source n’est pas automatique.
+- `src/rayon/browser/session.py` gère la création et la fermeture d’un navigateur Botasaurus sur un affichage Weston hors écran. Une source peut utiliser `with BrowserSession() as navigateur:` et appeler ses méthodes `navigate`, `evaluate`, `set_viewport`, `closed_canvas_groups` et `capture_stable_canvas`, sans dépendre directement de Botasaurus ou de CDP. L’affichage virtuel et son dossier temporaire sont fermés à la fermeture ; les cookies du navigateur personnel ne sont pas utilisés.
+- `src/rayon/sources/epsilonsoft/session.py` contient les règles propres à EpsilonSoft : navigation, liste des chapitres et capture du lecteur. `EpsilonSession` utilise une instance de `BrowserSession` par composition ; les règles et sélecteurs du site restent dans son adaptateur.
+- `src/rayon/download/images.py` regroupe la reconnaissance et la validation d’images ainsi que l’écriture atomique des fichiers. 
+- `src/rayon/download/engine.py` (ex `overgeared.py`) conserve l’orchestration, l’adaptation Mangas Origines et l’assemblage CBZ/PDF ; `src/rayon/browser/worker.py` (ex `lookup.py`) gère la recherche et `src/rayon/app.py` l’API et les tâches. Ajouter un site demande encore d’adapter ces points d’entrée : la prise en charge d’une nouvelle source n’est pas automatique.
 
 Lancer les tests :
 
@@ -71,6 +71,6 @@ Lancer les tests :
 
 ## Ajouter une source (site)
 
-Chaque site est un module de `sources/` qui hérite de `sources.base.Source` et s'enregistre avec `register(MaSource())` ; il est chargé automatiquement. Il décrit son identité (`id`, `name`, `short`, `hosts`, `slug_prefix`, `url_hint`), ses capacités (`needs_browser`, `failure_cooldown`, `can_preview`) et implémente `parse_url`, `search`, `discover` (plus, selon le cas, `chapter_image_urls` pour un site HTTP, ou `download_chapter` pour un site à navigateur). Voir `sources/mangas_origines.py` (HTTP) et `sources/epsilonsoft.py` (navigateur). Le moteur (tâches, livres, groupes, lecteur) n'a plus de test sur le nom du site.
+Chaque site est un module de `src/rayon/sources/` qui hérite de `sources.base.Source` et s'enregistre avec `register(MaSource())` ; il est chargé automatiquement. Il décrit son identité (`id`, `name`, `short`, `hosts`, `slug_prefix`, `url_hint`), ses capacités (`needs_browser`, `failure_cooldown`, `can_preview`) et implémente `parse_url`, `search`, `discover` (plus, selon le cas, `chapter_image_urls` pour un site HTTP, ou `download_chapter` pour un site à navigateur). Voir `src/rayon/sources/mangas_origines.py` (HTTP) et `src/rayon/sources/epsilonsoft/` (navigateur). Le moteur (tâches, livres, groupes, lecteur) n'a plus de test sur le nom du site.
 
 Groupes à plusieurs sources : `POST /api/groups` accepte 2 fiches ou plus (une par source) ; `POST /api/groups/{id}/members` en ajoute une, `DELETE /api/groups/{id}/members?url=…` en retire une (à deux fiches, on dissocie le groupe). Depuis la fiche unifiée : « Ajouter une fiche… » et « retirer » à côté de chaque source.

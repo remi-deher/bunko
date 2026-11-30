@@ -1,9 +1,9 @@
 """Titres de Mangas Origines : le texte du lien d'une carte mélange note, titre, genre et type."""
 import sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
-import overgeared
-from sources import mangas_origines as mo
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
+from rayon.download import engine as overgeared
+from rayon.sources import mangas_origines as mo
 
 CARD='''<a class="ori-card ori-cat-card" href="https://mangas-origines.fr/oeuvre/826-solo-leveling/"><span class="ori-card-cover"><img src="https://mangas-origines.fr/x.webp" alt="Solo Leveling" loading="lazy"><span class="ori-cat-note"><svg width="9" height="9" aria-hidden="true"><path d="M1 1"/></svg>4.8</span><span class="ori-cat-dot st-termine" title="Terminé"></span></span><span class="ori-card-title">Solo Leveling</span><span class="ori-card-sub">Action · Manhwa</span></a>'''
 ARISE='''<a class="ori-card" href="https://mangas-origines.fr/oeuvre/solo-leveling-arise-hunters-origins/"><span class="ori-card-cover"><img alt="Solo Leveling Arise : Hunters Origins"><span class="ori-cat-note">4.2</span></span><span class="ori-card-title">Solo Leveling Arise : Hunters Origins</span><span class="ori-card-sub">Action · Manhwa</span></a>'''

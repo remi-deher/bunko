@@ -8,9 +8,12 @@ from fastapi import FastAPI,HTTPException
 from fastapi.responses import FileResponse,Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
-import overgeared as core
-import sources
-ROOT=Path(__file__).resolve().parent
+from rayon.download import engine as core
+from rayon import sources
+ROOT=Path(__file__).resolve().parents[2]  # racine du projet (données, web/)
+SRC=Path(__file__).resolve().parents[1]  # dossier à mettre dans PYTHONPATH pour les sous-processus
+def child_env():
+ env=os.environ.copy();env['PYTHONPATH']=os.pathsep.join(filter(None,[str(SRC),env.get('PYTHONPATH')]));return env
 DATA=Path(os.environ.get('MANGA_DATA',ROOT/'data'));DATA.mkdir(parents=True,exist_ok=True)
 DB=DATA/'bibliotheque.sqlite3'
 os.environ['MANGA_LEGACY_LIBRARY']=str(DATA/'suivi-scripts.json')
@@ -38,8 +41,11 @@ def init():
       c.execute('INSERT OR IGNORE INTO series(url,slug,title,chapters,updated) VALUES(?,?,?,?,?)',(x['url'],slug,slug_title(slug),'[]',time.time()))
    except (ValueError,OSError):pass
 
+def script_cmd():
+ """Commande du téléchargeur : MANGA_SCRIPT (tests) ou le module rayon.download.engine."""
+ s=os.environ.get('MANGA_SCRIPT');return [str(Path(s))] if s else ['-m','rayon.download.engine']
 def lookup(kind,arg):
- try:r=subprocess.run([sys.executable,str(ROOT/'lookup.py'),kind,arg],capture_output=True,text=True,timeout=180,cwd=ROOT,env=os.environ.copy())
+ try:r=subprocess.run([sys.executable,'-m','rayon.browser.worker',kind,arg],capture_output=True,text=True,timeout=180,cwd=ROOT,env=child_env())
  except subprocess.TimeoutExpired:raise HTTPException(504,'La recherche a dépassé le délai prévu.')
  line=next((x[7:] for x in reversed(r.stdout.splitlines()) if x.startswith('RESULT:')),None)
  if not line:raise HTTPException(502,'La source ne répond pas ou le navigateur hors écran a échoué.')
@@ -66,9 +72,9 @@ def work():
     row=c.execute('SELECT * FROM jobs WHERE id=?',(job,)).fetchone()
     if not row or row['status']!='en attente':continue
     c.execute("UPDATE jobs SET status='en cours' WHERE id=?",(job,))
-   args=[sys.executable,'-u',str(Path(os.environ.get('MANGA_SCRIPT',ROOT/'overgeared.py'))),row['url'],'--selection',row['selection'],'--format',row['format'],'--lecture',row['lecture'],'--regroupement',row['grouping']]
+   args=[sys.executable,'-u',*script_cmd(),row['url'],'--selection',row['selection'],'--format',row['format'],'--lecture',row['lecture'],'--regroupement',row['grouping']]
    if row['size']:args+=['--taille-lot',str(row['size'])]
-   p=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,cwd=ROOT,env=os.environ.copy(),start_new_session=True)
+   p=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,cwd=ROOT,env=child_env(),start_new_session=True)
    with lock:
     processes[job]=p
     with db() as c:current=c.execute('SELECT status FROM jobs WHERE id=?',(job,)).fetchone()['status']
@@ -257,7 +263,7 @@ def add(body:Series):
  return series_detail(url)
 
 # --- Actualisation asynchrone : états intermédiaires, annulation, réessai limité ---
-LOOKUP=Path(os.environ.get('MANGA_LOOKUP',ROOT/'lookup.py'))
+LOOKUP=Path(os.environ['MANGA_LOOKUP']) if os.environ.get('MANGA_LOOKUP') else None  # None : module rayon.browser.worker
 REFRESH={};FAILS={};rlock=threading.Lock();TOTAL_TIMEOUT=240
 def cooldown(url):
  """Secondes à patienter avant un nouvel essai après des échecs (sources qui l'imposent)."""
@@ -275,7 +281,7 @@ def refresh_view(st):
 def run_refresh(st):
  url=st['url']
  try:
-  proc=subprocess.Popen([sys.executable,'-u',str(LOOKUP),'chapters',url],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,cwd=ROOT,env=os.environ.copy(),start_new_session=True)
+  proc=subprocess.Popen([sys.executable,'-u',*(['-m','rayon.browser.worker'] if LOOKUP is None else [str(LOOKUP)]),'chapters',url],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,cwd=ROOT,env=child_env(),start_new_session=True)
   st['proc']=proc
   if st['cancelled']:stop_proc(proc)
   watchdog=threading.Timer(TOTAL_TIMEOUT,lambda:(st.update(timeout=True),stop_proc(proc)));watchdog.start()
@@ -616,7 +622,7 @@ def group_detail(id:int):
 
 # ---- Recherche : sources indépendantes, navigateur persistant pour celles qui en ont besoin, cache court
 class BrowserWorker:
- """Un sous-processus `lookup.py serve <source>` par source à navigateur : le navigateur reste chaud entre deux recherches
+ """Un sous-processus `rayon.browser.worker serve <source>` par source à navigateur : le navigateur reste chaud entre deux recherches
  (la vérification Cloudflare n'est passée qu'une fois) et se ferme seul après une période d'inactivité."""
  def __init__(s,source):s.source=source;s.p=None;s.lines=queue.Queue();s.lock=threading.Lock();s.n=0;s.last=0.0
  @staticmethod
@@ -627,7 +633,7 @@ class BrowserWorker:
     except ValueError:pass
   out.put(None)
  def _start(s):
-  s.p=subprocess.Popen([sys.executable,'-u',str(ROOT/'lookup.py'),'serve',s.source.id],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,cwd=ROOT,env=os.environ.copy(),start_new_session=True)
+  s.p=subprocess.Popen([sys.executable,'-u','-m','rayon.browser.worker','serve',s.source.id],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,cwd=ROOT,env=child_env(),start_new_session=True)
   s.lines=queue.Queue();threading.Thread(target=s._reader,args=(s.p,s.lines),daemon=True).start()
  def _kill(s):
   p,s.p=s.p,None
@@ -759,4 +765,4 @@ def import_state(b:dict):
    if k in SETTINGS and v in SETTINGS[k]:c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)',(k,v))
  return {'ok':True,'progress':n}
 
-app.mount('/',StaticFiles(directory=ROOT/'static',html=True),name='static')
+app.mount('/',StaticFiles(directory=ROOT/'web',html=True),name='static')

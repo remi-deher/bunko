@@ -5,8 +5,8 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urlparse
 
-from . import register
-from .base import Source, safe_cover
+from rayon.sources import register
+from rayon.sources.base import Source, safe_cover
 
 BASE = 'https://epsilonsoft.to'
 
@@ -78,7 +78,7 @@ def epsilon_chapters(content, series_url):
 
 
 def _session():
-    from epsilon_botasaurus import session
+    from rayon.sources.epsilonsoft.session import session
     return session()
 
 

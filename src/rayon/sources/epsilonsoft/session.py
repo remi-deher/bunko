@@ -5,8 +5,8 @@ from pathlib import Path
 import re
 import time
 from urllib.parse import urlparse
-from browser_session import BrowserSession
-from image_files import atomic_target, valid_image
+from rayon.browser.session import BrowserSession
+from rayon.download.images import atomic_target, valid_image
 
 
 class EpsilonSession:

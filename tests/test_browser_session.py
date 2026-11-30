@@ -5,8 +5,8 @@ import types
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import browser_session as browser
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
+from rayon.browser import session as browser
 
 
 class FakeProcess:

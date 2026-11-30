@@ -1,8 +1,8 @@
 """Attente de vérification, refus, délai maximal et pagination, avec un navigateur simulé (aucun réseau)."""
 import sys,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
-import epsilon_botasaurus as E
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
+from rayon.sources.epsilonsoft import session as E
 
 class Clock:
     def __init__(s):s.t=0.0

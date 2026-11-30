@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p data "$HOME/Mangas" "$HOME/Overgeared" "$HOME/Overgeared-livres"
 if docker container inspect rayon >/dev/null 2>&1; then
   image=$(docker inspect --format '{{.Config.Image}}' rayon)

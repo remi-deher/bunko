@@ -2,8 +2,8 @@ import json,sys,os,contextlib,io,re,signal
 _out=sys.stdout
 def progress(**kw):
  print('PROGRESS:'+json.dumps(kw),file=_out,flush=True)
-import sources
-import overgeared as core
+from rayon import sources
+from rayon.download import engine as core
 
 def meta(url):
  """Couverture et titre de la série ; chacun vaut None si introuvable (jamais bloquant)."""

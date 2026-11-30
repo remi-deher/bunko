@@ -4,9 +4,9 @@ from urllib.parse import urljoin, urlparse
 
 
 def core():
-    """Moteur de téléchargement (import tardif : `overgeared` importe lui-même le registre des sources)."""
-    import overgeared
-    return overgeared
+    """Moteur de téléchargement (import tardif : `rayon.download.engine` importe lui-même le registre des sources)."""
+    from rayon.download import engine
+    return engine
 
 
 def safe_cover(url, base):
