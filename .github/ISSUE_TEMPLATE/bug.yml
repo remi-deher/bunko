@@ -1,0 +1,27 @@
+name: Bug
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe
+      description: Le comportement observé et celui attendu.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pour reproduire
+      description: Source concernée (Mangas Origines, EpsilonSoft), action effectuée, URL de la série si possible.
+  - type: input
+    id: version
+    attributes:
+      label: Version ou image
+      placeholder: ghcr.io/remi-deher/bunko:1.0.0 (ou slim)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Journaux
+      description: Sortie de `docker logs`. Retirez les mots de passe et les adresses privées avant de coller.
+      render: text

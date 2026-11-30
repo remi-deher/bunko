@@ -1,0 +1,11 @@
+changelog:
+  exclude:
+    labels: [skip-changelog]
+    authors: [dependabot]
+  categories:
+    - title: Nouveautés
+      labels: [enhancement, source]
+    - title: Corrections
+      labels: [bug]
+    - title: Autres changements
+      labels: ['*']

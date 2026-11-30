@@ -1,0 +1,15 @@
+name: Nouvelle source
+description: Proposer la prise en charge d'un site de lecture
+labels: [source]
+body:
+  - type: input
+    id: site
+    attributes:
+      label: Adresse du site
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Particularités
+      description: Protection anti-robot (Cloudflare), lecteur à canvas, connexion requise, langue, etc.

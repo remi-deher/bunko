@@ -1,0 +1,83 @@
+name: Release
+
+# Publication : `git tag v1.2.3 && git push origin v1.2.3`.
+# Les images sont poussées vers ghcr.io/<propriétaire>/bunko (variante complète et variante « slim »).
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    # Rien n'est publié si les tests ou l'essai de démarrage échouent.
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        variant: [full, slim]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Étiquettes et métadonnées
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/bunko
+          # full : 1.2.3, 1.2, latest ; slim : 1.2.3-slim, 1.2-slim, slim.
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},suffix=${{ matrix.variant == 'slim' && '-slim' || '' }}
+            type=semver,pattern={{major}}.{{minor}},suffix=${{ matrix.variant == 'slim' && '-slim' || '' }}
+            type=raw,value=${{ matrix.variant == 'slim' && 'slim' || 'latest' }},enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Construire et publier l'image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            INSTALL_BROWSER=${{ matrix.variant == 'full' }}
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Créer la release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$TAG" in *-*) flag=--prerelease ;; *) flag= ;; esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes $flag
