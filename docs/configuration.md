@@ -1,0 +1,34 @@
+# Configuration
+
+Variables d'environnement (image Docker, ou ligne de commande pour une installation depuis les sources).
+
+| Variable | Rôle | Défaut |
+| --- | --- | --- |
+| `PUID`, `PGID` | image Docker : utilisateur propriétaire des fichiers écrits (le conteneur démarre en root puis abandonne ses droits) | `568` |
+| `BUNKO_CHOWN_LIBRARY=1` | image Docker : applique `PUID:PGID` à `/library` au démarrage (récursif) ; sinon seuls `/data` et le profil sont modifiés, et le démarrage échoue avec un message clair si `/library` n'est pas inscriptible | `0` |
+| `BUNKO_PASSWORD` / `BUNKO_PASSWORD_FILE` | mot de passe de l'interface (8 caractères minimum) | généré, conservé dans `data/.password` (`/data/.password` en Docker) et affiché une fois dans les journaux |
+| `BUNKO_AUTH=off` | désactive l'authentification (réseau de confiance uniquement) | actif |
+| `BUNKO_COOKIE_SECURE` | `1` derrière HTTPS, `0` sinon | `auto` (suit `X-Forwarded-Proto`) |
+| `BUNKO_SESSION_DAYS` | durée d'une session | `30` |
+| `FORWARDED_ALLOW_IPS` | proxys de confiance pour `X-Forwarded-For` (limitation des essais par adresse) | `127.0.0.1` |
+| `BUNKO_SEARCH_IDLE` | secondes d'inactivité avant fermeture du navigateur de recherche | `600` |
+| `MANGA_DATA` / `MANGA_LIBRARY_DIR` | dossiers de données et de bibliothèque | `./data` et `~/Mangas` (`/data` et `/library` en Docker) |
+| `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
+| `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
+| `BUNKO_SOFTWARE_GL=1` | émule WebGL par logiciel (SwiftShader), nécessaire sans GPU : EpsilonSoft refuse de charger ses résultats sans cela | activé dans l'image Docker |
+| `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
+
+Le conteneur démarré avec `user:` ou `--user` n'est pas root : `PUID`/`PGID` sont alors ignorés et les dossiers montés doivent déjà lui appartenir.
+
+### Variantes de l'image
+
+| Variante | Contenu | Taille | Sources |
+| --- | --- | --- | --- |
+| complète (`latest`, `x.y.z`) | Chromium + Weston | ~1,8 Go | Mangas Origines et EpsilonSoft |
+| `slim` (`slim`, `x.y.z-slim`) | sans navigateur | ~250 Mo | Mangas Origines seulement |
+
+Chromium vient des paquets Debian ; l'image de base est figée par empreinte et mise à jour par Dependabot.
+
+### Authentification
+
+Un mot de passe unique, vérifié à `/api/auth/login`, donne un cookie de session signé (`HttpOnly`, `SameSite=Lax`, `Secure` sous HTTPS). Toute l'API et l'interface en dépendent, sauf `/healthz` et la page de connexion. Cinq échecs en cinq minutes depuis une même adresse bloquent les essais suivants (429). Changer le mot de passe ferme toutes les sessions. L'interface n'est pas faite pour être exposée telle quelle sur Internet : placez-la derrière un proxy HTTPS (et réglez `BUNKO_COOKIE_SECURE` et `FORWARDED_ALLOW_IPS`).
