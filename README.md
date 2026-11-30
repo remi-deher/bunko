@@ -38,6 +38,7 @@ Sources prises en charge : Mangas Origines et EpsilonSoft. D'autres sites peuven
 | Recherche | Interrogation de plusieurs sources en parallèle. |
 | Téléchargement | Formats CBZ et PDF, par chapitre, par lots ou en un seul livre. File de tâches avec progression, annulation et reprise. |
 | Lecture | Visionneuse intégrée : défilement vertical ou page par page, sens de lecture manga, signets et progression. |
+| Bibliothèques | Plusieurs bibliothèques, chacune dans son dossier, choisi avec un explorateur de dossiers (comme dans Radarr ou Sonarr). |
 | Groupes | Réunion d'une même série présente sur plusieurs sources en une fiche unifiée, avec téléchargement réparti. |
 | Suivi | Actualisation périodique des séries suivies, signalement des nouveaux chapitres, téléchargement automatique facultatif. |
 | Sécurité | Authentification par mot de passe, session signée, limitation des tentatives de connexion. |
@@ -90,7 +91,8 @@ services:
       # BUNKO_PASSWORD: "choisissez-un-mot-de-passe"
     volumes:
       - ./data:/data                          # base SQLite, couvertures
-      - ./library:/library                    # images et livres
+      - ./library:/library                    # images et livres (bibliothèque par défaut)
+      # - /mnt/disque2/bd:/bd                 # autre bibliothèque : voir docs/bibliotheques.md
 ```
 
 ```bash
@@ -149,6 +151,7 @@ Les dépendances sont orientées dans un seul sens : `api → services → db / 
 | Page | Contenu |
 | --- | --- |
 | [Utilisation](docs/utilisation.md) | Parcours, recherche, couvertures et visionneuse |
+| [Bibliothèques](docs/bibliotheques.md) | Plusieurs bibliothèques, explorateur de dossiers, montages Docker |
 | [Groupes](docs/groupes.md) | Séries présentes sur plusieurs sources |
 | [Suivi automatique](docs/suivi-automatique.md) | Nouveaux chapitres, réglages, API |
 | [Configuration](docs/configuration.md) | Variables d'environnement, authentification, reprise d'un ancien suivi |

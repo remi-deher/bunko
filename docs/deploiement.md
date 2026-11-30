@@ -6,6 +6,10 @@ Docker Compose, TrueNAS SCALE et proxy HTTPS.
 
 Voir le « Démarrage rapide » du [README](../README.md). Pour construire l'image depuis les sources : `docker compose up -d --build` (ou `./scripts/start.sh`, qui crée un `.env` avec votre uid/gid). Les réglages se font dans `.env` (modèle : [`.env.example`](../.env.example)).
 
+## Dossiers supplémentaires
+
+Chaque bibliothèque supplémentaire a besoin d'un dossier monté dans le conteneur, accessible en écriture à `PUID:PGID` : voir [Bibliothèques](bibliotheques.md#docker). Sur TrueNAS, ajoutez un volume (dataset) par dossier dans l'application, puis choisissez-le dans l'explorateur.
+
 ## Derrière un proxy HTTPS
 
 Placez Bunko derrière un proxy (Caddy, Traefik, nginx…) et réglez :

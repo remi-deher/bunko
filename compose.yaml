@@ -15,4 +15,6 @@ services:
     volumes:
       - "${BUNKO_DATA_DIR:-./data}:/data"
       - "${BUNKO_LIBRARY_DIR:-./library}:/library"
+      # Autre bibliothèque : montez son dossier, puis choisissez-le dans l'interface (docs/bibliotheques.md).
+      # - /chemin/vers/bd:/bd
     restart: unless-stopped
