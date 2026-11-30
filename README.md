@@ -115,7 +115,7 @@ python -m venv .venv
 .venv/bin/bunko --port 8000
 ```
 
-La base est dans `data/`, les téléchargements dans `~/Mangas` (`MANGA_LIBRARY_DIR` pour changer). Le mot de passe généré est écrit dans `data/.password`.
+La base est dans `data/`, les téléchargements dans `library/` (`MANGA_LIBRARY_DIR` pour changer). Le mot de passe généré est écrit dans `data/.password`.
 
 </details>
 

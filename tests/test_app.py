@@ -6,6 +6,7 @@ os.environ.update(
     BUNKO_AUTH='off',
     HOME=TMP,
     MANGA_DATA=str(Path(TMP) / 'data'),
+    MANGA_LIBRARY_DIR=str(Path(TMP) / 'Mangas'),
     MANGA_SCRIPT=str(Path(__file__).parent / 'fakes' / 'fake_script.py'),
 )
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
@@ -798,7 +799,7 @@ class ZTitles(unittest.TestCase):
 
     def test_slug_title(self):
         self.assertEqual(slug_title('831-the-beginning-after-the-end'), 'The Beginning After The End')
-        self.assertEqual(slug_title('epsilonsoft:overgeared'), 'Overgeared')
+        self.assertEqual(slug_title('epsilonsoft:ma-serie'), 'Ma Serie')
         self.assertEqual(
             slug_title('7-seeds'), '7 Seeds'
         )  # un « 7 » appartient au titre ; seuls les numéros internes (3 chiffres ou plus) sont retirés

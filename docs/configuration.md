@@ -12,7 +12,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `BUNKO_SESSION_DAYS` | durée d'une session | `30` |
 | `FORWARDED_ALLOW_IPS` | proxys de confiance pour `X-Forwarded-For` (limitation des essais par adresse) | `127.0.0.1` |
 | `BUNKO_SEARCH_IDLE` | secondes d'inactivité avant fermeture du navigateur de recherche | `600` |
-| `MANGA_DATA` / `MANGA_LIBRARY_DIR` | dossiers de données et de bibliothèque | `./data` et `~/Mangas` (`/data` et `/library` en Docker) |
+| `MANGA_DATA` / `MANGA_LIBRARY_DIR` | dossiers de données et de bibliothèque | `./data` et `./library` (`/data` et `/library` en Docker) |
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL=1` | émule WebGL par logiciel (SwiftShader), nécessaire sans GPU : EpsilonSoft refuse de charger ses résultats sans cela | activé dans l'image Docker |

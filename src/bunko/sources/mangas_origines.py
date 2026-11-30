@@ -233,7 +233,7 @@ class MangasOrigines(Source):
         return self.chapter_image_urls(page, content)
 
     # Disposition : <racine>/<slug>/{images,livres}. Une série peut être redirigée vers d'anciens dossiers
-    # avec MANGA_IMAGES_DIR_<SLUG> et MANGA_BOOKS_DIR_<SLUG> (ex. MANGA_IMAGES_DIR_OVERGEARED).
+    # avec MANGA_IMAGES_DIR_<SLUG> et MANGA_BOOKS_DIR_<SLUG> (ex. MANGA_IMAGES_DIR_MA_SERIE).
     def library_dir(self) -> Path:
         return library_root()
 

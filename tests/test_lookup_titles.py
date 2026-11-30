@@ -73,8 +73,8 @@ class PageTitle(unittest.TestCase):
         self.assertEqual(p.meta['og:image'], 'https://x/c.jpg')
 
     def test_og_title_without_site_suffix(self):
-        p = self.meta('<meta property="og:title" content="Overgeared Scan FR - Lire le manga sur Mangas Origines">')
-        self.assertEqual(p.title(), 'Overgeared')
+        p = self.meta('<meta property="og:title" content="Ma Série Scan FR - Lire le manga sur Mangas Origines">')
+        self.assertEqual(p.title(), 'Ma Série')
 
     def test_no_title(self):
         self.assertIsNone(self.meta('<p>rien</p>').title())
