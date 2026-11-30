@@ -17,6 +17,7 @@ img { max-width: 100%; display: block; }
 button, input, select, textarea { font: inherit; color: inherit; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; }
+code { font-size: .92em; padding: 0 var(--space-1); border-radius: 4px; background: var(--code-bg); }
 kbd { font: inherit; font-size: var(--text-xs); border: 1px solid var(--line); border-radius: 6px; padding: 0 var(--space-2); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; }

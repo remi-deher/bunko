@@ -40,10 +40,12 @@ Tous s'importent depuis `src/components/ui/index.js`.
 | `ProgressBar` | Progression accessible, y compris inconnue. |
 | `StatusBadge`, `Tag`, `TagList` | État d'un chapitre ou d'une tâche ; étiquettes d'information. |
 | `Field`, `Input`, `Select`, `Checkbox`, `SearchField` | Champs de formulaire. |
+| `PasswordField` | Mot de passe avec bouton afficher/masquer, jauge de robustesse facultative et message d'erreur lié au champ. |
+| `Steps` | Indicateur d'étapes d'un assistant. |
 | `Dialog`, `ask()` | Fenêtre modale native ; confirmation appelée comme une fonction (`await ask({ title, text })`). |
 | `Stack`, `Cluster`, `Grid` | Primitives de mise en page : pile verticale, ligne avec retour, grille adaptative. |
 
-La mise en page commune est dans `src/components/layout/` : `AppShell` (barre latérale, en bas sur mobile, et zone de contenu alignée en haut), `Page` (surtitre, titre, description, actions) et `Section`.
+La mise en page commune est dans `src/components/layout/` : `AppShell` (barre latérale, en bas sur mobile, et zone de contenu alignée en haut), `Page` (surtitre, titre, description, actions), `Section`, et `AuthLayout` pour les écrans hors application (connexion, assistant de premier lancement).
 
 ## Ajouter une page
 

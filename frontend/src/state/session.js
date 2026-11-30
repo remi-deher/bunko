@@ -1,10 +1,15 @@
 import { signal } from '@preact/signals';
 
-/* ---------- Session : le bouton de déconnexion n’apparaît que si l’accès est protégé ---------- */
+/* ---------- Session : authentification active, origine du mot de passe ---------- */
+// { auth, authenticated, setup_required, password_source: 'env' | 'file' | 'none' | null, min_length }
+export const session = signal(null);
 export const authEnabled = signal(false);
 
-export function loadSession() {
-  fetch('/api/auth/session').then(r => r.json()).then(s => { authEnabled.value = !!s.auth; }).catch(() => { /* bouton resté masqué */ });
+export async function loadSession() {
+  try {
+    const s = await fetch('/api/auth/session').then(r => r.json());
+    session.value = s; authEnabled.value = !!s.auth;
+  } catch { /* bouton de déconnexion resté masqué */ }
 }
 export async function logout() {
   try { await fetch('/api/auth/logout', { method: 'POST' }); } finally { location.assign('/login.html'); }

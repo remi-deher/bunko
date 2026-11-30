@@ -27,6 +27,7 @@ from bunko.contracts.requests import (
     LoginIn,
     MemberIn,
     MkdirIn,
+    PasswordChangeIn,
     PreferredIn,
     PrefsIn,
     ProgressIn,
@@ -34,6 +35,7 @@ from bunko.contracts.requests import (
     SeriesIn,
     SeriesLibraryIn,
     SettingIn,
+    SetupIn,
 )
 from bunko.contracts.responses import (
     AckOut,
@@ -85,6 +87,8 @@ from bunko.contracts.responses import (
 __all__ = [
     'AuthSessionOut',
     'LoginIn',
+    'PasswordChangeIn',
+    'SetupIn',
     'ACTIVE_JOB_STATUSES',
     'ALLOWED_SETTINGS',
     'CHAPTER_STATE_RANK',

@@ -1,0 +1,5 @@
+#app:has(> .auth) { display: grid; place-items: center; min-height: 100vh; padding: var(--space-4); }
+.auth { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); width: min(380px, 100%); }
+.auth--wide { width: min(520px, 100%); }
+.auth .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.auth h1 { font-size: var(--text-xl); }

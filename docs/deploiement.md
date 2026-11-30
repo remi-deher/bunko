@@ -19,7 +19,7 @@ Placez Bunko derrière un proxy (Caddy, Traefik, nginx…) et réglez :
 
 ## Déploiement sur TrueNAS SCALE
 
-`deploy/truenas/compose.yaml` se colle dans Apps → Custom App → Install via YAML. Adaptez `PUID`/`PGID` et les deux chemins de datasets, et choisissez un tag de version plutôt que `latest`. Mot de passe : définissez `BUNKO_PASSWORD`, ou lisez celui qui est généré dans les journaux de l'application.
+`deploy/truenas/compose.yaml` se colle dans Apps → Custom App → Install via YAML. Adaptez `PUID`/`PGID` et les deux chemins de datasets, et choisissez un tag de version plutôt que `latest`. Mot de passe : ouvrez l'application juste après l'installation pour le choisir dans l'assistant, ou définissez `BUNKO_PASSWORD`.
 
 ## Contrôle de l'image
 
