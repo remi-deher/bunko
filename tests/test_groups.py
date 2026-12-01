@@ -1,6 +1,7 @@
 """Groupes : libellés de chapitres canoniques et unification de deux sources."""
 
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -87,6 +88,18 @@ class GroupUnion(unittest.TestCase):
         self.assertEqual(plan, {b: ['1', '2']})
         plan, _, _ = jobs.plan_group_download(gid, ['1', '2'], c3, [])
         self.assertEqual(plan, {c3: ['2'], b: ['1']})
+
+
+class Migration(unittest.TestCase):
+    def test_database_from_1_1_gets_the_priority_column(self):
+        c = sqlite3.connect(':memory:')
+        c.row_factory = sqlite3.Row
+        c.execute(
+            "CREATE TABLE series_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL DEFAULT '',preferred TEXT,created REAL NOT NULL)"
+        )
+        c.execute('PRAGMA user_version = 1')
+        db.ensure_schema(c)
+        self.assertIn('priority', [r['name'] for r in c.execute('PRAGMA table_info(series_groups)')])
 
 
 if __name__ == '__main__':

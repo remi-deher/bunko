@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_series_library ON series(library_id);
 CREATE INDEX IF NOT EXISTS idx_series_group ON series(group_id);
 CREATE INDEX IF NOT EXISTS idx_series_follow_check ON series(follow, last_check);"""
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
