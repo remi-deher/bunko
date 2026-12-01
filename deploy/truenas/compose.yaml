@@ -9,7 +9,9 @@ services:
     image: ghcr.io/remi-deher/bunko:latest # Préférez un tag de version fixe (ex. 1.0.0) ; le paquet GHCR doit être public.
     init: true
     restart: unless-stopped
-    shm_size: 1gb # nécessaire à Chromium (EpsilonSoft)
+    shm_size: 1gb # nécessaire à Chrome (EpsilonSoft)
+    security_opt:
+      - seccomp:unconfined # bac à sable de Chrome ; sans ceci Cloudflare reconnaît le conteneur
     ports:
       - "30800:8000" # accès : http://<ip-du-nas>:30800
     environment:

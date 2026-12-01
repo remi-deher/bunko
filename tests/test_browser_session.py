@@ -73,6 +73,28 @@ class TestBrowserSession(unittest.TestCase):
         self.assertIn('--use-angle=swiftshader', args)
         self.assertEqual(args[-2:], ['--lang=fr-FR', '--x'])
 
+    def test_software_gl_follows_the_gpu_when_unset(self):
+        env = {k: v for k, v in os.environ.items() if k not in ('BUNKO_SOFTWARE_GL', 'BUNKO_CHROME_ARGS')}
+        with patch.dict(os.environ, env, clear=True), patch.object(browser.Path, 'is_dir', return_value=False):
+            self.assertIn('--use-angle=swiftshader', browser.chrome_arguments())
+        with patch.dict(os.environ, env, clear=True), patch.object(browser.Path, 'is_dir', return_value=True):
+            self.assertEqual(browser.chrome_arguments(), ['--ozone-platform=wayland'])
+
+    def test_wayland_display_keeps_a_headed_sandboxed_chrome(self):
+        try:
+            from botasaurus_driver.core import config as botasaurus_config
+        except ImportError:
+            self.skipTest('botasaurus absent')
+        old = botasaurus_config.is_vmish, botasaurus_config.is_docker
+        botasaurus_config.is_vmish = True
+        botasaurus_config.is_docker = True
+        try:
+            browser._use_wayland_display()
+            self.assertFalse(botasaurus_config.is_vmish)
+            self.assertFalse(botasaurus_config.is_docker)
+        finally:
+            botasaurus_config.is_vmish, botasaurus_config.is_docker = old
+
     def test_find_chrome_prefers_env_then_path(self):
         with patch.dict(os.environ, {'BUNKO_CHROME': '/opt/chrome'}):
             self.assertEqual(browser.find_chrome(), '/opt/chrome')

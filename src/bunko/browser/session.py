@@ -31,23 +31,34 @@ def find_chrome() -> str:
 SOFTWARE_GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 
 
+def use_software_gl() -> bool:
+    """WebGL logiciel : forcé par `BUNKO_SOFTWARE_GL=1`, désactivé par `0`, sinon seulement sans `/dev/dri`."""
+    flag = os.environ.get('BUNKO_SOFTWARE_GL')
+    if flag == '1':
+        return True
+    if flag == '0':
+        return False
+    return not Path('/dev/dri').is_dir()
+
+
 def chrome_arguments() -> list[str]:
-    """Arguments de Chrome. Sans GPU (conteneur, `BUNKO_SOFTWARE_GL=1`), WebGL est émulé par SwiftShader :
-    sans lui EpsilonSoft refuse de charger ses résultats. `BUNKO_CHROME_ARGS` ajoute des arguments libres."""
+    """Arguments de Chrome. Sans GPU, WebGL est émulé par SwiftShader : sans lui EpsilonSoft refuse
+    de charger ses résultats. `BUNKO_CHROME_ARGS` ajoute des arguments libres."""
     args = ['--ozone-platform=wayland']
-    if os.environ.get('BUNKO_SOFTWARE_GL') == '1':
+    if use_software_gl():
         args += SOFTWARE_GL_ARGS
     return args + shlex.split(os.environ.get('BUNKO_CHROME_ARGS', ''))
 
 
 def _use_wayland_display() -> None:
-    """En conteneur, Botasaurus démarre Xvfb de lui-même et, faute de Xvfb, retombe en mode « headless »
-    (détecté par Cloudflare). L'affichage est ici fourni par Weston : on désactive ce comportement."""
+    """En conteneur, Botasaurus voit `/.dockerenv` : il ajoute `--no-sandbox` et, faute de Xvfb,
+    `--headless=new` (détecté par Cloudflare). Weston fournit l'écran, comme une fenêtre locale."""
     try:
         from botasaurus_driver.core import config as botasaurus_config
     except ImportError:
         return
     botasaurus_config.is_vmish = False
+    botasaurus_config.is_docker = False
 
 
 class BrowserSession:

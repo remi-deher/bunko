@@ -8,6 +8,12 @@ services:
     ports:
       - "${BUNKO_BIND:-127.0.0.1}:${BUNKO_PORT:-8000}:8000"
     shm_size: 1gb
+    # Le bac à sable de Chrome a besoin des namespaces ; sans ceci Botasaurus le désactivait et Cloudflare le voyait.
+    security_opt:
+      - seccomp:unconfined
+    # Sans ce périphérique, WebGL retombe sur SwiftShader. Retirez ces deux lignes si l'hôte n'a pas de /dev/dri.
+    devices:
+      - /dev/dri:/dev/dri
     environment:
       PUID: "${PUID:-1000}"
       PGID: "${PGID:-1000}"

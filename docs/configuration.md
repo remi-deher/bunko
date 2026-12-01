@@ -17,7 +17,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `BUNKO_LIBRARY_ROOTS` | dossiers (séparés par `:`) dans lesquels l'explorateur peut naviguer et où une bibliothèque peut être créée. Par défaut, la racine du système de fichiers (en Docker, celle du conteneur : on y choisit parmi les dossiers montés, comme dans Radarr ou Sonarr) ; les dossiers système (`/etc`, `/usr`, `/proc`…) restent masqués. Restreignez-la pour limiter ce qui est proposé (voir [Bibliothèques](bibliotheques.md)) | `/` |
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
-| `BUNKO_SOFTWARE_GL=1` | émule WebGL par logiciel (SwiftShader), nécessaire sans GPU : EpsilonSoft refuse de charger ses résultats sans cela | activé dans l'image Docker |
+| `BUNKO_SOFTWARE_GL` | `1` émule WebGL par SwiftShader, `0` utilise le GPU. Sans variable : SwiftShader seulement s'il n'y a pas de `/dev/dri`. EpsilonSoft refuse de charger ses résultats sans WebGL | automatique |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
 
 ### Mot de passe
@@ -36,10 +36,10 @@ Le conteneur démarré avec `user:` ou `--user` n'est pas root : `PUID`/`PGID` s
 
 | Variante | Contenu | Taille | Sources |
 | --- | --- | --- | --- |
-| complète (`latest`, `x.y.z`) | Chromium + Weston | ~1,8 Go | Mangas Origines et EpsilonSoft |
+| complète (`latest`, `x.y.z`) | Google Chrome + Weston | ~1,8 Go | Mangas Origines et EpsilonSoft |
 | `slim` (`slim`, `x.y.z-slim`) | sans navigateur | ~250 Mo | Mangas Origines seulement |
 
-Chromium vient des paquets Debian ; l'image de base est figée par empreinte et mise à jour par Dependabot.
+Google Chrome est le même navigateur qu'une session de bureau. L'image de base est figée par empreinte et mise à jour par Dependabot. Le bac à sable de Chrome exige `seccomp: unconfined` dans Compose.
 
 ### Authentification
 

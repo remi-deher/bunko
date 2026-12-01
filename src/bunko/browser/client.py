@@ -64,7 +64,7 @@ class BrowserWorker:
                     pass
             stop_proc(p)
 
-    def call(self, cmd: str, q: str = '', timeout: float = 75) -> list[dict[str, Any]]:
+    def call(self, cmd: str, q: str = '', timeout: float = 150) -> list[dict[str, Any]]:
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 self._start()
@@ -101,6 +101,6 @@ class BrowserWorker:
         if self.lock.locked() or (self.p and self.p.poll() is None and time.monotonic() - self.last < 120):
             return
         try:
-            self.call('warm', timeout=60)
+            self.call('warm', timeout=120)
         except Exception:
             pass
