@@ -2,14 +2,14 @@ import { useState } from 'preact/hooks';
 import { Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, StatusText, ask } from '../../components/ui/index.js';
 import { post } from '../../lib/api.js';
-import { describe, rebuildJobs, singlePageBooks } from '../../lib/logic.js';
+import { chapterName, describe, rebuildJobs, singlePageBooks } from '../../lib/logic.js';
 import { S } from '../../lib/store.js';
 import { fmtDate, fmtSize, num, plural } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
 import { current, notifyJobsChanged, reloadCurrent } from './store.js';
 
 function bookTitle(b, chapters) {
-  if (b.kind === 'chapitre') return `Chapitre ${b.chapters[0]}`;
+  if (b.kind === 'chapitre') return chapterName(b.chapters[0]);
   if (b.kind === 'regroupement') return b.chapters.length ? `Livre personnalisé · ${describe(chapters, b.chapters)}` : 'Livre personnalisé';
   return b.name;
 }

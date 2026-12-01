@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Checkbox, Input, OptionList, Panel, Segmented, StatusText } from '../../components/ui/index.js';
 import { api, post } from '../../lib/api.js';
-import { buildPlan, describe, planText } from '../../lib/logic.js';
+import { buildPlan, describe, planText, unitNoun } from '../../lib/logic.js';
 import { S, savePrefs } from '../../lib/store.js';
 import { plural } from '../../lib/util.js';
 import { shortOf } from '../../state/app.js';
@@ -34,12 +34,12 @@ function Fieldset({ legend, hint, children }) {
 
 /** Résumé de ce qui sera créé (texte, répartition par source, avertissements). */
 function summarize(cur, form, list, gp) {
-  const n = list.length, m = gp ? Object.values(gp.plan).reduce((t, l) => t + l.length, 0) : n, size = Math.floor(Number(form.size));
-  if (!n) return { m, text: 'Sélectionnez au moins un chapitre pour voir le résumé.', warn: '' };
+  const noun = unitNoun(list), n = list.length, m = gp ? Object.values(gp.plan).reduce((t, l) => t + l.length, 0) : n, size = Math.floor(Number(form.size));
+  if (!n) return { m, text: 'Sélectionnez au moins un chapitre ou un volume pour voir le résumé.', warn: '' };
   const k = gp ? Object.keys(gp.plan).length : 1;
   let group;
   if (!m) group = 'aucun fichier';
-  else if (form.grouping === 'chapitre') group = plural(m, 'fichier', 'fichiers') + ' (un par chapitre)';
+  else if (form.grouping === 'chapitre') group = plural(m, 'fichier', 'fichiers') + ` (un par ${noun[0]})`;
   else if (form.grouping === 'ensemble') group = k > 1 ? `${k} livres (un par source)` : '1 livre';
   else if (!validSize(size)) return { m, text: 'Indiquez un nombre de chapitres par livre entre 1 et 1000.', warn: 'Le regroupement par livres n’est pas valide.' };
   else if (gp) { const books = Object.values(gp.plan).reduce((t, l) => t + Math.ceil(l.length / size), 0); group = books === 1 ? '1 livre' : `${books} livres de ${size} chapitres au plus (par source)`; }
@@ -48,8 +48,8 @@ function summarize(cur, form, list, gp) {
   const done = list.filter(c => stateOf(c).state === 'telecharge').length;
   const check = list.filter(c => ['incertain', 'erreur', 'interrompu'].includes(stateOf(c).state)).length;
   const bits = [];
-  if (done && !gp) bits.push(`${plural(done, 'chapitre sélectionné est déjà téléchargé', 'chapitres sélectionnés sont déjà téléchargés')} : les fichiers existants seront conservés, pas recréés.`);
-  if (check) bits.push(`${plural(check, 'chapitre est', 'chapitres sont')} à vérifier (erreur, interruption ou état incertain).`);
+  if (done && !gp) bits.push(`${plural(done, `${noun[0]} sélectionné est déjà téléchargé`, `${noun[1]} sélectionnés sont déjà téléchargés`)} : les fichiers existants seront conservés, pas recréés.`);
+  if (check) bits.push(`${plural(check, `${noun[0]} est`, `${noun[1]} sont`)} à vérifier (erreur, interruption ou état incertain).`);
   return { m, text: `${cur.title} · ${describe(cur.chapters, list)} · ${form.lecture} · ${fmt} · ${group}`, warn: bits.join(' ') };
 }
 
@@ -85,7 +85,7 @@ export function DownloadPanel() {
 
   const submit = e => { e.preventDefault(); return launch(list); };
   async function launch(list) {
-    if (!list.length) { setStatus('Sélectionnez au moins un chapitre.'); return; }
+    if (!list.length) { setStatus('Sélectionnez au moins un chapitre ou un volume.'); return; }
     const size = Math.floor(Number(form.size));
     if (form.grouping === 'lots' && !validSize(size)) { setStatus('Nombre de chapitres par livre invalide.'); return; }
     setBusy(true); setStatus('Envoi…');
@@ -106,7 +106,7 @@ export function DownloadPanel() {
   return (
     <Panel as="form" class="dl" aria-labelledby="h-dl" onSubmit={submit}>
       <h2 id="h-dl">Télécharger</h2>
-      <p class="dl__count" role="status">{list.length ? `${plural(list.length, 'chapitre sélectionné', 'chapitres sélectionnés')} : ${describe(cur.chapters, list)}.` : 'Aucun chapitre sélectionné. Cochez des chapitres dans la liste.'}</p>
+      <p class="dl__count" role="status">{list.length ? `${plural(list.length, `${unitNoun(list)[0]} sélectionné`, `${unitNoun(list)[1]} sélectionnés`)} : ${describe(cur.chapters, list)}.` : 'Aucun élément sélectionné. Cochez des chapitres ou des volumes dans la liste.'}</p>
       {cur.group && (
         <Fieldset legend="Source préférée" hint="Un chapitre absent de cette source est pris sur l’autre.">
           <Segmented name="preferred" value={cur.preferred} onChange={choosePreferred}
@@ -146,7 +146,7 @@ export function DownloadPanel() {
       <div class="dl__launch">
         <StatusText>{status}</StatusText>
         <Button type="submit" size="lg" block disabled={busy}>
-          {!list.length ? 'Lancer le téléchargement' : sum.m ? `Lancer le téléchargement (${plural(sum.m, 'chapitre', 'chapitres')})` : 'Aucun chapitre à télécharger'}
+          {!list.length ? 'Lancer le téléchargement' : sum.m ? `Lancer le téléchargement (${plural(sum.m, unitNoun(list)[0], unitNoun(list)[1])})` : 'Rien à télécharger'}
         </Button>
       </div>
       <p class="dl__hint">Aucun fichier existant n’est supprimé ni remplacé : un livre déjà présent est conservé.</p>

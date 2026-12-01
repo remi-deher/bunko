@@ -18,9 +18,17 @@ Les séries peuvent être rangées dans plusieurs dossiers, chacun correspondant
 
 ## Recherche
 
-L’interface interroge chaque source séparément (`GET /api/search/mangas-origines`, `GET /api/search/epsilonsoft` et `GET /api/search/mangadex` et `GET /api/search/sushiscan`) et affiche les résultats dès leur arrivée. Mangas Origines utilise une requête HTTP. Pour EpsilonSoft, Bunko ouvre la bibliothèque dans le navigateur et reprend les correspondances du site par titre, auteur ou artiste. Par exemple, chercher « Da Wul » permet de trouver *Dungeon Reset*. Si Cloudflare refuse l’accès ou si les résultats ne se chargent pas à temps, la colonne EpsilonSoft affiche une erreur. MangaDex passe par son API officielle : seules les séries qui ont encore des chapitres français hébergés par le site sont proposées, et les chapitres à lien externe ou planifiés sont ignorés. Sushi-Scan est lu en HTTP simple ; son catalogue mêle chapitres et volumes (tomes entiers), et seuls les chapitres sont gérés, car les numéros de volumes entreraient en collision avec ceux des chapitres.
+L’interface interroge chaque source séparément (`GET /api/search/mangas-origines`, `GET /api/search/epsilonsoft` et `GET /api/search/mangadex` et `GET /api/search/sushiscan`) et affiche les résultats dès leur arrivée. Mangas Origines utilise une requête HTTP. Pour EpsilonSoft, Bunko ouvre la bibliothèque dans le navigateur et reprend les correspondances du site par titre, auteur ou artiste. Par exemple, chercher « Da Wul » permet de trouver *Dungeon Reset*. Si Cloudflare refuse l’accès ou si les résultats ne se chargent pas à temps, la colonne EpsilonSoft affiche une erreur. MangaDex passe par son API officielle : seules les séries qui ont encore des chapitres français hébergés par le site sont proposées, et les chapitres à lien externe ou planifiés sont ignorés.
 
 À l’ouverture de « Découvrir », `POST /api/search/warmup` prépare le navigateur en arrière-plan. Le processus garde la session ouverte entre les recherches et se ferme après 10 minutes d’inactivité (`BUNKO_SEARCH_IDLE`, en secondes). Bunko conserve les recherches réussies en mémoire pendant 5 minutes. Relancer la même requête depuis l’interface les rafraîchit.
+
+### Volumes
+
+Certaines séries ne sont publiées qu'en **volumes** (tomes entiers), parfois à côté de chapitres : c'est le cas de la plupart des séries de Sushi-Scan et de quelques-unes de Mangas Origines. Sur la fiche, les volumes sont séparés des chapitres : une section **Volumes** en premier (s'il y en a), sous forme de rail de tuiles qui défile horizontalement, puis la section **Chapitres** en liste. Le bouton « Afficher tout » (visible quand le rail déborde) déploie les volumes en grille ; « Réduire » le replie. Un volume se sélectionne, se télécharge et se lit comme un chapitre : un fichier `volume-003.cbz` par volume, un livre par entrée avec l'option « Un fichier par chapitre ».
+
+Chaque section a ses propres boutons « Tout », « Nouveaux » et « Aucun », qui n'agissent que sur elle : un volume contient des chapitres, et tout cocher dans les deux télécharge le contenu en double. La plage (« 1-20 ») ne porte que sur les chapitres. Les filtres par état et par numéro valent pour les deux sections. Le même volume exposé par deux sources se regroupe comme un chapitre.
+
+En interne, le volume 3 est rangé parmi les chapitres de sa série sous le numéro 10003 (`VOLUME_BASE + 3`, voir [Ajouter une source](sources.md#volumes)) ; c'est ce numéro qu'on retrouve dans l'API (`chapters`, `states`, `books[].chapters`). Pour une source qui expose des volumes, un chapitre numéroté 10000 ou plus serait donc ignoré.
 
 ### Recréer un livre
 

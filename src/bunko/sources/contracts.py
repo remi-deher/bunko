@@ -7,6 +7,7 @@ from typing import NotRequired, Protocol, TypedDict, runtime_checkable
 
 ProgressCallback = Callable[..., None]
 DiscoveryMap = dict[Decimal, str]
+VolumeMap = dict[Decimal, str]  # numéro de volume (tome) → adresse de sa page de lecture
 
 
 class SearchHit(TypedDict):
@@ -31,6 +32,19 @@ class HttpImageSource(Protocol):
     """Source dont un chapitre est une page HTML listant directement ses adresses d'images."""
 
     def chapter_image_urls(self, page: str, content: bytes) -> list[str]: ...
+
+
+@runtime_checkable
+class VolumeCapableSource(Protocol):
+    """Source dont une série publie aussi des volumes (tomes entiers), en plus ou à la place de chapitres.
+
+    La source n'expose que les numéros réels de ses volumes : c'est l'application (`sources.discover`) qui les range
+    parmi les chapitres sous une clé qui ne peut pas heurter un numéro de chapitre. Une page de volume est une page de
+    lecture comme celle d'un chapitre : elle se télécharge par le même protocole (`HttpImageSource`,
+    `CustomChapterDownloader`). `Source.discover` d'une telle source renvoie les seuls chapitres, éventuellement aucun si
+    la série n'a que des volumes ; elle ne lève une erreur que si la série n'a ni chapitre ni volume."""
+
+    def discover_volumes(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> VolumeMap: ...
 
 
 @runtime_checkable

@@ -4,16 +4,24 @@ import hashlib
 import re
 from decimal import Decimal
 
+from bunko.naming import is_volume, volume_key, volume_number
+
 
 def chapter_label(number):
+    """Nom de fichier d'un chapitre (« chapitre-010-5 ») ou d'un volume (« volume-003 », clé `bunko.naming.volume_key`)."""
+    prefix = 'chapitre'
+    if is_volume(number):
+        prefix, number = 'volume', volume_number(number)
     whole, dot, fraction = format(number, 'f').partition('.')
-    return f'chapitre-{int(whole):03d}' + (f'-{fraction}' if dot else '')
+    return f'{prefix}-{int(whole):03d}' + (f'-{fraction}' if dot else '')
 
 
 def label_number(label):
-    """Numéro lisible d'un nom de chapitre : « chapitre-010-5 » → « 10.5 »."""
-    whole, _, fraction = label.removeprefix('chapitre-').partition('-')
-    return (whole.lstrip('0') or '0') + ('.' + fraction if fraction else '')
+    """Numéro (clé) d'un nom de chapitre ou de volume : « chapitre-010-5 » → « 10.5 », « volume-003 » → « 10003 »."""
+    volume = label.startswith('volume-')
+    whole, _, fraction = label.removeprefix('chapitre-').removeprefix('volume-').partition('-')
+    number = (whole.lstrip('0') or '0') + ('.' + fraction if fraction else '')
+    return format(volume_key(Decimal(number)), 'f') if volume else number
 
 
 def explicit_selection_numbers(selection):

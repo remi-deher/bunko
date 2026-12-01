@@ -38,6 +38,20 @@
 .chapters__list { max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .chapters__none { padding: var(--space-4); font-size: var(--text-sm); }
 
+/* Sections : volumes (rail) puis chapitres (liste) */
+.chapters__section { display: grid; gap: var(--space-3); min-width: 0; }
+.chapters__sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.chapters__sub h3 { font-size: var(--text-lg); }
+.chapters__sub .chapters__tools { margin-left: auto; }
+
+/* Volume : tuile du rail */
+.chap--tile { flex-direction: column; align-items: stretch; gap: var(--space-2); min-height: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); content-visibility: visible; }
+.chap--tile:last-child { border-bottom: 1px solid var(--line); }
+.chap--tile.chap--checked { border-color: var(--brand); }
+.chap--tile .chap__label { flex-wrap: wrap; min-height: 0; padding-block: var(--space-1); }
+.chap--tile .chap__label .badge { margin-left: 0; }
+.chap--tile .chap__tools { flex-wrap: wrap; margin-top: auto; }
+
 .chap { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 52px; }
 .chap:last-child { border-bottom: 0; }
 .chap:hover { background: var(--surface-2); }

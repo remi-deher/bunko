@@ -14,7 +14,7 @@ from bunko.config import library_root, series_override
 
 from . import register
 from .base import Source, safe_cover
-from .contracts import DiscoveryMap, SearchHit, SeriesMeta, empty_meta
+from .contracts import DiscoveryMap, SearchHit, SeriesMeta, VolumeMap, empty_meta
 
 BASE = 'https://mangas-origines.fr'
 IMAGE_PATH = '/wp-content/uploads/WP-manga/data/'
@@ -175,11 +175,15 @@ class ImageParser(HTMLParser):
 
 
 class ChapterParser(HTMLParser):
+    """Liens de la page d'une série : chapitres (`chapitre-N`, `chapitre-N-M`, préfixe `z-` accepté), volumes (`volume-N`)
+    et, en dernier recours, parties décimales écrites avec un tiret bas (`chapitre-404_1` = 404.1)."""
+
     def __init__(self, series_url):
         super().__init__(convert_charrefs=True)
         self.series_url = series_url
         self.chapters = {}
-        self.volumes = 0
+        self.volumes = {}
+        self.underscored = {}
 
     def handle_starttag(self, tag, attrs):
         if tag.lower() != 'a':
@@ -189,18 +193,27 @@ class ChapterParser(HTMLParser):
         if parsed.scheme not in ('http', 'https') or parsed.hostname != series.hostname:
             return
         # Certaines séries préfixent leurs chapitres de « z- » (« z-chapitre-380 »), les rangeant après leurs volumes.
-        match = re.fullmatch(re.escape(series.path) + r'(?:z-)?chapitre-(\d+)(?:[.-](\d+))?/?', parsed.path, re.I)
-        if not match:
-            if re.fullmatch(re.escape(series.path) + r'volume-\d+/?', parsed.path, re.I):
-                self.volumes += 1
-            return
-        whole, fraction = match.groups()
-        number = Decimal(whole + ('.' + fraction if fraction else ''))
-        # Refuse les variantes numériques ambiguës au lieu de mélanger deux chapitres.
+        base = re.escape(series.path)
         clean = f'{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip("/")}/'
-        if number in self.chapters and self.chapters[number] != clean:
-            raise RuntimeError(f'plusieurs URL trouvées pour le chapitre {number}')
-        self.chapters[number] = clean
+        for pattern, target in (
+            (r'(?:z-)?chapitre-(\d+)(?:[.-](\d+))?', self.chapters),
+            (r'volume-(\d+)(?:[.-](\d+))?', self.volumes),
+            (r'(?:z-)?chapitre-(\d+)(?:_(\d+))', self.underscored),
+        ):
+            match = re.fullmatch(base + pattern + r'/?', parsed.path, re.I)
+            if match:
+                whole, fraction = match.groups()
+                number = Decimal(whole + ('.' + fraction if fraction else ''))
+                # Refuse les variantes numériques ambiguës au lieu de mélanger deux chapitres.
+                if number in target and target[number] != clean:
+                    raise RuntimeError(f'plusieurs URL trouvées pour le numéro {number}')
+                target[number] = clean
+                return
+
+    def result(self):
+        """(chapitres, volumes) ; une partie en tiret bas n'est retenue que si le même numéro n'existe pas déjà."""
+        chapters = {**{n: u for n, u in self.underscored.items() if n not in self.chapters}, **self.chapters}
+        return chapters, self.volumes
 
 
 class MangasOrigines(Source):
@@ -258,21 +271,26 @@ class MangasOrigines(Source):
         except Exception:
             return empty_meta()
 
+    def _listing(self, series_url: str, pause: float) -> tuple[DiscoveryMap, VolumeMap]:
+        if series_url not in self._series_cache:
+            content, content_type = http.fetch(series_url)
+            time.sleep(pause)
+            if content_type not in ('text/html', 'application/xhtml+xml'):
+                raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
+            listing = ChapterParser(series_url)
+            listing.feed(content.decode('utf-8', errors='replace'))
+            chapters, volumes = listing.result()
+            if not chapters and not volumes:
+                raise RuntimeError('aucun chapitre ni volume trouvé sur la page de la série')
+            self._series_cache[series_url] = (chapters, volumes)
+        chapters, volumes = self._series_cache[series_url]
+        return chapters.copy(), volumes.copy()
+
     def discover(self, series_url: str, pause: float = 0, progress=None) -> DiscoveryMap:
-        if series_url in self._series_cache:
-            return self._series_cache[series_url].copy()
-        content, content_type = http.fetch(series_url)
-        time.sleep(pause)
-        if content_type not in ('text/html', 'application/xhtml+xml'):
-            raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
-        listing = ChapterParser(series_url)
-        listing.feed(content.decode('utf-8', errors='replace'))
-        if not listing.chapters:
-            if listing.volumes:
-                raise RuntimeError('cette série n’est publiée qu’en volumes sur Mangas Origines, ce que Bunko ne gère pas')
-            raise RuntimeError('aucun chapitre trouvé sur la page de la série')
-        self._series_cache[series_url] = listing.chapters.copy()
-        return listing.chapters
+        return self._listing(series_url, pause)[0]  # vide pour une série qui n'a que des volumes
+
+    def discover_volumes(self, series_url: str, pause: float = 0, progress=None) -> VolumeMap:
+        return self._listing(series_url, pause)[1]
 
     def chapter_image_urls(self, page: str, content: bytes) -> list[str]:
         text = content.decode('utf-8', errors='replace')

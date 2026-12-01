@@ -14,17 +14,48 @@ export function parseRange(text) {
   });
 }
 
-// Texte court d'une liste de chapitres, regroupés en plages selon l'ordre `chapters` de la fiche.
+// Un volume (tome entier) est rangé parmi les chapitres de sa série sous VOLUME_BASE + son numéro (le volume 3 est « 10003 »).
+// La même constante est dans bunko/naming.py (un test vérifie qu'elles concordent). Le calcul se fait sur le texte, pas en flottant.
+export const VOLUME_BASE = 10000;
+export const isVolume = n => Number(n) >= VOLUME_BASE;
+export function chapterNumber(n) {
+  if (!isVolume(n)) return String(n);
+  const [whole, fraction] = String(n).split('.');
+  return String(Number(whole) - VOLUME_BASE) + (fraction ? '.' + fraction : '');
+}
+export const chapterName = n => (isVolume(n) ? 'Volume ' : 'Chapitre ') + chapterNumber(n); // « Chapitre 12 », « Volume 3 »
+export const lowerName = n => chapterName(n).toLowerCase();
+
+// Sépare les chapitres d'une fiche en volumes (tomes entiers) et chapitres, chacun dans l'ordre de la fiche.
+export const splitUnits = list => ({ volumes: list.filter(isVolume), chapters: list.filter(n => !isVolume(n)) });
+
+// Filtre par numéro de la fiche : « 3 » retrouve le chapitre 3, 30, 31… ou le volume 3, 30… (jamais la clé interne 10003).
+export const matchesNumber = (n, text) => !text || chapterNumber(n).startsWith(text);
+
+// Mot qui convient à une liste : chapitres seuls, volumes seuls, ou un mélange.
+export function unitNoun(list) {
+  const volumes = list.filter(isVolume).length;
+  if (!volumes) return ['chapitre', 'chapitres'];
+  return volumes === list.length ? ['volume', 'volumes'] : ['élément', 'éléments'];
+}
+
+// Texte court d'une liste de chapitres et de volumes, regroupés en plages selon l'ordre `chapters` de la fiche :
+// « chapitres 1 à 5, 8 », « volumes 1 à 3 », « volumes 1 à 2 et chapitre 375 ». Une plage ne franchit jamais la frontière
+// entre volumes et chapitres : chaque type a sa propre phrase.
 export function describe(chapters, list) {
   const order = new Map(chapters.map((n, i) => [n, i]));
-  const sorted = [...list].sort((a, b) => order.get(a) - order.get(b));
-  const runs = [];
-  for (const n of sorted) {
-    const last = runs[runs.length - 1];
-    if (last && order.get(n) === order.get(last[1]) + 1) last[1] = n; else runs.push([n, n]);
-  }
-  const txt = runs.slice(0, 4).map(([a, b]) => a === b ? a : `${a} à ${b}`).join(', ') + (runs.length > 4 ? ` … (${runs.length} plages)` : '');
-  return (list.length === 1 ? 'chapitre ' : 'chapitres ') + txt;
+  const part = (items, one, many) => {
+    if (!items.length) return '';
+    const sorted = [...items].sort((a, b) => order.get(a) - order.get(b)), runs = [];
+    for (const n of sorted) {
+      const last = runs[runs.length - 1];
+      if (last && order.get(n) === order.get(last[1]) + 1) last[1] = n; else runs.push([n, n]);
+    }
+    const txt = runs.slice(0, 4).map(([a, b]) => a === b ? chapterNumber(a) : `${chapterNumber(a)} à ${chapterNumber(b)}`).join(', ') + (runs.length > 4 ? ` … (${runs.length} plages)` : '');
+    return (items.length === 1 ? one : many) + ' ' + txt;
+  };
+  const { volumes, chapters: plain } = splitUnits(list);
+  return [part(volumes, 'volume', 'volumes'), part(plain, 'chapitre', 'chapitres')].filter(Boolean).join(' et ');
 }
 
 // Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi,

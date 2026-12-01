@@ -5,6 +5,7 @@ import re
 import shutil
 import stat
 import zipfile
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from bunko.download.images import IMG_EXT
 from bunko.download.selection import chapter_label
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
-from bunko.naming import clean_title, legacy_slug_title, num, slug_title
+from bunko.naming import clean_title, legacy_slug_title, num, slug_title, volume_key
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover, remove_cached_cover
@@ -230,10 +231,13 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
             'size': size,
             'modified': modified,
         }
-        m = re.fullmatch(r'chapitre-(\d+)(?:-(\d+))?', stem)
+        m = re.fullmatch(r'(chapitre|volume)-(\d+)(?:-(\d+))?', stem)
         if m:
-            first = m.group(1).lstrip('0') or '0'
-            g.update(kind=BookKind.CHAPTER, chapters=[first if not m.group(2) else f'{first}.{m.group(2)}'])
+            first = m.group(2).lstrip('0') or '0'
+            number = first if not m.group(3) else f'{first}.{m.group(3)}'
+            if m.group(1) == 'volume':
+                number = format(volume_key(Decimal(number)), 'f')
+            g.update(kind=BookKind.CHAPTER, chapters=[number])
             cbz = next((directory / n for n, fmt, _ in files if fmt == 'cbz'), None)
             if cbz is not None and cbz.is_file() and not cbz.is_symlink():
                 st = cbz.stat()

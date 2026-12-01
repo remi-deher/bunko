@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary,
+  VOLUME_BASE, activeLibraryId, buildPlan, chapterName, chapterNumber, describe, isVolume, lowerName, matchesNumber, splitUnits, unitNoun, folderName, followLabel, followSummary,
   groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
   quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, singlePageBooks, splitQuiet,
 } from '../../frontend/src/lib/logic.js';
@@ -255,4 +255,42 @@ test('rebuildJobs regroupe par fiche et par format, sans créer de format absent
     { url: 'https://autre/serie/', format: 'cbz', chapters: ['9'] },
   ]);
   assert.deepEqual(rebuildJobs([], 'x'), []);
+});
+
+test('un volume se nomme et se décrit comme tel, sans arrondi flottant', () => {
+  assert.equal(VOLUME_BASE, 10000);
+  assert.equal(chapterName('12'), 'Chapitre 12');
+  assert.equal(chapterName('10003'), 'Volume 3');
+  assert.equal(chapterName('10002.1'), 'Volume 2.1');
+  assert.equal(lowerName('10003'), 'volume 3');
+  assert.equal(chapterNumber('10042'), '42');
+  assert.equal(isVolume('9999.5'), false);
+  assert.deepEqual(unitNoun(['1', '2']), ['chapitre', 'chapitres']);
+  assert.deepEqual(unitNoun(['10001', '10002']), ['volume', 'volumes']);
+  assert.deepEqual(unitNoun(['1', '10001']), ['élément', 'éléments']);
+});
+
+test('describe nomme les volumes et les chapitres, chacun dans sa propre phrase', () => {
+  const all = ['1', '2', '3', '10001', '10002'];
+  assert.equal(describe(all, ['10001', '10002']), 'volumes 1 à 2');
+  assert.equal(describe(all, ['10002']), 'volume 2');
+  assert.equal(describe(all, ['1', '2', '3']), 'chapitres 1 à 3');
+  assert.equal(describe(all, ['3', '10001']), 'volume 1 et chapitre 3', 'jamais de plage à cheval sur les deux');
+  assert.equal(describe(all, ['1', '2', '10001', '10002']), 'volumes 1 à 2 et chapitres 1 à 2');
+});
+
+test('splitUnits sépare volumes et chapitres en gardant l’ordre de la fiche', () => {
+  assert.deepEqual(splitUnits(['1', '2', '10001', '10002']), { volumes: ['10001', '10002'], chapters: ['1', '2'] });
+  assert.deepEqual(splitUnits(['10003', '10001']), { volumes: ['10003', '10001'], chapters: [] });
+  assert.deepEqual(splitUnits([]), { volumes: [], chapters: [] });
+});
+
+test('matchesNumber filtre sur le numéro affiché, jamais sur la clé interne d’un volume', () => {
+  assert.equal(matchesNumber('10003', '3'), true);
+  assert.equal(matchesNumber('10003', '10003'), false);
+  assert.equal(matchesNumber('10030', '3'), true);
+  assert.equal(matchesNumber('30', '3'), true);
+  assert.equal(matchesNumber('4', '3'), false);
+  assert.equal(matchesNumber('12.5', '12'), true);
+  assert.equal(matchesNumber('7', ''), true);
 });

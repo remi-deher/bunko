@@ -10,6 +10,15 @@ test('jobSummary résume la sélection et les réglages', () => {
     '4 chapitres (1 à 4) · webtoon · CBZ et PDF · livres de 10 chapitres');
 });
 
+test('jobSummary nomme les volumes, seuls ou mêlés à des chapitres', () => {
+  const row = selection => ({ selection, lecture: 'manga', format: 'cbz', grouping: 'chapitre' });
+  assert.equal(jobSummary(row('10001,10002')), 'volumes 1, 2 · manga · CBZ · un fichier par chapitre');
+  assert.equal(jobSummary(row('10001')), 'volume 1 · manga · CBZ · un fichier par chapitre');
+  assert.equal(jobSummary(row('10001,10002,10003,10004')), '4 volumes (1 à 4) · manga · CBZ · un fichier par chapitre');
+  assert.equal(jobSummary(row('375,10001')), 'volume 1 et chapitre 375 · manga · CBZ · un fichier par chapitre');
+  assert.equal(jobSummary(row('374,375,376,10001')), '4 éléments (chapitre 374 à volume 1) · manga · CBZ · un fichier par chapitre');
+});
+
 test('lastError garde la dernière ligne d’erreur du journal', () => {
   assert.equal(lastError({ detail: 'début\nErreur réseau\nsuite\nImpossible d’écrire\n' }), 'Impossible d’écrire');
   assert.equal(lastError({ detail: 'tout va bien' }), '');

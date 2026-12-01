@@ -1,6 +1,7 @@
 import { Button, MediaCard, ProgressBar, StatusBadge, Tag, TagList } from '../../components/ui/index.js';
 import { libRows } from '../../state/app.js';
 import { seriesLink } from '../../state/router.js';
+import { chapterNumber, isVolume } from '../../lib/logic.js';
 import { plural } from '../../lib/util.js';
 import { STATUS, etaText, fractionOf, hourOf, jobSummary, lastError } from './format.js';
 import { jobAction } from './jobs.js';
@@ -24,7 +25,7 @@ export function RunCard({ row, compact }) {
         {frac === null
           ? <span>Préparation…</span>
           : <>
-            <span>Chapitre <b>{p.chapter}</b> ({Math.min(p.started, row.chapter_count)} sur {row.chapter_count}){p.image ? ` · image ${p.image}/${p.images}` : ''}</span>
+            <span>{isVolume(p.chapter) ? 'Volume' : 'Chapitre'} <b>{chapterNumber(p.chapter)}</b> ({Math.min(p.started, row.chapter_count)} sur {row.chapter_count}){p.image ? ` · image ${p.image}/${p.images}` : ''}</span>
             <span><b>{pct} %</b>{eta && ' · ' + eta}</span>
           </>}
       </div>
