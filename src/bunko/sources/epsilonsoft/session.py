@@ -7,7 +7,7 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 from bunko.browser.session import BrowserSession
-from bunko.readers import save_canvas_pages, wait_for_canvas_group
+from bunko.readers import save_canvas_pages, save_decoded_images, wait_for_canvas_group
 
 
 class EpsilonSession:
@@ -123,7 +123,15 @@ class EpsilonSession:
         raise RuntimeError('limite de pagination atteinte')
 
     def capture(self, url, folder, limit=None, progress=None):
+        """Lit les fichiers déchiffrés avant qu'ils soient dessinés sur le canevas.
+
+        Le canevas est volontairement marqué illisible. Si aucun fichier n'est intercepté, on revient
+        à la capture du canevas."""
+        self.browser.arm_decoded_images()
         self.navigate(url)
+        images = self.browser.collect_decoded_images(limit=limit)
+        if images:
+            return save_decoded_images(folder, images, progress)
         time.sleep(6)
         height = 2400
         self.browser.set_viewport(1280, height)

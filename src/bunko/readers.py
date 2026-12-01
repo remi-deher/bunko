@@ -28,6 +28,11 @@ def save_canvas_pages(browser, folder, nodes, viewport_height=2400, progress=Non
     return save_pages(folder, nodes, read_canvas, extensions=('.png',), progress=progress)
 
 
+def save_decoded_images(folder, images, progress=None):
+    """Enregistre des planches déjà obtenues sous forme d'octets, dans l'ordre donné."""
+    return save_pages(folder, images, lambda image: image, progress=progress)
+
+
 def dom_image_urls(browser, selector, timeout=20):
     """Lit les URL HTTP de balises img en ordre DOM, pour un lecteur à liste fixe."""
     collection = f'document.querySelectorAll({json.dumps(selector)})'
