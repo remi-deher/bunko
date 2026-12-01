@@ -14,7 +14,7 @@ Beaucoup de sites refusent une image demandée sans `Referer`, ou avec le `User-
 - `user_agent` : agent imposé par le site (MangaDex refuse ceux qui imitent un navigateur), `None` pour celui du projet.
 - `image_referer(url, page)` : Referer envoyé, par défaut la page qui contient l'image, sinon l'accueil du site. À surcharger si un site veut autre chose.
 
-Une source n'a donc plus à appeler `http.fetch` pour une image, ni à connaître les autres sources. `http.fetch` n'a plus de cas particulier par site.
+Les couvertures distantes sont affichées par le proxy `GET /api/cover/<clé>` (voir [Utilisation](utilisation.md)) : `covers.proxy_url` convertit l'adresse fournie par une source en clé, et seules les adresses d'un domaine d'images de source reçoivent une clé. Une source n'a donc plus à appeler `http.fetch` pour une image, ni à connaître les autres sources. `http.fetch` n'a plus de cas particulier par site.
 
 ### Volumes
 

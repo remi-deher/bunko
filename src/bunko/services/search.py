@@ -9,6 +9,7 @@ from bunko import sources
 from bunko.browser.client import BrowserWorker
 from bunko.cache import TTLCache
 from bunko.errors import InvalidInputError, NotFoundError
+from bunko.services import covers
 from bunko.services import lookup as lookup_service
 
 WORKERS: dict[str, BrowserWorker] = {x.id: BrowserWorker(x) for x in sources.all() if x.needs_browser}
@@ -91,7 +92,7 @@ def search_one(source: str, q: str, fresh: bool = False) -> dict[str, Any]:
         'name': src.name,
         'ok': True,
         'count': len(results),
-        'results': results,
+        'results': [{**r, 'cover': covers.proxy_url(r['cover'])} if r.get('cover') else r for r in results],
         'error': None,
         'cached': cached,
         'ms': int((time.monotonic() - t) * 1000),

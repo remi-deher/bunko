@@ -4,7 +4,9 @@ import hashlib
 import io
 import logging
 import re
+import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -27,6 +29,10 @@ REMOTE_TTL = 14 * 86400  # secondes
 REMOTE_MAX_FILES = 600
 FAILURE_TTL = 300  # une couverture qui vient d'échouer n'est pas redemandée pendant 5 minutes
 _failures: dict[str, float] = {}
+COVER_KEY_RE = re.compile(r'[0-9a-f]{32}')
+KNOWN_MAX = 4000  # couvertures fournies par les sources et encore récupérables (les plus anciennes partent d'abord)
+_known: OrderedDict[str, str] = OrderedDict()
+_known_lock = threading.Lock()
 
 
 def _encode_thumbnail(data: bytes) -> bytes:
@@ -86,16 +92,34 @@ def resolve_cover_file(name: str) -> Path:
     return p
 
 
-def remote_cover(url: str) -> Path:
-    """Miniature WebP d'une couverture distante, récupérée par le serveur avec les en-têtes que la source impose.
-    Seuls les domaines d'images des sources sont servis (le proxy n'est pas ouvert) ; la copie est gardée 14 jours."""
-    if sources.for_image_url(url) is None:
+def proxy_url(url: str | None) -> str | None:
+    """Adresse à donner à l'interface pour une couverture distante : `/api/cover/<clé>`. La clé désigne une couverture qu'une
+    source vient elle-même de fournir ; la requête ne contient donc jamais d'adresse à télécharger. Une adresse qu'aucune
+    source ne sert (ou déjà locale) est rendue telle quelle."""
+    if not url or url.startswith('/') or sources.for_image_url(url) is None:
+        return url
+    key = hashlib.sha256(url.encode()).hexdigest()[:32]
+    with _known_lock:
+        _known[key] = url
+        _known.move_to_end(key)
+        while len(_known) > KNOWN_MAX:
+            _known.popitem(last=False)
+    return f'/api/cover/{key}'
+
+
+def remote_cover(key: str) -> Path:
+    """Miniature WebP d'une couverture distante désignée par sa clé, récupérée par le serveur avec les en-têtes que la
+    source impose, et gardée 14 jours. Une copie encore fraîche est servie même après un redémarrage."""
+    if not COVER_KEY_RE.fullmatch(key):
         raise NotFoundError('Couverture introuvable.')
-    name = hashlib.sha256(url.encode()).hexdigest()[:32] + '.webp'
-    path = REMOTE / name
+    path = REMOTE / f'{key}.webp'
     now = time.time()
     if path.is_file() and not path.is_symlink() and now - path.stat().st_mtime < REMOTE_TTL:
         return path
+    with _known_lock:
+        url = _known.get(key)
+    if url is None:
+        raise NotFoundError('Couverture introuvable.')
     if now - _failures.get(url, 0) < FAILURE_TTL:
         raise SourceUnavailableError('Couverture indisponible.')
     try:

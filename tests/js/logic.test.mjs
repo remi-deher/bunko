@@ -7,7 +7,7 @@ import {
   groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
   quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, singlePageBooks, splitQuiet,
 } from '../../frontend/src/lib/logic.js';
-import { coverSrc, fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
+import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
 
 test('plural accorde le mot au nombre', () => {
   assert.equal(plural(0, 'chapitre', 'chapitres'), '0 chapitre');
@@ -293,11 +293,4 @@ test('matchesNumber filtre sur le numéro affiché, jamais sur la clé interne d
   assert.equal(matchesNumber('4', '3'), false);
   assert.equal(matchesNumber('12.5', '12'), true);
   assert.equal(matchesNumber('7', ''), true);
-});
-
-test('coverSrc fait passer les couvertures distantes par le serveur et laisse les locales', () => {
-  assert.equal(coverSrc('https://sushiscan.net/a b.jpg?ver=1'), '/api/cover?url=https%3A%2F%2Fsushiscan.net%2Fa%20b.jpg%3Fver%3D1');
-  assert.equal(coverSrc('/api/covers/abc-1234.webp'), '/api/covers/abc-1234.webp');
-  assert.equal(coverSrc(null), null);
-  assert.equal(coverSrc(''), '');
 });
