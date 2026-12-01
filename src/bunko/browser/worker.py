@@ -6,6 +6,8 @@ import json
 import os
 import signal
 import sys
+import threading
+from collections.abc import Callable
 from typing import Any
 
 from bunko import sources
@@ -49,9 +51,27 @@ def search(q: str) -> dict[str, Any]:
     return {'results': results, 'errors': errors, 'sources': list(status.values())}
 
 
+def chapter_listing(
+    owner: Any, url: str, progress_fn: Callable[..., None], stop: Callable[[], bool] | None = None
+) -> dict[str, Any]:
+    """Liste des chapitres d'une série, dans le navigateur déjà ouvert de cette source."""
+    url, slug = sources.series_url_and_slug(url)
+    progress_fn(phase='open')
+    found = owner.discover(url, progress=progress_fn, stop=stop)
+    progress_fn(phase='finish')
+    return {
+        'url': url,
+        'slug': slug,
+        'chapters': [canon_chapter(x) for x in sorted(found)],
+        **meta(url),
+        'urls': {canon_chapter(k): v for k, v in found.items()},
+    }
+
+
 def serve(source_id: str) -> None:
-    """Processus persistant d'une source à navigateur : le navigateur déjà chaud sert plusieurs recherches.
-    Entrée : une ligne JSON {"id","cmd":"search|warm","q"} ; sortie : une ligne RESULT:{"id",...}.
+    """Processus persistant d'une source à navigateur : le navigateur déjà chaud sert recherche, aperçu et chapitres.
+    Entrée : une ligne JSON {"id","cmd":"search|warm|capture|chapters|cancel","q"} ; sortie : RESULT et PROGRESS.
+    `cancel` interrompt la liste de chapitres en cours sans fermer le navigateur.
     Se termine seul après IDLE secondes sans demande (le navigateur est alors fermé)."""
     import select
 
@@ -59,33 +79,70 @@ def serve(source_id: str) -> None:
     if owner is None:
         raise SystemExit('source inconnue : ' + source_id)
     idle = int(os.environ.get('BUNKO_SEARCH_IDLE', '600'))
+    busy = threading.Lock()
+    gate = threading.Lock()
+    cancelled: dict[str, int | None] = {'id': None}
 
     def reply(**kw: Any) -> None:
         emit_ipc(RESULT_PREFIX, kw, file=_out)
 
+    def run(req: dict[str, Any]) -> None:
+        rid = req.get('id')
+
+        def step(**kw: Any) -> None:
+            emit_ipc(PROGRESS_PREFIX, {'id': rid, **kw}, file=_out)
+
+        def stopped() -> bool:
+            with gate:
+                return cancelled['id'] == rid
+
+        failed: Exception | None = None
+        out: dict[str, Any] = {'results': []}
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                cmd = req.get('cmd')
+                if cmd == 'warm':
+                    owner.warm()
+                elif cmd == 'capture':
+                    args = json.loads(req['q'])
+                    out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}  # type: ignore[attr-defined]
+                elif cmd == 'chapters':
+                    out = {'results': [chapter_listing(owner, req['q'], step, stopped)]}
+                else:
+                    out = {'results': owner.search(req['q'])}
+        except Exception as e:
+            failed = e
+        with gate:
+            if cancelled['id'] == rid:
+                cancelled['id'] = None
+        busy.release()
+        if failed is not None:
+            reply(id=rid, error=str(failed))
+        else:
+            reply(id=rid, **out)
+
     reply(id=0, ready=True)
     while True:
-        r, _, _ = select.select([sys.stdin], [], [], idle)
-        if not r:
+        ready, _, _ = select.select([sys.stdin], [], [], 1 if busy.locked() else idle)
+        if not ready:
+            if busy.locked():
+                continue
             return
         line = sys.stdin.readline()
         if not line:
             return
         try:
             req = json.loads(line)
-            rid = req.get('id')
         except ValueError:
             continue
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                if req.get('cmd') == 'warm':
-                    owner.warm()
-                    out = {'results': []}
-                else:
-                    out = {'results': owner.search(req['q'])}
-            reply(id=rid, **out)
-        except Exception as e:
-            reply(id=rid, error=str(e))
+        if req.get('cmd') == 'cancel':
+            with gate:
+                cancelled['id'] = req.get('target')
+            continue
+        if not busy.acquire(blocking=False):
+            reply(id=req.get('id'), error='navigateur occupé')
+            continue
+        threading.Thread(target=run, args=(req,), daemon=True).start()
 
 
 if __name__ == '__main__':

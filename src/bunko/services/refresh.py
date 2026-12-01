@@ -64,6 +64,18 @@ def refresh_view(st: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _persistent_browser(url: str) -> Any:
+    """Navigateur déjà chaud de la source, ou None (script de test, source HTTP)."""
+    if lookup_service.has_custom_lookup():
+        return None
+    source = sources.for_url(url)
+    if source is None or not source.needs_browser:
+        return None
+    from bunko.services.search import WORKERS
+
+    return WORKERS.get(source.id)
+
+
 def run_refresh(st: dict[str, Any]) -> None:
     url = st['url']
     err_lines: list[str] = []
@@ -85,25 +97,39 @@ def run_refresh(st: dict[str, Any]) -> None:
 
     final_view: dict[str, Any] | None = None
     try:
-        run = run_json_worker(
-            [*lookup_service.worker_cmd(), 'chapters', url],
-            timeout=TOTAL_TIMEOUT,
-            on_spawn=on_spawn,
-            on_progress=on_progress,
-        )
-        err_lines = run.stderr
-        with rlock:
-            if st['cancelled']:
-                return
-        if run.timed_out:
-            raise RuntimeError(f'La source n’a pas répondu en {TOTAL_TIMEOUT} secondes.')
-        if run.result is None:
-            raise RuntimeError('La source ne répond pas ou le navigateur hors écran a échoué.')
-        if run.result.get('error'):
-            raise RuntimeError(run.result['error'])
+        worker = _persistent_browser(url)
+        if worker is not None:
+            # Même Chrome que la recherche : le cookie Cloudflare est déjà là, pas de second navigateur.
+            with rlock:
+                st['worker'] = worker
+            rows = worker.call('chapters', url, timeout=TOTAL_TIMEOUT, on_progress=on_progress)
+            with rlock:
+                if st['cancelled']:
+                    return
+            if not rows:
+                raise RuntimeError('La source ne répond pas ou le navigateur hors écran a échoué.')
+            result = rows[0]
+        else:
+            run = run_json_worker(
+                [*lookup_service.worker_cmd(), 'chapters', url],
+                timeout=TOTAL_TIMEOUT,
+                on_spawn=on_spawn,
+                on_progress=on_progress,
+            )
+            err_lines = run.stderr
+            with rlock:
+                if st['cancelled']:
+                    return
+            if run.timed_out:
+                raise RuntimeError(f'La source n’a pas répondu en {TOTAL_TIMEOUT} secondes.')
+            if run.result is None:
+                raise RuntimeError('La source ne répond pas ou le navigateur hors écran a échoué.')
+            if run.result.get('error'):
+                raise RuntimeError(run.result['error'])
+            result = run.result
         _, slug = sources.series_url_and_slug(url)
         is_new = not is_registered(url)
-        added = save_series(url, slug, st['title'], run.result)
+        added = save_series(url, slug, st['title'], result)
         if is_new and st.get('library_id') is not None:
             libraries.assign_series(url, st['library_id'])
         for hook in after_save:
@@ -190,13 +216,17 @@ def cancel_refresh(rid: int) -> dict[str, Any]:
     with rlock:
         st = _get(rid)
         proc = None
+        worker = None
         if st['status'] == RefreshStatus.RUNNING:
             st['cancelled'] = True
             st['status'] = RefreshStatus.CANCELLED
             st['ended'] = time.time()
             proc = st['proc']
+            worker = st.get('worker')
             cancelled_now = True
         view = refresh_view(st)
+    if worker is not None:
+        worker.cancel()
     if proc:
         stop_proc(proc)
     if cancelled_now:
@@ -214,6 +244,7 @@ def stop_all() -> None:
     """Arrête toute actualisation en cours lors de l'extinction du serveur."""
     with rlock:
         procs = []
+        workers = []
         for st in REFRESH.values():
             if st['status'] == RefreshStatus.RUNNING:
                 st['cancelled'] = True
@@ -221,5 +252,9 @@ def stop_all() -> None:
                 st['ended'] = time.time()
                 if st['proc']:
                     procs.append(st['proc'])
+                if st.get('worker') is not None:
+                    workers.append(st['worker'])
+    for worker in workers:
+        worker.cancel()
     for proc in procs:
         stop_proc(proc)

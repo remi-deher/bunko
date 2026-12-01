@@ -85,7 +85,7 @@ export function chapterReaderRequest(chapter) {
     return { kind: 'images', name: chapter, chapter, url: state.owner_url };
   }
   const preview = previewOf(chapter);
-  return preview ? { kind: 'preview', name: chapter, chapter, url: preview.url } : null;
+  return preview ? { kind: 'preview', name: chapter, chapter, url: preview.url, source: preview.source } : null;
 }
 
 export function neighbour(d) {

@@ -88,6 +88,13 @@ class T(unittest.TestCase):
         self.assertEqual(s.browser.navigations, 1)
         self.assertNotIn('https://epsilonsoft.to/serie/x', s._chapter_lists)
 
+    def test_stop_interrupts_without_waiting_out_the_challenge(self):
+        s, c = make(challenge_for=50)
+        with self.assertRaisesRegex(RuntimeError, 'annulée'):
+            s.discover('https://epsilonsoft.to/serie/x', stop=lambda: True)
+        self.assertEqual(c.t, 0)
+        self.assertEqual(s.browser.navigations, 1)
+
     def test_explicit_refusal_stops_immediately(self):
         s, c = make(denied=True)
         with self.assertRaises(RuntimeError) as cm:

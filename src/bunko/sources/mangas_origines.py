@@ -202,8 +202,20 @@ class MangasOrigines(Source):
 
     def search(self, q: str) -> list[SearchHit]:
         content, _ = http.fetch(BASE + '/?' + urlencode({'s': q, 'post_type': 'wp-manga'}), retries=2)
+        text = content.decode('utf-8', 'replace')
         p = Parser()
-        p.feed(content.decode('utf-8', 'replace'))
+        p.feed(text)
+        # Un résultat unique redirige vers la fiche de la série : pas de carte, mais la page donne titre et couverture.
+        canonical = re.search(r'<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)', text)
+        parsed = self.parse_url(urlparse(canonical.group(1))) if canonical else None
+        if parsed:
+            page = MetaParser()
+            page.feed(text)
+            title = page.title()
+            if title and q.casefold() in title.casefold():
+                p.links.setdefault(parsed[0], title)
+            if page.meta.get('og:image'):
+                p.covers.setdefault(parsed[0], page.meta['og:image'])
         hits: list[SearchHit] = []
         for u, name in p.links.items():
             if q.casefold() not in name.casefold():

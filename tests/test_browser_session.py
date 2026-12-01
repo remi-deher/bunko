@@ -120,6 +120,41 @@ class TestBrowserSession(unittest.TestCase):
                 with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': value}, clear=True):
                     self.assertEqual(browser.acquire_profile(), (None, None))
 
+    def test_each_source_keeps_its_own_profile(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(browser, 'DATA', Path(tmp)):
+            with patch.dict(os.environ, {}, clear=True):
+                epsilon, epsilon_lock = browser.acquire_profile('epsilonsoft')
+                other, other_lock = browser.acquire_profile('autre-site')
+                busy, busy_lock = browser.acquire_profile('epsilonsoft')
+            self.assertEqual(epsilon, Path(tmp) / 'browser-profile' / 'epsilonsoft')
+            self.assertEqual(other, Path(tmp) / 'browser-profile' / 'autre-site')
+            self.assertIsNone(busy)
+            self.assertIsNone(busy_lock)
+            epsilon_lock.close()
+            other_lock.close()
+            with patch.dict(os.environ, {}, clear=True):
+                again, again_lock = browser.acquire_profile('epsilonsoft')
+            self.assertEqual(again, epsilon)
+            again_lock.close()
+
+    def test_legacy_shared_profile_becomes_the_epsilon_profile(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'browser-profile'
+            root.mkdir()
+            (root / 'Local State').write_text('{}')
+            (root / 'Default').mkdir()
+            with patch.object(browser, 'DATA', Path(tmp)), patch.dict(os.environ, {}, clear=True):
+                path, lock = browser.acquire_profile('autre-site')
+            self.assertEqual(path, root / 'autre-site')
+            self.assertTrue((root / 'epsilonsoft' / 'Local State').is_file())
+            self.assertTrue((root / 'epsilonsoft' / 'Default').is_dir())
+            self.assertFalse((root / 'Local State').exists())
+            lock.close()
+
     def test_unwritable_profile_falls_back_to_a_temporary_one(self):
         with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': '/proc/nope/profile'}, clear=True):
             self.assertEqual(browser.acquire_profile(), (None, None))

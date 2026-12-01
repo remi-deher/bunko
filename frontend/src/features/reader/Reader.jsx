@@ -120,7 +120,7 @@ export function Reader() {
   const activeBookmark = bookmarks.find(mark => mark.page === r.page);
   const sourceUrl = r?.info?.source_url || (chap && cur?.urls?.[chap]);
   const title = req ? req.title || (chap ? `${cur?.title} · chapitre ${chap}` : cur?.title) : '';
-  const note = !r ? '' : !r.info && !r.error ? 'Chargement…' : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
+  const note = !r ? '' : !r.info && !r.error ? (r.req.kind === 'preview' && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
     : r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
 
   return (

@@ -17,6 +17,7 @@ from bunko.api.app import app
 from bunko.browser.client import BrowserWorker
 from bunko import http
 from bunko.naming import slug_title
+from unittest.mock import patch
 from bunko.services import library, refresh, search as search_service
 from bunko.services import lookup as lookup_service
 
@@ -266,7 +267,14 @@ class ZReader(unittest.TestCase):
             'urls': {'1': E + '/chapter/chapitre-1'},
         }
         self.c.post('/api/series', json={'url': E})
-        self.assertEqual(self.c.get('/api/reader/info', params={'url': E, 'kind': 'preview', 'name': '1'}).status_code, 501)
+
+        class Down:  # navigateur d'EpsilonSoft indisponible : l'aperçu échoue proprement, sans lancer de vrai navigateur
+            def call(self, *a, **k):
+                raise RuntimeError('navigateur indisponible')
+
+        with patch.dict(search_service.WORKERS, {'epsilonsoft': Down()}):
+            r = self.c.get('/api/reader/info', params={'url': E, 'kind': 'preview', 'name': '1'})
+        self.assertEqual(r.status_code, 502)
 
 
 class ZRefresh(unittest.TestCase):
@@ -498,7 +506,7 @@ class ZSearch(unittest.TestCase):
         self.assertEqual([x['id'] for x in d], ['mangas-origines', 'epsilonsoft'])
         self.assertEqual(
             {x['id']: (x['short'], x['needs_browser'], x['can_preview']) for x in d},
-            {'mangas-origines': ('MO', False, True), 'epsilonsoft': ('EPS', True, False)},
+            {'mangas-origines': ('MO', False, True), 'epsilonsoft': ('EPS', True, True)},
         )
 
     def test_validation(self):

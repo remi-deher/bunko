@@ -1,9 +1,12 @@
 """Visionneuse : pages de livres CBZ, images enregistrées et aperçus de chapitres non téléchargés."""
 
+import hashlib
 import json
 import logging
 import re
+import shutil
 import threading
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import OrderedDict
@@ -16,6 +19,7 @@ from urllib.parse import urlencode
 
 from bunko import db, http, sources
 from bunko.cache import TTLCache
+from bunko.config import DATA
 from bunko.contracts import NUM_RE, ReadKind
 from bunko.db import connect
 from bunko.download.images import IMG_EXT, image_extension
@@ -34,6 +38,12 @@ from bunko.services.library import book_formats, canon, source_of
 logger = logging.getLogger(__name__)
 
 PREVIEW: TTLCache[tuple[str, str], tuple[str, list[str]]] = TTLCache(ttl=900, maxsize=20)
+# Aperçus par capture (sources à navigateur) : planches enregistrées temporairement, une seule capture à la fois.
+PREVIEW_DIR = DATA / 'preview-cache'
+PREVIEW_KEEP = 8  # dossiers conservés
+PREVIEW_MAX_AGE = 2 * 3600
+PREVIEW_CAPTURE_TIMEOUT = 240
+_CAPTURE_LOCK = threading.Lock()
 _ZIP_POOL: OrderedDict[tuple[str, int, int], tuple[zipfile.ZipFile, threading.Lock]] = OrderedDict()
 _ZIP_POOL_LOCK = threading.Lock()
 _ZIP_POOL_MAX = 8
@@ -115,8 +125,58 @@ def cbz_info(path: Path) -> tuple[list[str], bool, list[dict[str, Any]]]:
     return list(names), rtl, [dict(m) for m in marks]
 
 
+def _prune_preview_cache(keep: Path) -> None:
+    """Supprime les anciens aperçus capturés (trop vieux, ou au-delà des plus récents)."""
+    try:
+        dirs = sorted(
+            (d for d in PREVIEW_DIR.iterdir() if d.is_dir() and d != keep), key=lambda d: d.stat().st_mtime, reverse=True
+        )
+    except OSError:
+        return
+    now = time.time()
+    for i, d in enumerate(dirs):
+        if i >= PREVIEW_KEEP - 1 or now - d.stat().st_mtime > PREVIEW_MAX_AGE:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _captured_files(folder: Path) -> list[str]:
+    return (
+        [str(p) for p in sorted((x for x in folder.iterdir() if _is_image(x)), key=lambda x: natural(x.name))]
+        if folder.is_dir()
+        else []
+    )
+
+
+def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
+    """Planches d'un chapitre lues par le navigateur de la source (EpsilonSoft), gardées en cache temporaire."""
+    from bunko.services import search  # navigateur persistant de la source, partagé avec la recherche
+
+    folder = PREVIEW_DIR / hashlib.sha1(f'{url}|{chapter}'.encode()).hexdigest()[:20]
+    with _CAPTURE_LOCK:
+        files = _captured_files(folder)
+        if files:
+            folder.touch()
+            return files
+        PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+        _prune_preview_cache(folder)
+        shutil.rmtree(folder, ignore_errors=True)
+        try:
+            search.WORKERS[src.id].call(
+                'capture', json.dumps({'page': page, 'folder': str(folder)}), timeout=PREVIEW_CAPTURE_TIMEOUT
+            )
+        except RuntimeError as e:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise SourceUnavailableError(str(e))
+        files = _captured_files(folder)
+        if not files:
+            shutil.rmtree(folder, ignore_errors=True)
+    if not files:
+        raise SourceUnavailableError('Aucune image trouvée sur la page du chapitre.')
+    return files
+
+
 def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
-    """Adresses d'images d'un chapitre non téléchargé (Mangas Origines seulement)."""
+    """Images d'un chapitre non téléchargé : adresses (Mangas Origines) ou fichiers capturés (EpsilonSoft)."""
     src = source_of(url)
     if not src.can_preview:
         raise UnsupportedCapabilityError(
@@ -130,10 +190,13 @@ def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
     page = (json.loads(row['chapter_urls'] or '{}') if row else {}).get(chapter)
     if not page:
         raise NotFoundError('Adresse du chapitre inconnue : actualisez la liste des chapitres.')
-    try:
-        images = src.preview_images(page)
-    except RuntimeError as e:
-        raise SourceUnavailableError(str(e))
+    if hasattr(src, 'preview_capture'):
+        images = _capture_preview(src, url, chapter, page)
+    else:
+        try:
+            images = src.preview_images(page)
+        except RuntimeError as e:
+            raise SourceUnavailableError(str(e))
     if not images:
         raise SourceUnavailableError('Aucune image trouvée sur la page du chapitre.')
     PREVIEW.set((url, chapter), (page, images))
@@ -254,10 +317,16 @@ def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     page, imgs = preview_pages(url, name)
     if i >= len(imgs):
         raise NotFoundError('Page introuvable.')
-    try:
-        data, _ = http.fetch(imgs[i], referer=page)
-    except RuntimeError as e:
-        raise SourceUnavailableError(str(e))
+    if hasattr(source_of(url), 'preview_capture'):  # fichier capturé, pas une adresse
+        try:
+            data = Path(imgs[i]).read_bytes()
+        except OSError:
+            raise NotFoundError('Aperçu expiré : rouvrez le chapitre.')
+    else:
+        try:
+            data, _ = http.fetch(imgs[i], referer=page)
+        except RuntimeError as e:
+            raise SourceUnavailableError(str(e))
     ext = image_extension(data)
     if not ext:
         raise SourceUnavailableError("La source n'a pas renvoyé une image.")

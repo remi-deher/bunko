@@ -4,6 +4,7 @@ import re
 import time
 from decimal import Decimal
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from bunko.sources import register
@@ -121,6 +122,7 @@ class EpsilonSoft(Source):
     order = 1
     needs_browser = True
     failure_cooldown = True
+    can_preview = True  # par capture dans le navigateur (voir `preview_capture`), pas par adresses d'images
 
     def parse_url(self, parsed):
         match = re.fullmatch(r'/serie/([a-zA-Z0-9-]+)/?', parsed.path)
@@ -134,7 +136,9 @@ class EpsilonSoft(Source):
         url = BASE + '/library'
         if query is not None:
             url += '?' + urlencode({'search': query})
-        session.browser.navigate(url, timeout=max(timeout, 60), cloudflare=True)
+        # Session déjà passée : un simple chargement. Sinon, le contournement Cloudflare (lent) une fois.
+        used_bypass = getattr(session, 'cleared', False) is not True
+        session.browser.navigate(url, timeout=timeout if not used_bypass else max(timeout, 60), cloudflare=used_bypass)
         end = time.monotonic() + timeout
         while True:
             try:
@@ -149,9 +153,17 @@ class EpsilonSoft(Source):
                 and parse_qs(address.query).get('search') == ([query] if query is not None else None)
             )
             kind = session.classify(state.get('text', '')) if on_library and not state.get('app') else 'loading'
+            if kind == 'challenge' and not used_bypass:
+                session.cleared = False
+                used_bypass = True
+                session.browser.navigate(url, timeout=max(timeout, 60), cloudflare=True)
+                end = time.monotonic() + timeout
+                continue
             if kind == 'denied':
+                session.cleared = False
                 raise RuntimeError('Cloudflare a refusé l’accès à la bibliothèque EpsilonSoft.')
             if on_library and state.get('app'):
+                session.cleared = True
                 if query is None:
                     return []
                 if state.get('failed'):
@@ -175,6 +187,7 @@ class EpsilonSoft(Source):
                 if results or state.get('empty'):
                     return list(results.values())
             if time.monotonic() >= end:
+                session.cleared = False
                 if kind == 'challenge':
                     raise RuntimeError('La vérification Cloudflare empêche l’accès à la bibliothèque EpsilonSoft.')
                 raise RuntimeError('La bibliothèque EpsilonSoft n’a pas chargé ses résultats à temps.')
@@ -201,9 +214,9 @@ class EpsilonSoft(Source):
         except Exception:
             return {'cover': None, 'title': None}
 
-    def discover(self, series_url, pause=0, progress=None):
+    def discover(self, series_url, pause=0, progress=None, stop=None):
         try:
-            return _session().discover(series_url, progress=progress)
+            return _session().discover(series_url, progress=progress, stop=stop)
         except Exception as exc:
             raise RuntimeError(f'découverte EpsilonSoft impossible : {exc}') from exc
 
@@ -212,6 +225,13 @@ class EpsilonSoft(Source):
             return _session().capture(page, root / label, progress=progress)
         except Exception as exc:
             raise RuntimeError(f'lecture EpsilonSoft impossible : {exc}') from exc
+
+    def preview_capture(self, page, folder):
+        """Enregistre les planches du chapitre (fichiers déchiffrés) dans `folder` pour l'aperçu ; renvoie leur nombre."""
+        try:
+            return len(_session().capture(page, Path(folder)))
+        except Exception as exc:
+            raise RuntimeError(f'aperçu EpsilonSoft impossible : {exc}') from exc
 
     def chapter_image_urls(self, page, content):
         return epsilon_images(content)
