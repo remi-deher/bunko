@@ -79,8 +79,12 @@ export function DownloadPanel() {
     } catch (err) { setStatus(err.message); }
   }
 
-  async function submit(e) {
-    e.preventDefault();
+  // Fiche unifiée : chapitres encore absents de toutes les sources, pris sur la source préférée avec repli sur l'autre.
+  const missing = cur.group ? cur.chapters.filter(c => stateOf(c).state === 'aucun') : [];
+  const missingPlan = missing.length ? buildPlan(cur, missing, stateOf, { redo: false, shortOf }) : null;
+
+  const submit = e => { e.preventDefault(); return launch(list); };
+  async function launch(list) {
     if (!list.length) { setStatus('Sélectionnez au moins un chapitre.'); return; }
     const size = Math.floor(Number(form.size));
     if (form.grouping === 'lots' && !validSize(size)) { setStatus('Nombre de chapitres par livre invalide.'); return; }
@@ -108,6 +112,14 @@ export function DownloadPanel() {
           <Segmented name="preferred" value={cur.preferred} onChange={choosePreferred}
             options={members.map(m => ({ value: m.url, label: m.source, title: plural(m.chapters, 'chapitre', 'chapitres') }))} />
         </Fieldset>
+      )}
+      {missingPlan && (
+        <div class="dl__missing">
+          <Button variant="secondary" block disabled={busy} onClick={() => launch(missing)}>
+            Télécharger les {plural(missing.length, 'chapitre manquant', 'chapitres manquants')}
+          </Button>
+          <small class="dl__hint">{planText(missingPlan)}. Réglages ci-dessous.</small>
+        </div>
       )}
       <Fieldset legend="Sens de lecture" hint="Webtoon : défilement vertical · Manga : pages, de droite à gauche">
         <Segmented name="lecture" value={form.lecture} onChange={v => update('lecture', v)} options={LECTURE} />

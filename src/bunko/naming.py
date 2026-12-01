@@ -25,3 +25,15 @@ def num(value):
         return Decimal(value)
     except Exception:
         return Decimal(-1)
+
+
+def canon_chapter(value):
+    """Libellé canonique d'un numéro de chapitre : « 012 », « 12.0 » et « 12.00 » donnent « 12 » ; « 12.50 » donne « 12.5 ».
+    Un libellé qui n'est pas un nombre est renvoyé tel quel. Deux sources unifient leurs chapitres sur ce libellé."""
+    try:
+        d = Decimal(str(value).strip().replace(',', '.'))
+    except Exception:
+        return str(value)
+    if not d.is_finite():
+        return str(value)
+    return format(d.normalize(), 'f') if d else '0'

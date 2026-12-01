@@ -16,6 +16,10 @@ export function fmtSize(n) {
 export const fmtDate = t => new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 export const num = x => Number(x);
 
-// Deux fiches sont « la même série » si leurs titres sont identiques à la casse, aux accents et à la ponctuation près.
-// « Ma série » et « Ma série (Remake) » restent donc deux séries distinctes.
-export const titleKey = t => norm(t).replace(/[^a-z0-9]+/g, ' ').trim();
+// Clé de comparaison des titres : seule une clé identique fait proposer « Même série ? ». Aucune similarité floue.
+// Ignorés : casse, accents, ponctuation, article initial (« The », « Le », « La », « Les », « L’ ») et mentions de langue ou de format
+// entre parenthèses ou crochets (« (VF) », « [Manga] »...). Toute autre mention reste distinctive : « Ma série » et
+// « Ma série (Remake) » sont deux séries, tout comme un titre avec un sous-titre en plus.
+const TAGS = /[([]\s*(?:manga|manhwa|manhua|webtoon|vf|vostfr|vo|fr|scan|scans)\s*[)\]]/g;
+const ARTICLE = /^(?:l['’]|(?:the|le|la|les)\s+)/;
+export const titleKey = t => norm(t).replace(TAGS, ' ').trim().replace(ARTICLE, '').replace(/[^a-z0-9]+/g, ' ').trim();

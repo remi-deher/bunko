@@ -184,6 +184,7 @@ class GroupDetailOut(BaseModel):
     title: str
     url: str
     preferred: str
+    order: list[str] = Field(default_factory=list)
     source: str
     cover: str | None = None
     chapters: list[str]
