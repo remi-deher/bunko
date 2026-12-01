@@ -13,6 +13,7 @@ os.environ.setdefault('MANGA_DATA', str(Path(TMP) / 'data'))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from bunko import db
+from bunko.errors import InvalidInputError
 from bunko.naming import canon_chapter
 from bunko.services import groups, jobs
 
@@ -89,6 +90,26 @@ class GroupUnion(unittest.TestCase):
         plan, _, _ = jobs.plan_group_download(gid, ['1', '2'], c3, [])
         self.assertEqual(plan, {c3: ['2'], b: ['1']})
 
+    def test_read_source_is_remembered_validated_and_cleared(self):
+        a, b = 'https://mangas-origines.fr/oeuvre/rs-a/', 'https://epsilonsoft.to/serie/rs-b'
+        other = 'https://mangas-origines.fr/oeuvre/rs-x/'
+        with db.connect() as c:
+            db.save_chapters(c, a, 'rs-a', 'Lire', ['1', '2'], None, None)
+            db.save_chapters(c, b, 'epsilonsoft:rs-b', 'Lire', ['1', '2'], None, None)
+            db.save_chapters(c, other, 'rs-x', 'Autre', ['1'], None, None)
+            gid = db.create_group(c, 'Lire', a)
+            db.assign_group(c, gid, [a, b])
+        self.assertIsNone(groups.group_detail(gid)['read_from'])
+        groups.set_read_source(gid, b)
+        d = groups.group_detail(gid)
+        self.assertEqual(d['read_from'], b)
+        self.assertEqual(set(d['by_source']['1']), {'Mangas Origines', 'EpsilonSoft'})
+        self.assertEqual(d['by_source']['1']['EpsilonSoft']['state'], 'aucun')
+        with self.assertRaises(InvalidInputError):
+            groups.set_read_source(gid, other)
+        groups.set_read_source(gid, None)
+        self.assertIsNone(groups.group_detail(gid)['read_from'])
+
 
 class Migration(unittest.TestCase):
     def test_database_from_1_1_gets_the_priority_column(self):
@@ -99,7 +120,10 @@ class Migration(unittest.TestCase):
         )
         c.execute('PRAGMA user_version = 1')
         db.ensure_schema(c)
-        self.assertIn('priority', [r['name'] for r in c.execute('PRAGMA table_info(series_groups)')])
+        cols = [r['name'] for r in c.execute('PRAGMA table_info(series_groups)')]
+        self.assertIn('priority', cols)
+        self.assertIn('read_from', cols)
+        self.assertEqual(c.execute('PRAGMA user_version').fetchone()[0], db.SCHEMA_VERSION)
 
 
 if __name__ == '__main__':

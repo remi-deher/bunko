@@ -22,7 +22,9 @@ const links = library ? Array.from(library.querySelectorAll('a[href]'))
         url: a.href,
         title: a.querySelector('h2, h3, h4')?.textContent.trim()
             || a.querySelector('img[alt]')?.alt.trim()
-            || a.getAttribute('aria-label') || a.innerText.trim()
+            || a.getAttribute('aria-label') || a.innerText.trim(),
+        cover: a.querySelector('img')?.src || null,
+        chapters: (/(\d+)\s*ch\b/i.exec(a.innerText) || [])[1] || null
     })) : [];
 return {
     url: location.href,
@@ -163,7 +165,13 @@ class EpsilonSoft(Source):
                     title = ' '.join(link['title'].split())
                     if parsed and title:
                         canonical, _ = parsed
-                        results.setdefault(canonical, {'url': canonical, 'title': title[:120], 'source': self.name})
+                        hit = {'url': canonical, 'title': title[:120], 'source': self.name}
+                        cover = safe_cover(link.get('cover'), canonical)
+                        if cover:
+                            hit['cover'] = cover
+                        if str(link.get('chapters') or '').isdigit():
+                            hit['chapters'] = int(link['chapters'])
+                        results.setdefault(canonical, hit)
                 if results or state.get('empty'):
                     return list(results.values())
             if time.monotonic() >= end:

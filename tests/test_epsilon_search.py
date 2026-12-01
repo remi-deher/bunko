@@ -37,6 +37,19 @@ class EpsilonSearch(unittest.TestCase):
             self.assertEqual(self.source.search('Da Wul'), [{'url': series, 'title': title, 'source': 'EpsilonSoft'}])
         self.browser.navigate.assert_called_once_with(self.url, timeout=60, cloudflare=True)
 
+    def test_cover_and_chapter_count_are_kept_when_the_card_has_them(self):
+        series = BASE + '/serie/overgeared'
+        links = [
+            {'url': series, 'title': 'Overgeared', 'cover': BASE + '/img/o.webp', 'chapters': '345'},
+            {'url': BASE + '/serie/overgeared-remake', 'title': 'Overgeared (Remake)', 'cover': None, 'chapters': None},
+        ]
+        self.browser.evaluate.side_effect = [self.state(url=BASE + '/library?search=Overgeared', links=links)]
+        with patch('bunko.sources.epsilonsoft.time.sleep'):
+            hits = {h['title']: h for h in self.source.search('Overgeared')}
+        self.assertEqual(hits['Overgeared']['cover'], BASE + '/img/o.webp')
+        self.assertEqual(hits['Overgeared']['chapters'], 345)
+        self.assertEqual(set(hits['Overgeared (Remake)']), {'url', 'title', 'source'})
+
     def test_explicit_empty_is_a_success(self):
         self.browser.evaluate.return_value = self.state(empty=True)
         self.assertEqual(self.source.search('Da Wul'), [])

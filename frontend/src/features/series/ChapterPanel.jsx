@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
-import { Alert, Button, FilterChips, Input, Panel, StatusBadge, StatusText } from '../../components/ui/index.js';
+import { Alert, Button, FilterChips, Input, Panel, Select, StatusBadge, StatusText } from '../../components/ui/index.js';
 import { parseRange } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { num, plural } from '../../lib/util.js';
 import { shortOf } from '../../state/app.js';
-import { chapterReaderRequest, openReader } from '../reader/reader.js';
+import { chapterReaderRequest, openReader, readOptions } from '../reader/reader.js';
 import { chapterCounts } from './SeriesHero.jsx';
 import { addToSelection, curProgress, curReadSet, current, freshList, selected, setSelection, stateOf, toggleChapter } from './store.js';
 
@@ -22,7 +22,8 @@ function matchesState(n, mode) {
 
 function ChapterRow({ n, checked, prog, read }) {
   const cur = current.value, st = stateOf(n), [label, tone] = STATE_LABEL[st.state] || ['', 'wait'];
-  const req = chapterReaderRequest(n);
+  const opts = readOptions(n), [pick, setPick] = useState('');
+  const req = (pick && opts.find(o => o.source === pick)) || chapterReaderRequest(n);
   const local = req?.kind !== 'preview';
   const formats = st.state === 'telecharge' && st.formats && st.formats.length ? ' ' + st.formats.map(f => f.toUpperCase()).join('+') : '';
   const src = cur.group && st.state === 'telecharge' && st.source ? ' · ' + shortOf(st.source) : '';
@@ -40,6 +41,10 @@ function ChapterRow({ n, checked, prog, read }) {
         {st.note && st.state !== 'telecharge' && <small class="sr-only">{st.note}</small>}
       </label>
       <span class="chap__tools">
+        {opts.length > 1 && (
+          <Select size="sm" class="chap__from" aria-label={`Lire le chapitre ${n} depuis`} value={pick || (req && req.source) || ''} onChange={e => setPick(e.currentTarget.value)}
+            options={opts.map(o => ({ value: o.source, label: `${shortOf(o.source)} · ${o.local ? 'téléchargé' : 'en ligne'}` }))} />
+        )}
         {req && <Button size="sm" data-reader aria-label={`${local ? 'Lire' : 'Aperçu du'} chapitre ${n}`} onClick={open}>{local ? 'Lire' : 'Aperçu'}</Button>}
         {cur.urls && cur.urls[n] && <Button variant="secondary" size="sm" iconOnly icon="external" class="chap__site" href={cur.urls[n]} target="_blank" rel="noopener noreferrer"
           title="Ouvrir le chapitre sur le site source" aria-label={`Chapitre ${n} sur le site source`} />}

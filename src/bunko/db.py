@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_series_library ON series(library_id);
 CREATE INDEX IF NOT EXISTS idx_series_group ON series(group_id);
 CREATE INDEX IF NOT EXISTS idx_series_follow_check ON series(follow, last_check);"""
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
@@ -56,6 +56,7 @@ ADDED_COLUMNS = (
     ('tracked_books', 'destination', 'TEXT'),
     ('series', 'library_id', 'INTEGER'),
     ('series_groups', 'priority', "TEXT NOT NULL DEFAULT '[]'"),
+    ('series_groups', 'read_from', 'TEXT'),
 )
 
 DEFAULT_LIBRARY_NAME = 'Bibliothèque'
@@ -303,6 +304,11 @@ def set_group_preferred(c, gid, url):
         prior = []
     order = [url] + [u for u in [*old, *prior] if u != url]
     c.execute('UPDATE series_groups SET preferred=?,priority=? WHERE id=?', (url, json.dumps(list(dict.fromkeys(order))), gid))
+
+
+def set_group_read_from(c, gid, url):
+    """Source choisie pour la lecture (None : automatique)."""
+    c.execute('UPDATE series_groups SET read_from=? WHERE id=?', (url, gid))
 
 
 def replace_group_preferred(c, gid, old_url, new_url):

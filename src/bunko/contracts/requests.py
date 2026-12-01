@@ -54,6 +54,10 @@ class PreferredIn(BaseModel):
     url: str
 
 
+class ReadSourceIn(BaseModel):
+    url: str | None = None  # None : choix automatique
+
+
 class MemberIn(BaseModel):
     url: str
 

@@ -40,7 +40,7 @@ export function AskHost() {
         {!req?.info && <Button variant="secondary" onClick={() => finish(false)}>Annuler</Button>}
         <Button type="submit" variant={req?.danger ? 'danger' : 'primary'}>{req?.ok || 'Confirmer'}</Button>
       </>}>
-      {req?.text && <p>{req.text}</p>}
+      {req?.text && <p style={{ whiteSpace: 'pre-line' }}>{req.text}</p>}
       {req?.options && (
         <Field label={req.label} for="ask-select">
           <Select id="ask-select" value={value} onChange={e => setValue(e.currentTarget.value)} options={req.options} class="select--full" />

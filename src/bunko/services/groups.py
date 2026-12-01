@@ -115,6 +115,17 @@ def _canonical(m: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def set_read_source(gid: int, raw_url: str | None) -> dict[str, bool]:
+    """Source dont on lit les chapitres (téléchargés ou en aperçu) ; None : choix automatique."""
+    u = canon(raw_url) if raw_url else None
+    with connect() as c:
+        _require_group(c, gid)
+        if u is not None and not db.is_group_member(c, u, gid):
+            raise InvalidInputError('Cette fiche ne fait pas partie du groupe.')
+        db.set_group_read_from(c, gid, u)
+    return {'ok': True}
+
+
 def group_detail(gid: int) -> dict[str, Any]:
     """Fiche unifiée : même forme que series_detail (chapitres = union, états agrégés, livres de tous les membres)."""
     with connect() as c:
@@ -142,7 +153,12 @@ def group_detail(gid: int) -> dict[str, Any]:
             per[m['source']] = st['state']
             rank = STATE_RANK.index(st['state']) if st['state'] in STATE_RANK else len(STATE_RANK)
             owners.append((rank, len(owners), m, st))
-            by_source.setdefault(ch, {})[m['source']] = {'url': m['url'], 'chapter_url': m['urls'].get(ch)}
+            by_source.setdefault(ch, {})[m['source']] = {
+                'url': m['url'],
+                'chapter_url': m['urls'].get(ch),
+                'state': st['state'],
+                'book': st.get('book'),
+            }
             if ch not in chapter_urls and m['urls'].get(ch):
                 chapter_urls[ch] = m['urls'][ch]
         _, _, m, st = min(owners, key=lambda x: (x[0], x[1]))  # meilleur état ; à égalité, la source préférée
@@ -156,6 +172,7 @@ def group_detail(gid: int) -> dict[str, Any]:
         'url': first['url'],
         'preferred': pref,
         'order': order,
+        'read_from': g['read_from'] if g['read_from'] in urls else None,
         'source': ' + '.join(m['source'] for m in members),
         'cover': next((m['cover'] for m in members if m.get('cover')), None),
         'chapters': chapters,
