@@ -120,6 +120,55 @@ class TestBrowserSession(unittest.TestCase):
         with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': '/proc/nope/profile'}, clear=True):
             self.assertEqual(browser.acquire_profile(), (None, None))
 
+    def test_tall_canvas_is_captured_in_stitched_tiles(self):
+        import base64
+        from io import BytesIO
+        from types import SimpleNamespace
+
+        from PIL import Image
+
+        calls = []
+
+        def png(width, height, shade):
+            out = BytesIO()
+            Image.new('RGB', (width, height), (shade, shade, shade)).save(out, format='PNG')
+            return base64.b64encode(out.getvalue()).decode()
+
+        class Driver:
+            top = 0
+
+            def run_cdp_command(self, command):
+                return command()
+
+        driver = Driver()
+
+        def call_function_on(function, object_id, arguments, return_by_value):
+            def run():
+                driver.top = arguments[0].value
+                return SimpleNamespace(value={'x': 5, 'y': 1000 + driver.top}), None
+
+            return run
+
+        def capture_screenshot(format_, clip, from_surface, capture_beyond_viewport):
+            def run():
+                calls.append((clip.y, clip.width, clip.height))
+                return png(clip.width, clip.height, 40 + len(calls))
+
+            return run
+
+        cdp = SimpleNamespace(
+            runtime=SimpleNamespace(call_function_on=call_function_on, CallArgument=lambda value: SimpleNamespace(value=value)),
+            page=SimpleNamespace(Viewport=lambda **kw: SimpleNamespace(**kw), capture_screenshot=capture_screenshot),
+        )
+        session = browser.BrowserSession.__new__(browser.BrowserSession)
+        session.driver, session.cdp = driver, cdp
+        with patch.object(browser.time, 'sleep'):
+            raw = session._capture_tiles(SimpleNamespace(object_id='o'), {'w': 720, 'h': 4500}, viewport_height=2400)
+        self.assertEqual(calls, [(1000, 720, 2000), (3000, 720, 2000), (5000, 720, 500)])
+        with Image.open(BytesIO(raw)) as image:
+            self.assertEqual(image.size, (720, 4500))
+            self.assertEqual([image.getpixel((10, y))[0] for y in (0, 1999, 2000, 3999, 4000, 4499)], [41, 41, 42, 42, 43, 43])
+
     def test_software_gl_follows_the_gpu_when_unset(self):
         env = {k: v for k, v in os.environ.items() if k not in ('BUNKO_SOFTWARE_GL', 'BUNKO_CHROME_ARGS')}
         with patch.dict(os.environ, env, clear=True), patch.object(browser.Path, 'is_dir', return_value=False):

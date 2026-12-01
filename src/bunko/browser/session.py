@@ -64,6 +64,7 @@ def _use_wayland_display() -> None:
     botasaurus_config.is_docker = False
 
 
+MAX_VIEWPORT = 16000  # au-delà, une seule capture n'est plus fiable : on capture par tranches
 PROFILE_LOCKS = ('SingletonLock', 'SingletonCookie', 'SingletonSocket')
 
 
@@ -207,6 +208,40 @@ class BrowserSession:
         walk(root)
         return [group for group in groups if group]
 
+    def _capture_tiles(self, obj, size, viewport_height):
+        """Capture un canevas plus haut que la fenêtre : une tranche à la fois, assemblées en un PNG."""
+        width, height = round(size['w']), round(size['h'])
+        step = max(500, viewport_height - 400)
+        call_argument = self.cdp.runtime.CallArgument
+        page = Image.new('RGB', (width, height))
+        for top in range(0, height, step):
+            part = min(step, height - top)
+            result, error = self.driver.run_cdp_command(
+                self.cdp.runtime.call_function_on(
+                    'function(top){scrollBy(0,this.getBoundingClientRect().top+top-100);'
+                    'let r=this.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY+top}}',
+                    object_id=obj.object_id,
+                    arguments=[call_argument(value=top)],
+                    return_by_value=True,
+                )
+            )
+            if error or not result.value:
+                raise RuntimeError('Impossible de défiler jusqu’à la tranche à capturer')
+            time.sleep(0.3)
+            clip = self.cdp.page.Viewport(x=result.value['x'], y=result.value['y'], width=width, height=part, scale=1)
+            raw = base64.b64decode(
+                self.driver.run_cdp_command(
+                    self.cdp.page.capture_screenshot(format_='png', clip=clip, from_surface=True, capture_beyond_viewport=False)
+                )
+            )
+            with Image.open(BytesIO(raw)).convert('RGB') as tile:
+                if tile.size != (width, part):
+                    tile = tile.resize((width, part))
+                page.paste(tile, (0, top))
+        out = BytesIO()
+        page.save(out, format='PNG')
+        return out.getvalue()
+
     def capture_stable_canvas(self, node, viewport_height=2400, timeout=60):
         """Capture un canevas après chargement et stabilisation ; échoue si douteux."""
         obj = self.driver.run_cdp_command(self.cdp.dom.resolve_node(backend_node_id=node.backend_node_id))
@@ -239,26 +274,30 @@ class BrowserSession:
                 last = None
                 stable = 0
                 continue
-            if v['h'] + 200 > viewport_height:
+            tall = v['h'] + 200 > viewport_height
+            if tall and math.ceil(v['h'] + 300) <= MAX_VIEWPORT:
                 viewport_height = math.ceil(v['h'] + 300)
-                if viewport_height > 16000:
-                    raise RuntimeError('Page trop haute pour une capture fiable')
                 self.set_viewport(1280, viewport_height)
                 scroll()
                 last = None
                 stable = 0
                 continue
-            if v['top'] < -1 or v['bottom'] > v['view'] + 1:
+            if not tall and (v['top'] < -1 or v['bottom'] > v['view'] + 1):
                 scroll()
                 last = None
                 stable = 0
                 continue
-            clip = self.cdp.page.Viewport(x=v['x'], y=v['y'], width=v['w'], height=v['h'], scale=1)
-            raw = base64.b64decode(
-                self.driver.run_cdp_command(
-                    self.cdp.page.capture_screenshot(format_='png', clip=clip, from_surface=True, capture_beyond_viewport=False)
+            if tall:  # Trop haute pour une fenêtre (limite du navigateur) : capture par tranches.
+                raw = self._capture_tiles(obj, v, viewport_height)
+            else:
+                clip = self.cdp.page.Viewport(x=v['x'], y=v['y'], width=v['w'], height=v['h'], scale=1)
+                raw = base64.b64decode(
+                    self.driver.run_cdp_command(
+                        self.cdp.page.capture_screenshot(
+                            format_='png', clip=clip, from_surface=True, capture_beyond_viewport=False
+                        )
+                    )
                 )
-            )
             with Image.open(BytesIO(raw)).convert('RGB') as image:
                 points = [
                     image.getpixel((int(image.width * x), int(image.height * y)))
