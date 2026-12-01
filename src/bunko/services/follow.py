@@ -14,6 +14,7 @@ from typing import Any
 
 from bunko import db
 from bunko.contracts import EventType, FollowIn, FollowSettingsIn, JobIn, RefreshStatus
+from bunko.contracts.limits import FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS
 from bunko.db import connect
 from bunko.errors import ConflictError, CooldownError, InvalidInputError, NotFoundError
 from bunko.events import bus
@@ -29,10 +30,10 @@ SPACING = 120.0  # pause entre deux séries : le navigateur hors écran est lour
 POLL = 1.0
 MAX_FAILURES = 3  # échecs consécutifs avant d'abandonner jusqu'au prochain cycle
 BACKOFF = 300.0  # premier délai de réessai après un échec, doublé à chaque échec
-MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS = 1.0, 168.0
-DEFAULT_INTERVAL_HOURS = 6.0
-DEFAULT_MAX_CHAPTERS = 20  # au-delà, rien n'est téléchargé tout seul (liste republiée, erreur de la source…)
-MIN_MAX_CHAPTERS, MAX_MAX_CHAPTERS = 1, 200
+MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS = float(FOLLOW_INTERVAL_HOURS.min), float(FOLLOW_INTERVAL_HOURS.max)
+DEFAULT_INTERVAL_HOURS = float(FOLLOW_INTERVAL_HOURS.default)
+DEFAULT_MAX_CHAPTERS = FOLLOW_MAX_CHAPTERS.default  # au-delà, rien n'est téléchargé tout seul (liste republiée…)
+MIN_MAX_CHAPTERS, MAX_MAX_CHAPTERS = FOLLOW_MAX_CHAPTERS.min, FOLLOW_MAX_CHAPTERS.max
 ALERT_AFTER_CYCLES = 2  # cycles de vérification abandonnés de suite avant d'alerter
 NOTES: dict[str, str] = {}  # dernière issue du téléchargement automatique, par série
 

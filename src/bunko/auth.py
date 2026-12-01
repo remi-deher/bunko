@@ -22,11 +22,12 @@ from pathlib import Path
 from typing import Literal
 
 from bunko import config
+from bunko.contracts.limits import PASSWORD_LENGTH
 from bunko.errors import ConflictError, InvalidInputError
 
 COOKIE_NAME = 'bunko_session'
-MIN_PASSWORD_LENGTH = 8
-MAX_PASSWORD_LENGTH = 256
+MIN_PASSWORD_LENGTH = PASSWORD_LENGTH.min
+MAX_PASSWORD_LENGTH = PASSWORD_LENGTH.max
 HASH_FILE = '.password-hash'
 LEGACY_PASSWORD_FILE = '.password'  # ancien mot de passe généré, conservé en clair (abandonné)
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1

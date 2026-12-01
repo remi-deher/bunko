@@ -3,6 +3,7 @@
 from pydantic import BaseModel, Field
 
 from bunko.contracts.enums import Format, Grouping, Lecture, ReadKind
+from bunko.contracts.limits import BATCH_SIZE, FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS, PASSWORD_LENGTH, READER_PAGE
 
 NUM_RE = r'\d+(?:\.\d+)?'
 
@@ -69,7 +70,7 @@ class ProgressIn(BaseModel):
     name: str = Field(max_length=300)
     chapter: str | None = Field(default=None, pattern=NUM_RE)
     title: str | None = Field(default=None, max_length=300)
-    page: int = Field(default=0, ge=0, le=100000)
+    page: int = Field(default=0, ge=READER_PAGE.min, le=READER_PAGE.max)
 
 
 class SeenItemsIn(BaseModel):
@@ -81,7 +82,7 @@ class PrefsIn(BaseModel):
     lecture: Lecture
     format: Format
     grouping: Grouping
-    size: int = Field(default=10, ge=1, le=1000)
+    size: int = Field(default=BATCH_SIZE.default, ge=BATCH_SIZE.min, le=BATCH_SIZE.max)
 
 
 class FollowIn(BaseModel):
@@ -94,9 +95,9 @@ class FollowSettingsIn(BaseModel):
     """Mise à jour partielle : un champ absent (None) reste inchangé ; `quiet` vide coupe les heures calmes."""
 
     enabled: bool | None = None
-    interval_hours: float | None = Field(default=None, ge=1, le=168)
+    interval_hours: float | None = Field(default=None, ge=FOLLOW_INTERVAL_HOURS.min, le=FOLLOW_INTERVAL_HOURS.max)
     quiet: str | None = Field(default=None, max_length=5)
-    max_chapters: int | None = Field(default=None, ge=1, le=200)
+    max_chapters: int | None = Field(default=None, ge=FOLLOW_MAX_CHAPTERS.min, le=FOLLOW_MAX_CHAPTERS.max)
 
 
 class SettingIn(BaseModel):
@@ -105,13 +106,13 @@ class SettingIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    password: str = Field(max_length=256)
+    password: str = Field(max_length=PASSWORD_LENGTH.max)
 
 
 class SetupIn(BaseModel):
-    password: str = Field(max_length=256)
+    password: str = Field(max_length=PASSWORD_LENGTH.max)
 
 
 class PasswordChangeIn(BaseModel):
-    current: str = Field(max_length=256)
-    new: str = Field(max_length=256)
+    current: str = Field(max_length=PASSWORD_LENGTH.max)
+    new: str = Field(max_length=PASSWORD_LENGTH.max)

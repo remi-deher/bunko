@@ -1,17 +1,11 @@
 // Mise en forme des tâches de téléchargement (fonctions pures).
 import { chapterNumber, describe, lowerName, unitNoun } from '../../lib/logic.js';
+import { FORMAT_TEXT, groupingText } from '../../lib/labels.js';
 import { fmtDuration, plural } from '../../lib/util.js';
-
-export const STATUS = {
-  'en attente': ['En attente', 'wait'], 'en cours': ['En cours', 'run'], 'terminé': ['Terminée', 'done'],
-  interrompu: ['Interrompue', 'err'], 'annulé': ['Annulée', 'warn'], erreur: ['Erreur', 'err'],
-};
-export const isActive = r => r.status === 'en attente' || r.status === 'en cours';
 
 export function jobSummary(row) {
   const ch = row.selection.split(',');
-  const grouping = row.grouping === 'chapitre' ? 'un fichier par chapitre' : row.grouping === 'ensemble' ? 'un seul livre' : `livres de ${row.size} chapitres`;
-  const fmt = { cbz: 'CBZ', pdf: 'PDF', 'les-deux': 'CBZ et PDF' }[row.format] || row.format;
+  const grouping = groupingText(row.grouping, row.size), fmt = FORMAT_TEXT[row.format] || row.format;
   const noun = unitNoun(ch), mixed = noun[0] === 'élément';
   const edge = n => (mixed ? lowerName(n) : chapterNumber(n)); // un mélange nomme chaque bout : « chapitre 374 à volume 3 »
   const range = ch.length > 3 ? `${plural(ch.length, noun[0], noun[1])} (${edge(ch[0])} à ${edge(ch[ch.length - 1])})`

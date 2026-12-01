@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../../lib/api.js';
+import { RefreshStatus } from '../../lib/contracts.js';
 import { plural } from '../../lib/util.js';
 import { cancelRefresh, current, detailPath, failText, runRefresh, sameSeries, showSeries } from './store.js';
 
@@ -36,8 +37,8 @@ export function useRefresh() {
           patch({ status: prefix + x.message });
           if (x.phase !== phase.current) { phase.current = x.phase; patch({ live: x.message }); }
         });
-        if (st.superseded || st.status === 'cancelled') { stop.current = true; break; }
-        if (st.status !== 'done') { problems.push(prefix + failText(st)); retryAfter = Math.max(retryAfter, st.retry_after || 0); }
+        if (st.superseded || st.status === RefreshStatus.CANCELLED) { stop.current = true; break; }
+        if (st.status !== RefreshStatus.DONE) { problems.push(prefix + failText(st)); retryAfter = Math.max(retryAfter, st.retry_after || 0); }
       }
       if (stop.current) { patch({ status: 'Attente annulée. La liste précédente est conservée.' }); return; }
       if (problems.length < members.length) {  // au moins une liste a été actualisée

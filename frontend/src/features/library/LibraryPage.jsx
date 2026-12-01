@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, Rail, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
 import { on } from '../../lib/bus.js';
+import { EventType } from '../../lib/contracts.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
 import { fmtSize, norm, plural } from '../../lib/util.js';
@@ -81,8 +82,8 @@ export function LibraryPage() {
     if (restoreY > 0) requestAnimationFrame(() => scrollTo(0, restoreY));
     load();
     const offs = [
-      on('sse:library', () => { invalidateLibrary(); load(); loadLibraries(); }),
-      on('sse:new-chapters', () => { invalidateLibrary(); load(); }),
+      on(EventType.LIBRARY_UPDATED, () => { invalidateLibrary(); load(); loadLibraries(); }),
+      on(EventType.SERIES_NEW_CHAPTERS, () => { invalidateLibrary(); load(); }),
       on('groups:changed', load),
     ];
     return () => {
@@ -93,7 +94,7 @@ export function LibraryPage() {
 
   const rev = revision.value, rows = libRows.value, lib = activeLibrary.value;
   const all = useMemo(() => libEntries(rows, lib), [rows, lib, rev]), total = all.length;
-  const view = VIEWS.some(v => v.value === setting('view')) ? setting('view') : 'grid';
+  const view = VIEWS.some(v => v.value === setting('view')) ? setting('view') : VIEWS[0].value;
   const sort = SORTS.find(s => s.value === setting('sort')) || SORTS[0];
   const q = norm(query.trim()), fn = FILTERS.find(f => f[0] === filter)[2];
   const items = useMemo(

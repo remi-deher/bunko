@@ -1,7 +1,10 @@
 import { signal } from '@preact/signals';
 import { emit } from './bus.js';
+import { EventType } from './contracts.js';
 
 /* ---------- Flux temps réel Server-Sent Events (/api/events) ---------- */
+// Chaque événement du serveur est relayé sur le bus sous son propre nom (`EventType` du contrat) ;
+// l'état de la connexion l'est sous `sse:open`, `sse:down` et `sse:reconnected`.
 export const sseConnected = signal(false);
 let stream = null, hasOpenedOnce = false, lastAuthProbe = 0;
 
@@ -20,9 +23,6 @@ export function connectEvents() {
   if (stream || typeof EventSource === 'undefined') return;
   const es = new EventSource('/api/events');
   stream = es;
-  const relay = (sseName, busName) => es.addEventListener(sseName, ev => {
-    try { emit(busName, JSON.parse(ev.data)); } catch { /* trame invalide ignorée */ }
-  });
   es.addEventListener('open', () => {
     const wasDown = !sseConnected.value;
     const reconnected = hasOpenedOnce && wasDown;
@@ -35,11 +35,11 @@ export function connectEvents() {
     if (sseConnected.value) { sseConnected.value = false; emit('sse:down'); }
     checkExpiredSession();
   });
-  relay('job.updated', 'sse:job');
-  relay('job.progress', 'sse:job-progress');
-  relay('refresh.updated', 'sse:refresh');
-  relay('library.updated', 'sse:library');
-  relay('series.new_chapters', 'sse:new-chapters');
-  relay('follow.note', 'sse:follow-note');
+  for (const type of Object.values(EventType)) {
+    if (type === EventType.CONNECTED) continue;
+    es.addEventListener(type, ev => {
+      try { emit(type, JSON.parse(ev.data)); } catch { /* trame invalide ignorée */ }
+    });
+  }
   addEventListener('pagehide', () => { es.close(); stream = null; sseConnected.value = false; });
 }

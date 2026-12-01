@@ -1,4 +1,6 @@
 // Logique pure de l'interface (sans DOM ni état global) : testée par tests/js/logic.test.mjs.
+import { BookKind, ChapterState, Format, VOLUME_BASE } from './contracts.js';
+import { isQueued } from './labels.js';
 import { num, plural } from './util.js';
 
 // Plages : "1-20", "1-5, 8, 12.5" (« – » accepté) → [[début, fin], …]
@@ -15,8 +17,8 @@ export function parseRange(text) {
 }
 
 // Un volume (tome entier) est rangé parmi les chapitres de sa série sous VOLUME_BASE + son numéro (le volume 3 est « 10003 »).
-// La même constante est dans bunko/naming.py (un test vérifie qu'elles concordent). Le calcul se fait sur le texte, pas en flottant.
-export const VOLUME_BASE = 10000;
+// VOLUME_BASE vient du contrat généré depuis bunko/naming.py. Le calcul se fait sur le texte, pas en flottant.
+export { VOLUME_BASE };
 export const isVolume = n => Number(n) >= VOLUME_BASE;
 export function chapterNumber(n) {
   if (!isVolume(n)) return String(n);
@@ -68,15 +70,15 @@ export function buildPlan(group, list, stateOf, { redo, shortOf }) {
   const plan = {}, skipped = [];
   for (const ch of list) {
     const st = stateOf(ch);
-    if (st.state === 'en-cours' || st.state === 'en-attente') { skipped.push([ch, 'déjà dans une tâche active']); continue; }
+    if (isQueued(st.state)) { skipped.push([ch, 'déjà dans une tâche active']); continue; }
     let cands = order.filter(u => lists[u].has(ch));
-    if (st.state === 'telecharge') {
+    if (st.state === ChapterState.DOWNLOADED) {
       if (!redo) { skipped.push([ch, `déjà téléchargé (${shortOf(st.source)})`]); continue; }
-      cands = cands.filter(u => (st.per_source || {})[srcOf[u]] !== 'telecharge');
+      cands = cands.filter(u => (st.per_source || {})[srcOf[u]] !== ChapterState.DOWNLOADED);
       if (!cands.length) { skipped.push([ch, 'déjà téléchargé, aucune autre source']); continue; }
     }
     // Dernière tâche en erreur sur une source : on passe à la suivante ; si toutes ont échoué, on repart de la première.
-    const failed = u => (st.per_source || {})[srcOf[u]] === 'erreur', pick = cands.find(u => !failed(u)) || cands[0];
+    const failed = u => (st.per_source || {})[srcOf[u]] === ChapterState.ERROR, pick = cands.find(u => !failed(u)) || cands[0];
     (plan[pick] = plan[pick] || []).push(ch);
   }
   return { plan, skipped, order, srcOf };
@@ -164,14 +166,14 @@ export const seriesLink = url => '#/serie/' + encodeURIComponent(url);
 export const groupLink = id => '#/groupe/' + id;
 
 // Livres de chapitre dont le CBZ n'a qu'une planche : le chapitre est très probablement tronqué.
-export const singlePageBooks = books => (books || []).filter(b => b.kind === 'chapitre' && b.pages === 1);
+export const singlePageBooks = books => (books || []).filter(b => b.kind === BookKind.CHAPTER && b.pages === 1);
 
 // Tâches « recréer » : une par fiche d'origine et par format. Dans un groupe, les livres de sources différentes ne partent pas
 // ensemble ; le format reprend celui des fichiers existants (rien n'est créé dans un format que le chapitre n'avait pas).
 export function rebuildJobs(books, fallbackUrl) {
   const jobs = new Map();
   for (const b of books) {
-    const formats = new Set(b.files.map(f => f.format)), format = formats.size > 1 ? 'les-deux' : [...formats][0];
+    const formats = new Set(b.files.map(f => f.format)), format = formats.size > 1 ? Format.BOTH : [...formats][0];
     const url = b.url || fallbackUrl, key = url + '|' + format;
     if (!jobs.has(key)) jobs.set(key, { url, format, chapters: [] });
     jobs.get(key).chapters.push(b.chapters[0]);

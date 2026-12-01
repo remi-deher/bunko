@@ -1,6 +1,7 @@
 import { computed, signal } from '@preact/signals';
 import { api, post } from '../../lib/api.js';
 import { emit, on } from '../../lib/bus.js';
+import { ChapterState, EventType, RefreshStatus } from '../../lib/contracts.js';
 import { S, markSeen, progressOf, readSet } from '../../lib/store.js';
 import { sseConnected } from '../../lib/sse.js';
 import { num, plural } from '../../lib/util.js';
@@ -30,7 +31,7 @@ export function leaveSeries() {
 export const detailPath = cur => cur.group ? '/api/group/detail?' + new URLSearchParams({ id: cur.id }) : '/api/series/detail?' + new URLSearchParams({ url: cur.url });
 export const sameSeries = (a, b) => a.group ? !!b.group && a.id === b.id : !b.group && a.url === b.url;
 export const memberUrls = cur => !cur ? [] : cur.group ? cur.members.map(m => m.url) : [cur.url];
-export const stateOf = n => (current.value && current.value.states && current.value.states[n]) || { state: 'aucun' };
+export const stateOf = n => (current.value && current.value.states && current.value.states[n]) || { state: ChapterState.NONE };
 
 // Progression et chapitres lus sont agrégés sur toutes les fiches d’un groupe.
 export function curProgress() {
@@ -58,7 +59,7 @@ export const addToSelection = list => { selected.value = new Set([...selected.va
 /* ---------- Actualisation (états intermédiaires en direct via SSE, repli par interrogation, annulation) ---------- */
 let refreshId = null;
 const waiters = new Map();
-on('sse:refresh', st => { const wake = waiters.get(st.id); if (wake) wake(st); });
+on(EventType.REFRESH_UPDATED, st => { const wake = waiters.get(st.id); if (wake) wake(st); });
 
 // Lance l’actualisation d’une fiche ; onUpdate(état) à chaque étape ; renvoie l’état final (done | error | cancelled).
 export async function runRefresh(url, title, onUpdate) {
@@ -66,15 +67,15 @@ export async function runRefresh(url, title, onUpdate) {
   const id = st.id;
   refreshId = id; onUpdate(st);
   try {
-    while (st.status === 'running') {
+    while (st.status === RefreshStatus.RUNNING) {
       const pushed = await new Promise(resolve => {
         const timer = setTimeout(() => { waiters.delete(id); resolve(null); }, sseConnected.value ? 3000 : 1000);
         waiters.set(id, next => { clearTimeout(timer); waiters.delete(id); resolve(next); });
       });
-      if (refreshId !== id) return { status: 'cancelled', superseded: true };
+      if (refreshId !== id) return { status: RefreshStatus.CANCELLED, superseded: true };
       if (pushed) st = pushed;
       else {
-        try { st = await api('/api/series/refresh/' + id); } catch (e) { st = { ...st, status: 'error', error: e.message, retry_after: 0 }; }
+        try { st = await api('/api/series/refresh/' + id); } catch (e) { st = { ...st, status: RefreshStatus.ERROR, error: e.message, retry_after: 0 }; }
       }
       onUpdate(st);
     }
@@ -145,8 +146,8 @@ async function fetchChapters(url, token) {
   }
   if (token !== loadToken || st.superseded) return null;
   const signal = nextDetailSignal();
-  if (st.status === 'done') return api('/api/series/detail?' + new URLSearchParams({ url }), signal ? { signal } : undefined);
-  if (st.status === 'error') loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + failText(st), retryAfter: st.retry_after || 0 };
+  if (st.status === RefreshStatus.DONE) return api('/api/series/detail?' + new URLSearchParams({ url }), signal ? { signal } : undefined);
+  if (st.status === RefreshStatus.ERROR) loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + failText(st), retryAfter: st.retry_after || 0 };
   return null;
 }
 export async function cancelOpening(url) {
@@ -187,7 +188,7 @@ on('groups:changed', () => {
   if (cur.group) { loadState.value = { kind: 'idle' }; openGroup(cur.id); } else reloadCurrent();
 });
 // Nouveaux chapitres détectés par le suivi : la fiche se recharge, une notification est envoyée si l’onglet est caché.
-on('sse:new-chapters', d => {
+on(EventType.SERIES_NEW_CHAPTERS, d => {
   invalidateLibrary();
   reloadCurrent();
   const n = d.chapters.length, text = `${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ')})`;

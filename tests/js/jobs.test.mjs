@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dayLabel, fractionOf, isActive, jobSummary, lastError } from '../../frontend/src/features/jobs/format.js';
+import { dayLabel, fractionOf, jobSummary, lastError } from '../../frontend/src/features/jobs/format.js';
+import { isActiveJob as isActive } from '../../frontend/src/lib/labels.js';
 
 test('jobSummary résume la sélection et les réglages', () => {
   assert.equal(jobSummary({ selection: '1,2', lecture: 'manga', format: 'cbz', grouping: 'chapitre' }), 'chapitres 1, 2 · manga · CBZ · un fichier par chapitre');

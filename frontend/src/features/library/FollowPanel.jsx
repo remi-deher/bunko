@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Checkbox, Input, Select, StatusText } from '../../components/ui/index.js';
 import { api, post, put } from '../../lib/api.js';
 import { on } from '../../lib/bus.js';
+import { EventType, LIMITS } from '../../lib/contracts.js';
+import { withinLimits } from '../../lib/labels.js';
 import { followSummary, quietValue, splitQuiet } from '../../lib/logic.js';
 import { plural } from '../../lib/util.js';
 import './FollowPanel.css';
 
 const nowSec = () => Date.now() / 1000;
+const MAX = LIMITS.followMaxChapters;
 const INTERVALS = [[1, 'Toutes les heures'], [3, 'Toutes les 3 heures'], [6, 'Toutes les 6 heures'], [12, 'Toutes les 12 heures'], [24, 'Tous les jours'], [48, 'Tous les 2 jours'], [168, 'Toutes les semaines']];
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${h} h` }));
 
@@ -29,8 +32,8 @@ export function FollowPanel() {
   useEffect(() => {
     load();
     const offs = [
-      on('sse:follow-note', d => { setMsg(`${d.title} : ${d.message}`); load(); }),
-      on('sse:new-chapters', d => {
+      on(EventType.FOLLOW_NOTE, d => { setMsg(`${d.title} : ${d.message}`); load(); }),
+      on(EventType.SERIES_NEW_CHAPTERS, d => {
         const n = d.chapters.length;
         setMsg(`${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ')})`);
       }),
@@ -80,11 +83,11 @@ export function FollowPanel() {
           </div>
           <div class="follow__row">
             <label for="follow-max">Téléchargement automatique : au plus</label>
-            <Input size="sm" id="follow-max" type="number" min="1" max="200" inputMode="numeric" aria-describedby="follow-max-help" value={max}
+            <Input size="sm" id="follow-max" type="number" min={MAX.min} max={MAX.max} inputMode="numeric" aria-describedby="follow-max-help" value={max}
               onInput={e => setMax(e.currentTarget.value)} onFocus={() => { maxFocused.current = true; }} onBlur={() => { maxFocused.current = false; }}
               onChange={e => {
                 const v = Number(e.currentTarget.value);
-                if (!Number.isInteger(v) || v < 1 || v > 200) { setMsg('La limite doit être un nombre entier entre 1 et 200.'); setMax(String(s.max_chapters)); return; }
+                if (!withinLimits(v, MAX)) { setMsg(`La limite doit être un nombre entier entre ${MAX.min} et ${MAX.max}.`); setMax(String(s.max_chapters)); return; }
                 save({ max_chapters: v });
               }} />
             <span>chapitres</span>

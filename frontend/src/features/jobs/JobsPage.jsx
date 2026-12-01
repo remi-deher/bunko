@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, Stack, StatGrid } from '../../components/ui/index.js';
 import { ensureLibrary } from '../../state/app.js';
-import { dayLabel, isActive } from './format.js';
+import { JobStatus } from '../../lib/contracts.js';
+import { isActiveJob, isStoppedJob } from '../../lib/labels.js';
+import { dayLabel } from './format.js';
 import { JobCard, RunCard } from './JobCards.jsx';
 import { askNotifications, jobs, jobsError, notifPermission, refreshJobs } from './jobs.js';
 
 const HISTORY_FILTERS = [
-  ['all', 'Toutes', () => true], ['done', 'Terminées', r => r.status === 'terminé'],
-  ['err', 'Erreurs', r => r.status === 'erreur'], ['stop', 'Annulées', r => r.status === 'annulé' || r.status === 'interrompu'],
+  ['all', 'Toutes', () => true], ['done', 'Terminées', r => r.status === JobStatus.DONE],
+  ['err', 'Erreurs', r => r.status === JobStatus.ERROR], ['stop', 'Annulées', isStoppedJob],
 ];
 
 function NotificationsControl() {
@@ -51,11 +53,11 @@ const History = memo(function History({ rows }) {
 export function JobsPage() {
   useEffect(() => { refreshJobs(true); ensureLibrary(); }, []);
   const rows = jobs.value;
-  const running = rows.filter(r => r.status === 'en cours').sort((a, b) => a.id - b.id);
-  const queue = rows.filter(r => r.status === 'en attente').sort((a, b) => a.id - b.id);
-  const history = rows.filter(r => !isActive(r));
-  const today = history.filter(r => r.status === 'terminé' && dayLabel(r.created) === 'Aujourd’hui').length;
-  const errors = history.filter(r => r.status === 'erreur').length;
+  const running = rows.filter(r => r.status === JobStatus.RUNNING).sort((a, b) => a.id - b.id);
+  const queue = rows.filter(r => r.status === JobStatus.PENDING).sort((a, b) => a.id - b.id);
+  const history = rows.filter(r => !isActiveJob(r));
+  const today = history.filter(r => r.status === JobStatus.DONE && dayLabel(r.created) === 'Aujourd’hui').length;
+  const errors = history.filter(r => r.status === JobStatus.ERROR).length;
   // Tâches d’un même lot : les suivantes sont rattachées visuellement à la première.
   const batchSeen = new Set();
   const linked = r => { const had = r.batch && (batchSeen.has(r.batch) || running.some(x => x.batch === r.batch)); if (r.batch) batchSeen.add(r.batch); return !!had; };

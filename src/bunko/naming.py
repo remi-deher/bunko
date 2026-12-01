@@ -6,7 +6,7 @@ from decimal import Decimal
 # Un volume (tome entier) est rangé parmi les chapitres de sa série sous la clé VOLUME_BASE + numéro : les deux numérotations
 # ne se heurtent jamais, deux sources qui exposent le volume 3 le rangent sous la même clé (donc se regroupent), et tout le
 # reste (base, suivi, tâches, sélections) continue de ne manipuler que des nombres. La même constante est dans
-# frontend/src/lib/logic.js (un test vérifie qu'elles concordent).
+# frontend/src/lib/contracts.js, généré par `python -m bunko.contracts.export` (un test vérifie qu'il est à jour).
 VOLUME_BASE = Decimal(10000)
 
 

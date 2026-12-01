@@ -14,6 +14,7 @@ from typing import Any
 
 from bunko import db, sources
 from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, JobIn, JobStatus
+from bunko.contracts.limits import BATCH_SIZE
 from bunko.db import connect
 from bunko.download.progress import apply_event
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
@@ -197,7 +198,7 @@ def stop_all() -> None:
 
 def create_job(b: JobIn) -> dict[str, Any]:
     """Crée une tâche pour une série, ou (si `b.group`) une tâche par source d'un groupe."""
-    if b.grouping == Grouping.BATCHES and (b.size is None or not 1 <= b.size <= 1000):
+    if b.grouping == Grouping.BATCHES and (b.size is None or not BATCH_SIZE.min <= b.size <= BATCH_SIZE.max):
         raise InvalidInputError('Options invalides.')
     if any(not re.fullmatch(NUM_RE, x) for x in b.chapters + b.redo):
         raise InvalidInputError('Numéro de chapitre invalide.')

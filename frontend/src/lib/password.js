@@ -1,7 +1,9 @@
 // Vérification d'un nouveau mot de passe côté interface (le serveur refait la même vérification, et fait foi).
 // Fonctions pures, testées par tests/js/password.test.mjs.
-export const MIN_LENGTH = 8;
-export const MAX_LENGTH = 256;
+import { LIMITS } from './contracts.js';
+
+export const MIN_LENGTH = LIMITS.passwordLength.min;
+export const MAX_LENGTH = LIMITS.passwordLength.max;
 
 // Premier problème à signaler, ou '' si le mot de passe et sa confirmation conviennent.
 export function passwordProblem(password, confirm, min = MIN_LENGTH) {

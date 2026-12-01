@@ -1,5 +1,6 @@
 import { Button, Panel, Segmented } from '../../components/ui/index.js';
 import { post } from '../../lib/api.js';
+import { ChapterState } from '../../lib/contracts.js';
 import { fmtDate, plural } from '../../lib/util.js';
 import { current, reloadCurrent } from './store.js';
 import { useState } from 'preact/hooks';
@@ -9,7 +10,7 @@ export function SourcesPanel() {
   const cur = current.value, [error, setError] = useState('');
   if (!cur || !cur.group) return null;
   const members = cur.order.map(u => cur.members.find(m => m.url === u)).filter(Boolean);
-  const downloaded = source => cur.chapters.filter(n => (cur.by_source[n] || {})[source]?.state === 'telecharge').length;
+  const downloaded = source => cur.chapters.filter(n => (cur.by_source[n] || {})[source]?.state === ChapterState.DOWNLOADED).length;
   async function chooseRead(value) {
     try { setError(''); await post(`/api/groups/${cur.id}/read-source`, { url: value || null }); await reloadCurrent(); }
     catch (err) { setError(err.message); }

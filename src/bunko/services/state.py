@@ -6,6 +6,7 @@ from typing import Any
 
 from bunko import db
 from bunko.contracts import ALLOWED_SETTINGS, NUM_RE, PrefsIn, ProgressIn, SeenItemsIn, SettingIn
+from bunko.contracts.limits import SEEN_COUNT
 from bunko.db import connect
 from bunko.errors import InvalidInputError
 
@@ -57,7 +58,7 @@ def save_progress(b: ProgressIn) -> dict[str, bool]:
 
 
 def save_seen(b: SeenItemsIn) -> dict[str, bool]:
-    if any(n < 0 or n > 100000 for n in b.items.values()):
+    if any(not SEEN_COUNT.min <= n <= SEEN_COUNT.max for n in b.items.values()):
         raise InvalidInputError('Valeur invalide.')
     with connect() as c:
         db.save_seen(c, b.items.items())
@@ -107,7 +108,7 @@ def import_state(b: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(ch, str) and re.fullmatch(NUM_RE, ch) and isinstance(url, str) and len(url) <= 2000:
                     db.mark_read(c, url, ch)
         for url, cnt in (b.get('seen') or {}).items():
-            if isinstance(cnt, int) and 0 <= cnt <= 100000 and isinstance(url, str) and len(url) <= 2000:
+            if isinstance(cnt, int) and SEEN_COUNT.min <= cnt <= SEEN_COUNT.max and isinstance(url, str) and len(url) <= 2000:
                 db.add_seen(c, url, cnt)
         for url, v in (b.get('prefs') or {}).items():
             try:

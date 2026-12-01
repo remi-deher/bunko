@@ -5,7 +5,7 @@ Organisation du code et dépendances entre les couches.
 ```
 src/bunko/
 ├─ config.py  db.py   naming.py  errors.py  processes.py  cache.py  http.py  events.py
-├─ contracts/  StrEnum métier et contrats Pydantic d'entrée/sortie + événements SSE (exposés dans /openapi.json)
+├─ contracts/  StrEnum métier, bornes partagées (limits.py), contrats Pydantic d'entrée/sortie + événements SSE (exposés dans /openapi.json) ; export.py génère frontend/src/lib/contracts.js
 ├─ api/        routeurs FastAPI minces (events, series, search, follow, jobs, groups, reader, state) ; app.py assemble l'application
 ├─ services/   logique métier sans FastAPI (library, libraries, refresh, follow, jobs, groups, reader, search, state, covers, lookup)
 ├─ download/   moteur de téléchargement (python -m bunko.download), livres CBZ/PDF, suivi, progression
@@ -18,7 +18,7 @@ frontend/      interface Preact construite par Vite (sources dans src/, résulta
    ├─ styles/                      échelle de valeurs (tokens.css) et réglages globaux (base.css)
    ├─ components/ui/               composants de base réutilisables (Button, Panel, MediaCard, Dialog…)
    ├─ components/layout/           coquille, barre latérale, page et section
-   ├─ lib/                         API, logique pure, état persistant, bus d'événements, flux SSE
+   ├─ lib/                         API, logique pure, contrat généré (contracts.js) et libellés (labels.js), état persistant, bus d'événements, flux SSE
    ├─ state/                       état partagé en signaux (sources, bibliothèque, routeur, thème, session)
    ├─ features/                    une fonctionnalité par dossier : discover, library, series, jobs, reader, settings
    ├─ login/                       page de connexion

@@ -67,7 +67,7 @@ class VolumeKeys(unittest.TestCase):
             self.assertEqual(label_number(label), key)
 
     def test_frontend_uses_the_same_base(self):
-        text = (Path(__file__).resolve().parent.parent / 'frontend/src/lib/logic.js').read_text()
+        text = (Path(__file__).resolve().parent.parent / 'frontend/src/lib/contracts.js').read_text()
         self.assertIn(f'VOLUME_BASE = {VOLUME_BASE}', text)
 
 

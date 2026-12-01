@@ -1,3 +1,4 @@
+import { SORT_OPTIONS, VIEW_OPTIONS } from '../../lib/labels.js';
 import { libraryFilter } from '../../lib/logic.js';
 import { progressOf, readSet, seenCount } from '../../lib/store.js';
 import { norm } from '../../lib/util.js';
@@ -32,13 +33,15 @@ export const FILTERS = [
   ['all', 'Toutes', () => true], ['new', 'Nouveautés', x => x.fresh > 0], ['reading', 'En cours', x => !!x.prog],
   ['follow', 'Suivies', x => x.follow], ['books', 'Avec livres', x => x.books > 0], ['nobooks', 'Sans livre', x => !x.books],
 ];
-export const SORTS = [
-  { value: 'recent', label: 'Récemment ajoutées', cmp: (a, b) => a.i - b.i },
-  { value: 'az', label: 'Titre A → Z', cmp: (a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }) },
-  { value: 'unread', label: 'Non lues / nouveautés', cmp: (a, b) => (b.fresh - a.fresh) || ((b.prog ? b.prog.p.ts : 0) - (a.prog ? a.prog.p.ts : 0)) || a.i - b.i },
-  { value: 'chapters', label: 'Plus de chapitres', cmp: (a, b) => b.chapters - a.chapters },
-];
-export const VIEWS = [{ value: 'grid', label: 'Grille', icon: 'grid' }, { value: 'list', label: 'Liste', icon: 'list' }, { value: 'compact', label: 'Compact', icon: 'compact' }];
+// Tris (valeurs et libellés : SORT_OPTIONS) ; le réglage `sort` du serveur accepte exactement ces valeurs.
+const COMPARE = {
+  recent: (a, b) => a.i - b.i,
+  az: (a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }),
+  unread: (a, b) => (b.fresh - a.fresh) || ((b.prog ? b.prog.p.ts : 0) - (a.prog ? a.prog.p.ts : 0)) || a.i - b.i,
+  chapters: (a, b) => b.chapters - a.chapters,
+};
+export const SORTS = SORT_OPTIONS.map(o => ({ ...o, cmp: COMPARE[o.value] }));
+export const VIEWS = VIEW_OPTIONS;
 
 export const percentRead = e => e.chapters ? Math.min(100, Math.round(e.read / e.chapters * 100)) : 0;
 export const entryLink = e => e.group ? groupLink(e.group) : seriesLink(e.primary.url);

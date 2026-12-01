@@ -15,9 +15,12 @@ python -m venv .venv
 | Construction de l'interface | `cd frontend && npm run build` (résultat dans `frontend/dist/`, servi par FastAPI) |
 | Interface en développement | `cd frontend && npm run dev` (rechargement à chaud, `/api` relayé vers le serveur Python du port 8000 ; `BUNKO_API` pour un autre) |
 | Lint et formatage | `.venv/bin/ruff check src tests` et `.venv/bin/ruff format src tests` |
+| Contrat de l'interface | `PYTHONPATH=src .venv/bin/python -m bunko.contracts.export` (après toute modification de `src/bunko/contracts/`) |
 | Serveur de développement | `PYTHONPATH=src .venv/bin/python -m uvicorn bunko.api.app:app --reload` |
 
 Les tests utilisent un dossier temporaire et un faux script de téléchargement (`tests/fakes/`) : aucun accès aux sources ni à vos fichiers. La logique pure de l'interface (`frontend/src/lib/logic.js`, `util.js`, `features/jobs/format.js`, `login/destination.js`) est testée avec le lanceur intégré de Node.js, sans navigateur ni `npm ci`. `tests/js/styles.test.mjs` vérifie que les marges et espacements viennent de l'échelle de valeurs, et que chaque composant de base est exporté par `components/ui/index.js`. Ces tests sont lancés par `python -m unittest` (`tests/test_frontend.py`, ignoré si Node.js est absent ou trop ancien). Ils ne remplacent pas un essai dans le navigateur pour les vues elles-mêmes.
+
+Les valeurs que l'interface échange avec le serveur (énumérations métier, réglages autorisés, bornes des formulaires, options par défaut d'un téléchargement, `VOLUME_BASE`) ne sont jamais recopiées à la main : `frontend/src/lib/contracts.js` est généré depuis `src/bunko/contracts/` (`enums.py`, `limits.py`) et versionné. Après une modification de ces fichiers, régénérez-le ; `tests/test_contracts.py` échoue tant qu'il n'est pas à jour. Les libellés affichés pour ces valeurs et les regroupements d'états (« à vérifier », tâche active…) sont dans `frontend/src/lib/labels.js`, dont `tests/js/contracts.test.mjs` vérifie qu'il couvre chaque valeur du contrat.
 
 Sans `frontend/dist/`, le serveur démarre quand même : l'API répond et la page d'accueil explique comment construire l'interface. `BUNKO_WEB_DIR` permet de servir un autre dossier construit.
 

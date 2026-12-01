@@ -1,23 +1,21 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Checkbox, Input, OptionList, Panel, Segmented, StatusText } from '../../components/ui/index.js';
 import { api, post } from '../../lib/api.js';
+import { ChapterState, Grouping, JOB_DEFAULTS, LIMITS } from '../../lib/contracts.js';
+import { FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, LECTURE_OPTIONS, isToCheck, validBatchSize as validSize } from '../../lib/labels.js';
 import { buildPlan, describe, planText, unitNoun } from '../../lib/logic.js';
 import { S, savePrefs } from '../../lib/store.js';
 import { plural } from '../../lib/util.js';
 import { shortOf } from '../../state/app.js';
 import { current, detailPath, notifyJobsChanged, reloadCurrent, sameSeries, selected, showSeries, stateOf } from './store.js';
 
-const LECTURE = [{ value: 'webtoon', label: 'Webtoon', title: 'Défilement vertical' }, { value: 'manga', label: 'Manga', title: 'Pages, de droite à gauche' }];
-const FORMATS = [{ value: 'cbz', label: 'CBZ' }, { value: 'pdf', label: 'PDF' }, { value: 'les-deux', label: 'Les deux' }];
-const GROUPINGS = [{ value: 'chapitre', label: 'Un fichier par chapitre' }, { value: 'ensemble', label: 'Un seul livre pour la sélection' }, { value: 'lots', label: 'Plusieurs livres' }];
-const DEFAULTS = { lecture: 'webtoon', format: 'cbz', grouping: 'chapitre', size: 10 };
-const validSize = n => n >= 1 && n <= 1000;
+const DEFAULTS = JOB_DEFAULTS, BATCH = LIMITS.batchSize;
 
 // Réglages par série, avec repli sur le dernier choix.
 function initialPrefs(url) {
   const p = S.prefs[url] || S.prefs['*'];
   return {
-    form: p ? { lecture: p.lecture || DEFAULTS.lecture, format: p.format || DEFAULTS.format, grouping: p.grouping || DEFAULTS.grouping, size: validSize(p.size) ? String(p.size) : '10' } : { ...DEFAULTS, size: '10' },
+    form: p ? { lecture: p.lecture || DEFAULTS.lecture, format: p.format || DEFAULTS.format, grouping: p.grouping || DEFAULTS.grouping, size: validSize(p.size) ? String(p.size) : String(DEFAULTS.size) } : { ...DEFAULTS, size: String(DEFAULTS.size) },
     note: p ? (S.prefs[url] ? 'Réglages repris de votre dernier téléchargement de cette série.' : 'Réglages repris de votre dernier choix.') : '',
   };
 }
@@ -39,14 +37,14 @@ function summarize(cur, form, list, gp) {
   const k = gp ? Object.keys(gp.plan).length : 1;
   let group;
   if (!m) group = 'aucun fichier';
-  else if (form.grouping === 'chapitre') group = plural(m, 'fichier', 'fichiers') + ` (un par ${noun[0]})`;
-  else if (form.grouping === 'ensemble') group = k > 1 ? `${k} livres (un par source)` : '1 livre';
-  else if (!validSize(size)) return { m, text: 'Indiquez un nombre de chapitres par livre entre 1 et 1000.', warn: 'Le regroupement par livres n’est pas valide.' };
+  else if (form.grouping === Grouping.CHAPTER) group = plural(m, 'fichier', 'fichiers') + ` (un par ${noun[0]})`;
+  else if (form.grouping === Grouping.ALL) group = k > 1 ? `${k} livres (un par source)` : '1 livre';
+  else if (!validSize(size)) return { m, text: `Indiquez un nombre de chapitres par livre entre ${BATCH.min} et ${BATCH.max}.`, warn: 'Le regroupement par livres n’est pas valide.' };
   else if (gp) { const books = Object.values(gp.plan).reduce((t, l) => t + Math.ceil(l.length / size), 0); group = books === 1 ? '1 livre' : `${books} livres de ${size} chapitres au plus (par source)`; }
   else { const books = Math.ceil(n / size), rest = n % size; group = size >= n ? '1 livre' : `${books} livres de ${size} chapitres` + (rest ? ` (le dernier : ${plural(rest, 'chapitre', 'chapitres')})` : ''); }
-  const fmt = { cbz: 'CBZ', pdf: 'PDF', 'les-deux': 'CBZ et PDF' }[form.format];
-  const done = list.filter(c => stateOf(c).state === 'telecharge').length;
-  const check = list.filter(c => ['incertain', 'erreur', 'interrompu'].includes(stateOf(c).state)).length;
+  const fmt = FORMAT_TEXT[form.format];
+  const done = list.filter(c => stateOf(c).state === ChapterState.DOWNLOADED).length;
+  const check = list.filter(c => isToCheck(stateOf(c).state)).length;
   const bits = [];
   if (done && !gp) bits.push(`${plural(done, `${noun[0]} sélectionné est déjà téléchargé`, `${noun[1]} sélectionnés sont déjà téléchargés`)} : les fichiers existants seront conservés, pas recréés.`);
   if (check) bits.push(`${plural(check, `${noun[0]} est`, `${noun[1]} sont`)} à vérifier (erreur, interruption ou état incertain).`);
@@ -63,12 +61,12 @@ export function DownloadPanel() {
   const update = (key, value) => {
     const next = { ...form, [key]: value }; setForm(next);
     const size = Math.floor(Number(next.size));
-    savePrefs(cur.url, { lecture: next.lecture, format: next.format, grouping: next.grouping, size: validSize(size) ? size : 10 });
+    savePrefs(cur.url, { lecture: next.lecture, format: next.format, grouping: next.grouping, size: validSize(size) ? size : DEFAULTS.size });
     setNote('Réglages mémorisés pour la prochaine fois.');
   };
   const gp = cur.group ? buildPlan(cur, list, stateOf, { redo, shortOf }) : null;
   const sum = summarize(cur, form, list, gp);
-  const redoVisible = gp && list.some(c => stateOf(c).state === 'telecharge');
+  const redoVisible = gp && list.some(c => stateOf(c).state === ChapterState.DOWNLOADED);
 
   async function choosePreferred(url) {
     if (!cur.group || url === cur.preferred) return;
@@ -80,19 +78,19 @@ export function DownloadPanel() {
   }
 
   // Fiche unifiée : chapitres encore absents de toutes les sources, pris sur la source préférée avec repli sur l'autre.
-  const missing = cur.group ? cur.chapters.filter(c => stateOf(c).state === 'aucun') : [];
+  const missing = cur.group ? cur.chapters.filter(c => stateOf(c).state === ChapterState.NONE) : [];
   const missingPlan = missing.length ? buildPlan(cur, missing, stateOf, { redo: false, shortOf }) : null;
 
   const submit = e => { e.preventDefault(); return launch(list); };
   async function launch(list) {
     if (!list.length) { setStatus('Sélectionnez au moins un chapitre ou un volume.'); return; }
     const size = Math.floor(Number(form.size));
-    if (form.grouping === 'lots' && !validSize(size)) { setStatus('Nombre de chapitres par livre invalide.'); return; }
+    if (form.grouping === Grouping.BATCHES && !validSize(size)) { setStatus('Nombre de chapitres par livre invalide.'); return; }
     setBusy(true); setStatus('Envoi…');
     try {
-      const base = { chapters: list, format: form.format, lecture: form.lecture, grouping: form.grouping, size: form.grouping === 'lots' ? size : null };
+      const base = { chapters: list, format: form.format, lecture: form.lecture, grouping: form.grouping, size: form.grouping === Grouping.BATCHES ? size : null };
       const body = cur.group
-        ? { ...base, group: cur.id, prefer: cur.preferred, redo: redo ? list.filter(c => stateOf(c).state === 'telecharge') : [] }
+        ? { ...base, group: cur.id, prefer: cur.preferred, redo: redo ? list.filter(c => stateOf(c).state === ChapterState.DOWNLOADED) : [] }
         : { ...base, url: cur.url };
       const r = await post('/api/jobs', body), ids = r.ids || [r.id];
       let msg = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}). ` : `Tâche n°${r.id} ajoutée. `;
@@ -122,17 +120,17 @@ export function DownloadPanel() {
         </div>
       )}
       <Fieldset legend="Sens de lecture" hint="Webtoon : défilement vertical · Manga : pages, de droite à gauche">
-        <Segmented name="lecture" value={form.lecture} onChange={v => update('lecture', v)} options={LECTURE} />
+        <Segmented name="lecture" value={form.lecture} onChange={v => update('lecture', v)} options={LECTURE_OPTIONS} />
       </Fieldset>
       <Fieldset legend="Format de fichier">
-        <Segmented name="format" value={form.format} onChange={v => update('format', v)} options={FORMATS} />
+        <Segmented name="format" value={form.format} onChange={v => update('format', v)} options={FORMAT_OPTIONS} />
       </Fieldset>
       <Fieldset legend="Regroupement" hint="Ces livres sont des regroupements personnels, pas des tomes officiels.">
-        <OptionList name="grouping" value={form.grouping} onChange={v => update('grouping', v)} options={GROUPINGS} />
-        {form.grouping === 'lots' && (
+        <OptionList name="grouping" value={form.grouping} onChange={v => update('grouping', v)} options={GROUPING_OPTIONS} />
+        {form.grouping === Grouping.BATCHES && (
           <div class="dl__lots">
             <label for="size">Chapitres par livre</label>
-            <Input size="sm" id="size" type="number" min="1" max="1000" inputMode="numeric" value={form.size} onInput={e => update('size', e.currentTarget.value)} />
+            <Input size="sm" id="size" type="number" min={BATCH.min} max={BATCH.max} inputMode="numeric" value={form.size} onInput={e => update('size', e.currentTarget.value)} />
           </div>
         )}
       </Fieldset>

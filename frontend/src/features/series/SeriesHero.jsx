@@ -1,6 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import { useRouteFocus } from '../../components/layout/Page.jsx';
 import { Button, Cover, ProgressBar, StatGrid, StatusText, Tag } from '../../components/ui/index.js';
+import { ChapterState } from '../../lib/contracts.js';
+import { isToCheck } from '../../lib/labels.js';
 import { lowerName } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { fmtDate } from '../../lib/util.js';
@@ -18,7 +20,7 @@ export function chapterCounts(cur) {
   const counts = { all: cur.chapters.length, new: 0, done: 0, check: 0 };
   for (const n of cur.chapters) {
     const st = stateOf(n).state;
-    if (st === 'aucun') counts.new++; else if (st === 'telecharge') counts.done++; else if (['erreur', 'interrompu', 'incertain'].includes(st)) counts.check++;
+    if (st === ChapterState.NONE) counts.new++; else if (st === ChapterState.DOWNLOADED) counts.done++; else if (isToCheck(st)) counts.check++;
   }
   return counts;
 }

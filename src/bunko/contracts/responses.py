@@ -16,6 +16,7 @@ from bunko.contracts.enums import (
     RefreshPhase,
     RefreshStatus,
 )
+from bunko.contracts.limits import FOLLOW_MAX_CHAPTERS, PASSWORD_LENGTH
 
 
 # --- Réponses génériques et erreurs ------------------------------------------
@@ -32,7 +33,7 @@ class AuthSessionOut(BaseModel):
     authenticated: bool
     setup_required: bool = False  # aucun mot de passe : l'assistant de premier lancement doit s'ouvrir
     password_source: Literal['env', 'file', 'none'] | None = None  # None quand l'authentification est désactivée
-    min_length: int = 8
+    min_length: int = PASSWORD_LENGTH.min
 
 
 class IdOut(BaseModel):
@@ -326,7 +327,7 @@ class FollowSettingsOut(BaseModel):
     enabled: bool
     interval_hours: float
     quiet: str = ''
-    max_chapters: int = 20
+    max_chapters: int = FOLLOW_MAX_CHAPTERS.default
 
 
 class FollowedSeriesOut(BaseModel):
