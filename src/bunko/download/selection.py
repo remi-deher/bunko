@@ -16,6 +16,21 @@ def label_number(label):
     return (whole.lstrip('0') or '0') + ('.' + fraction if fraction else '')
 
 
+def explicit_selection_numbers(selection):
+    """Liste des chapitres si `selection` ne contient que des numéros explicites (aucune plage `a-b`), sinon None."""
+    chosen = []
+    seen = set()
+    for token in selection.split(','):
+        token = token.strip()
+        if not re.fullmatch(r'\d+(?:\.\d+)?', token):
+            return None
+        val = Decimal(token)
+        if val not in seen:
+            seen.add(val)
+            chosen.append(val)
+    return sorted(chosen) if chosen else None
+
+
 def parse_selection(selection, available):
     chosen = set()
     for token in selection.split(','):

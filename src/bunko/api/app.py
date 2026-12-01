@@ -29,6 +29,7 @@ from bunko.errors import (
 from bunko.events import bus as event_bus
 from bunko.services import follow as follow_service
 from bunko.services import jobs as jobs_service
+from bunko.services import reader as reader_service
 from bunko.services import refresh as refresh_service
 from bunko.services import search as search_service
 
@@ -65,6 +66,7 @@ async def lifespan(app: FastAPI):
     search_service.kill_workers()
     refresh_service.stop_all()
     jobs_service.stop_all()
+    reader_service.close_zip_pool()
 
 
 log = logging.getLogger(__name__)

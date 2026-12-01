@@ -2,6 +2,7 @@
 
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from bunko import sources
@@ -23,10 +24,26 @@ def check_query(q: str) -> str:
 
 
 def search_all(q: str) -> dict[str, Any]:
-    """Toutes les sources d'un coup (route historique)."""
-    data = lookup_service.lookup('search', check_query(q))
-    data.setdefault('sources', [])
-    return data
+    """Toutes les sources d'un coup, en mutualisant le cache et les workers navigateur persistants."""
+    cleaned = check_query(q)
+    if lookup_service.has_custom_lookup():
+        data = lookup_service.lookup('search', cleaned)
+        data.setdefault('sources', [])
+        return data
+    all_sources = sources.all()
+    if not all_sources:
+        return {'results': [], 'errors': [], 'sources': []}
+    with ThreadPoolExecutor(max_workers=len(all_sources)) as pool:
+        per_source = list(pool.map(lambda s: search_one(s.id, cleaned), all_sources))
+    results: list[dict[str, Any]] = []
+    errors: list[str] = []
+    summaries: list[dict[str, Any]] = []
+    for item in per_source:
+        results.extend(item['results'])
+        if not item['ok'] and item['error']:
+            errors.append(f'{item["name"]} : {item["error"]}')
+        summaries.append({'name': item['name'], 'ok': item['ok'], 'count': item['count'], 'error': item['error']})
+    return {'results': results, 'errors': errors, 'sources': summaries}
 
 
 def search_source(source: str, q: str, fresh: bool = False) -> tuple[list[dict[str, Any]], bool]:

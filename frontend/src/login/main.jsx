@@ -7,13 +7,14 @@ import '../styles/base.css';
 import { destination } from './destination.js';
 
 /* Page de connexion : envoie le mot de passe, puis revient à la page demandée. */
-const back = () => destination(new URLSearchParams(location.search).get('next'), location.origin);
+const back = () => destination(new URLSearchParams(location.search).get('next'), location.origin, location.hash);
 
 function LoginPage() {
   const [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const field = useRef(null);
   useEffect(() => {
-    fetch('/api/auth/session').then(r => r.json()).then(s => {
+    fetch('/api/auth/session').then(r => r.ok ? r.json() : null).then(s => {
+      if (!s) return;
       if (s.setup_required) location.replace('/setup.html');  // aucun mot de passe encore : assistant
       else if (s.authenticated) location.replace(back());
     }).catch(() => { /* la page reste utilisable */ });

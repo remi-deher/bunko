@@ -4,16 +4,35 @@ import re
 import time
 from decimal import Decimal
 from html.parser import HTMLParser
-from urllib.parse import urlencode, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from bunko.sources import register
 from bunko.sources.base import Source, safe_cover
 
 BASE = 'https://epsilonsoft.to'
 
-POLL = """var s=window.__bunkoStale;var t=document.body?document.body.innerText:'';
-return {stale:!!s,app:!!document.querySelector('#app'),found:[...document.links].some(a=>a.pathname.startsWith("/serie/")),
- failed:/could not be loaded|impossible de charger/i.test(t),none:/no series found|aucune série/i.test(t)}"""
+LIBRARY_STATE = r"""
+const app = document.querySelector('#app');
+const library = app && (app.querySelector('main, [role=main]') || app);
+const text = library?.innerText || '';
+const links = library ? Array.from(library.querySelectorAll('a[href]'))
+    .filter(a => a.origin === location.origin && /^\/serie\/[a-z0-9-]+\/?$/i.test(a.pathname)
+        && !a.closest('nav, header, footer, aside'))
+    .map(a => ({
+        url: a.href,
+        title: a.querySelector('h2, h3, h4')?.textContent.trim()
+            || a.querySelector('img[alt]')?.alt.trim()
+            || a.getAttribute('aria-label') || a.innerText.trim()
+    })) : [];
+return {
+    url: location.href,
+    app: !!app,
+    text: document.title + ' ' + (document.body?.innerText || '').slice(0, 1000),
+    links: links.filter(link => link.title),
+    failed: /could not be loaded|impossible de charger/i.test(text),
+    empty: /no series found|aucune s[ée]rie|aucun r[ée]sultat|(?:^|\n)\s*0 s[ée]ries?\s*(?:$|\n)/i.test(text)
+};
+"""
 
 
 class InertiaPage(HTMLParser):
@@ -108,55 +127,57 @@ class EpsilonSoft(Source):
         slug = match.group(1).lower()
         return f'{BASE}/serie/{slug}', f'{self.slug_prefix}{slug}'
 
-    def search(self, q, timeout=30):
-        """La première navigation passe la vérification Cloudflare, les suivantes sont presque instantanées."""
-        s = _session()
-        try:
-            s.browser.evaluate(
-                'window.__bunkoStale=1'
-            )  # une page de l'ancienne recherche ne doit pas être prise pour la nouvelle
-        except Exception:
-            pass
-        s.navigate(BASE + '/library?' + urlencode({'search': q}))
+    def _library(self, query, timeout):
+        session = _session()
+        url = BASE + '/library'
+        if query is not None:
+            url += '?' + urlencode({'search': query})
         end = time.monotonic() + timeout
-        st = {}
-        while time.monotonic() < end:
+        session.browser.navigate(url, timeout=timeout)
+        while True:
             try:
-                st = s.browser.evaluate(POLL) or {}
+                state = session.browser.evaluate(LIBRARY_STATE) or {}
             except Exception:
-                st = {}  # page en cours de remplacement
-            if not st.get('stale') and (st.get('found') or st.get('failed') or st.get('none')):
-                break
-            time.sleep(0.15)
-        if not st.get('app'):
-            raise RuntimeError('EpsilonSoft a bloqué la recherche ou ne répond pas')
-        if st.get('failed'):
-            raise RuntimeError('EpsilonSoft n’a pas chargé ses résultats ; réessayez plus tard')
-        links = s.browser.evaluate(
-            """return [...document.querySelectorAll('a[href^="/serie/"]')].map(a=>({url:a.href,title:a.innerText.trim()})).filter(x=>x.title && !x.url.includes('/chapter/'))"""
-        )
-        out, seen = [], set()
-        for x in links:
-            title = ' '.join(x['title'].split())
-            u = x['url']
-            if u not in seen and q.casefold() in title.casefold():
-                out.append({'url': u, 'title': title[:120], 'source': self.name})
-                seen.add(u)
-        return out
+                state = {}  # Le document peut être remplacé pendant la navigation.
+            address = urlparse(state.get('url', ''))
+            on_library = (
+                address.scheme == 'https'
+                and address.netloc in self.hosts
+                and address.path.rstrip('/') == '/library'
+                and parse_qs(address.query).get('search') == ([query] if query is not None else None)
+            )
+            kind = session.classify(state.get('text', '')) if on_library and not state.get('app') else 'loading'
+            if kind == 'denied':
+                raise RuntimeError('Cloudflare a refusé l’accès à la bibliothèque EpsilonSoft.')
+            if on_library and state.get('app'):
+                if query is None:
+                    return []
+                if state.get('failed'):
+                    raise RuntimeError('EpsilonSoft n’a pas chargé les résultats de la bibliothèque.')
+                results = {}
+                for link in state['links']:
+                    target = urlparse(link['url'])
+                    if target.scheme != 'https' or target.netloc not in self.hosts:
+                        continue
+                    parsed = self.parse_url(target)
+                    title = ' '.join(link['title'].split())
+                    if parsed and title:
+                        canonical, _ = parsed
+                        results.setdefault(canonical, {'url': canonical, 'title': title[:120], 'source': self.name})
+                if results or state.get('empty'):
+                    return list(results.values())
+            if time.monotonic() >= end:
+                if kind == 'challenge':
+                    raise RuntimeError('La vérification Cloudflare empêche l’accès à la bibliothèque EpsilonSoft.')
+                raise RuntimeError('La bibliothèque EpsilonSoft n’a pas chargé ses résultats à temps.')
+            time.sleep(0.2)
+
+    def search(self, q, timeout=30):
+        """Conserve les correspondances par titre, auteur ou artiste renvoyées par la bibliothèque."""
+        return self._library(q, timeout)
 
     def warm(self, timeout=45):
-        """Ouvre EpsilonSoft et attend que la page soit réellement affichée : la vérification Cloudflare est alors passée."""
-        s = _session()
-        s.navigate(BASE + '/library')
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            try:
-                if s.browser.evaluate('return !!document.querySelector("#app")'):
-                    return
-            except Exception:
-                pass
-            time.sleep(0.2)
-        raise RuntimeError('EpsilonSoft n’a pas répondu au préchauffage')
+        self._library(None, timeout)
 
     def meta(self, url):
         try:

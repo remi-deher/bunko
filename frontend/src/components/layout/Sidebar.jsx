@@ -1,3 +1,4 @@
+import { sseConnected } from '../../lib/sse.js';
 import { activeJobs, sources } from '../../state/app.js';
 import { route } from '../../state/router.js';
 import { theme, cycleTheme, THEME_LABEL } from '../../state/theme.js';
@@ -31,11 +32,14 @@ export function Sidebar() {
         ))}
       </nav>
       <div class="sidebar__footer">
-        <button type="button" class="side-btn" onClick={cycleTheme} aria-label="Changer le thème d’affichage">
+        <button type="button" class="side-btn" onClick={cycleTheme} title="Changer le thème d’affichage">
           <Icon name="theme" size={16} />Thème : {THEME_LABEL[theme.value]}
         </button>
         {authEnabled.value && <button type="button" class="side-btn side-btn--quiet" onClick={logout}><Icon name="logout" size={16} />Se déconnecter</button>}
-        <p class="sidebar__status"><span class="sidebar__dot" aria-hidden="true" />Application locale</p>
+        <p class="sidebar__status">
+          <span class={'sidebar__dot' + (sseConnected.value ? '' : ' sidebar__dot--off')} aria-hidden="true" />
+          {sseConnected.value ? 'Application locale' : 'Reconnexion…'}
+        </p>
         {sources.value.length > 0 && <p class="sidebar__sources">{sources.value.map(s => s.name).join(' · ')}</p>}
       </div>
     </aside>

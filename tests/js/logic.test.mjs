@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary, libraryFilter, parseRange, pathCrumbs, planText, quietValue, relTime, splitQuiet } from '../../frontend/src/lib/logic.js';
+import {
+  activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary,
+  groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
+  quietValue, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, splitQuiet,
+} from '../../frontend/src/lib/logic.js';
 import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
 
 test('plural accorde le mot au nombre', () => {
@@ -179,4 +183,30 @@ test('pathCrumbs et folderName', () => {
   assert.deepEqual(pathCrumbs('/data/Mangas/'), [{ name: '/', path: '/' }, { name: 'data', path: '/data' }, { name: 'Mangas', path: '/data/Mangas' }]);
   assert.equal(folderName('/data/Mangas/'), 'Mangas');
   assert.equal(folderName('/'), '');
+});
+
+test('parseHash, seriesLink et groupLink', () => {
+  assert.deepEqual(parseHash(''), { page: 'decouvrir', param: null });
+  assert.deepEqual(parseHash('#/bibliotheque'), { page: 'bibliotheque', param: null });
+  assert.deepEqual(parseHash('#/groupe/12'), { page: 'groupe', param: 12 });
+  const u = 'https://mangas-origines.fr/oeuvre/solo-leveling/';
+  assert.deepEqual(parseHash(seriesLink(u)), { page: 'serie', param: u });
+  assert.equal(groupLink(7), '#/groupe/7');
+});
+
+test('resolveReaderMode respecte le choix explicite « scroll » et adapte les modes paginés à rtl', () => {
+  assert.equal(resolveReaderMode('scroll', true), 'scroll');
+  assert.equal(resolveReaderMode('scroll', false), 'scroll');
+  assert.equal(resolveReaderMode('page', true), 'page-rtl');
+  assert.equal(resolveReaderMode('page-rtl', false), 'page');
+  assert.equal(resolveReaderMode(undefined, true), 'page-rtl');
+  assert.equal(resolveReaderMode(undefined, false), 'scroll');
+});
+
+test('shouldFlushProgress ne vide immédiatement que sur changement de série, chapitre ou livre', () => {
+  const pending = { url: 'https://a/s', kind: 'book', name: 'chapitre-001', chapter: '1', page: 3 };
+  assert.equal(shouldFlushProgress(null, 'https://a/s', pending), false);
+  assert.equal(shouldFlushProgress(pending, 'https://a/s', { kind: 'book', name: 'chapitre-001', chapter: '1', page: 4 }), false);
+  assert.equal(shouldFlushProgress(pending, 'https://a/s', { kind: 'book', name: 'chapitre-002', chapter: '2', page: 0 }), true);
+  assert.equal(shouldFlushProgress(pending, 'https://b/s', { kind: 'book', name: 'chapitre-001', chapter: '1', page: 0 }), true);
 });

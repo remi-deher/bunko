@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
 import { on } from '../../lib/bus.js';
@@ -61,37 +61,54 @@ function MergeSuggestion({ entries }) {
   return null;
 }
 
+const savedView = { query: '', filter: 'all', scrollY: 0 };
+
 export function LibraryPage() {
-  const [status, setStatus] = useState('Chargement…'), [loaded, setLoaded] = useState(false);
-  const [query, setQuery] = useState(''), [filter, setFilter] = useState('all'), [managing, setManaging] = useState(false);
+  const hasCached = libRows.value.length > 0;
+  const [status, setStatus] = useState(hasCached ? '' : 'Chargement…'), [loaded, setLoaded] = useState(hasCached);
+  const [query, setQuery] = useState(savedView.query), [filter, setFilter] = useState(savedView.filter), [managing, setManaging] = useState(false);
   const searchRef = useRef(null);
   useSlashFocus(() => searchRef.current?.focus());
+
+  useEffect(() => { savedView.query = query; savedView.filter = filter; }, [query, filter]);
 
   async function load() {
     try { await fetchLibrary(); setStatus(''); setLoaded(true); }
     catch (err) { setStatus('Impossible de charger la bibliothèque : ' + err.message); }
   }
   useEffect(() => {
+    const restoreY = savedView.scrollY;
+    if (restoreY > 0) requestAnimationFrame(() => scrollTo(0, restoreY));
     load();
     const offs = [
       on('sse:library', () => { invalidateLibrary(); load(); loadLibraries(); }),
       on('sse:new-chapters', () => { invalidateLibrary(); load(); }),
       on('groups:changed', load),
     ];
-    return () => offs.forEach(off => off());
+    return () => {
+      savedView.scrollY = window.scrollY;
+      offs.forEach(off => off());
+    };
   }, []);
 
-  revision.value;  // relit la progression et les réglages mémorisés
-  const all = libEntries(libRows.value, activeLibrary.value), total = all.length;
+  const rev = revision.value, rows = libRows.value, lib = activeLibrary.value;
+  const all = useMemo(() => libEntries(rows, lib), [rows, lib, rev]), total = all.length;
   const view = VIEWS.some(v => v.value === setting('view')) ? setting('view') : 'grid';
   const sort = SORTS.find(s => s.value === setting('sort')) || SORTS[0];
   const q = norm(query.trim()), fn = FILTERS.find(f => f[0] === filter)[2];
-  const items = all.filter(x => fn(x) && (!q || norm(x.title).includes(q))).sort(sort.cmp);
+  const items = useMemo(
+    () => all.filter(x => fn(x) && (!q || x.normTitle.includes(q))).sort(sort.cmp),
+    [all, filter, q, sort.value]
+  );
+  const filterOptions = useMemo(
+    () => FILTERS.map(([key, label, f]) => ({ key, label, count: all.filter(f).length })),
+    [all]
+  );
   const fresh = all.reduce((n, e) => n + e.fresh, 0);
   const count = !total ? '' : items.length === total ? plural(total, 'série enregistrée', 'séries enregistrées') : `${items.length} sur ${plural(total, 'série', 'séries')}`;
 
   return (
-    <Page eyebrow="Votre collection" title="Bibliothèque" description={count} docTitle="Bibliothèque — Bunko"
+    <Page eyebrow="Votre collection" title="Bibliothèque" description={count} docTitle="Bibliothèque — Bunko" preserveScroll={savedView.scrollY > 0}
       actions={<>
         <LibrarySwitch />
         <Button variant="secondary" icon="layers" onClick={() => setManaging(true)}>Bibliothèques</Button>
@@ -120,8 +137,7 @@ export function LibraryPage() {
                 <Select id="lib-sort" value={sort.value} onChange={e => setSetting('sort', e.currentTarget.value)} options={SORTS} />
                 <Segmented label="Affichage" iconOnly options={VIEWS} value={view} onChange={v => setSetting('view', v)} />
               </div>
-              <FilterChips label="Filtrer les séries" value={filter} onChange={setFilter}
-                options={FILTERS.map(([key, label, f]) => ({ key, label, count: all.filter(f).length }))} />
+              <FilterChips label="Filtrer les séries" value={filter} onChange={setFilter} options={filterOptions} />
             </div>
           )}
           <div class={'tiles tiles--' + view}>

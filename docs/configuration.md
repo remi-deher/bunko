@@ -10,8 +10,9 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `BUNKO_AUTH=off` | désactive l'authentification (réseau de confiance uniquement) | actif |
 | `BUNKO_COOKIE_SECURE` | `1` derrière HTTPS, `0` sinon | `auto` (suit `X-Forwarded-Proto`) |
 | `BUNKO_SESSION_DAYS` | durée d'une session | `30` |
-| `FORWARDED_ALLOW_IPS` | proxys de confiance pour `X-Forwarded-For` (limitation des essais par adresse) | `127.0.0.1` |
+| `FORWARDED_ALLOW_IPS` | proxys de confiance pour `X-Forwarded-For` d'Uvicorn (`BUNKO_TRUST_PROXY=1` active en outre la lecture directe de `X-Forwarded-For` par la limitation d'essais) | `127.0.0.1` |
 | `BUNKO_SEARCH_IDLE` | secondes d'inactivité avant fermeture du navigateur de recherche | `600` |
+| `BUNKO_JOB_IDLE_TIMEOUT` | secondes sans sortie d'une tâche de téléchargement avant arrêt forcé | `600` |
 | `MANGA_DATA` / `MANGA_LIBRARY_DIR` | dossiers de données et de bibliothèque | `./data` et `./library` (`/data` et `/library` en Docker) |
 | `BUNKO_LIBRARY_ROOTS` | dossiers (séparés par `:`) dans lesquels l'explorateur peut naviguer et où une bibliothèque peut être créée. Par défaut, la racine du système de fichiers (en Docker, celle du conteneur : on y choisit parmi les dossiers montés, comme dans Radarr ou Sonarr) ; les dossiers système (`/etc`, `/usr`, `/proc`…) restent masqués. Restreignez-la pour limiter ce qui est proposé (voir [Bibliothèques](bibliotheques.md)) | `/` |
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |

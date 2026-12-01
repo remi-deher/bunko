@@ -1,5 +1,5 @@
 .reader { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #111713; color: #eaf1e6; }
-.reader[open] { display: flex; flex-direction: column; }
+.reader__surface { display: flex; flex-direction: column; width: 100%; height: 100%; background: #111713; color: #eaf1e6; }
 .reader::backdrop { background: #000; }
 .reader__bar, .reader__pager, .reader__keys { background: var(--night); }
 .reader__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
@@ -9,10 +9,12 @@
 .reader__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .reader__select { max-width: 220px; background: #fff; color: #20231f; }
 .reader__note { margin: 0; padding: var(--space-2) var(--space-4); color: #cfe0c6; font-size: var(--text-sm); }
-.reader__body { flex: 1; display: flex; flex-direction: column; align-items: center; overflow: auto; outline: 0; }
-.reader__body--scroll img { width: min(100%, 900px); height: auto; }
+.reader__body { flex: 1; display: flex; flex-direction: column; align-items: center; overflow: auto; overflow-anchor: auto; outline: 0; }
+.reader__body--scroll img, .reader__slot { width: min(100%, 900px); flex: none; }
+.reader__body--scroll img { height: auto; }
+.reader__slot { background: #18201b; }
 .reader__body--paged .reader__page { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
-.reader__missing { margin: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--err-bg); color: var(--err); }
+.reader__missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--err-bg); color: var(--err); }
 .reader__pdf { width: 100%; height: 100%; border: 0; background: #fff; }
 .reader__pager { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2); }
 .reader__pager--rtl { flex-direction: row-reverse; }

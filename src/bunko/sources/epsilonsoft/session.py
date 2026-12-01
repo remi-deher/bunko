@@ -7,8 +7,7 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 from bunko.browser.session import BrowserSession
-from bunko.download.images import atomic_target, valid_image
-from bunko.download.progress import noop
+from bunko.readers import save_canvas_pages, wait_for_canvas_group
 
 
 class EpsilonSession:
@@ -124,49 +123,30 @@ class EpsilonSession:
         raise RuntimeError('limite de pagination atteinte')
 
     def capture(self, url, folder, limit=None, progress=None):
-        progress = progress or noop
         self.navigate(url)
         time.sleep(6)
         height = 2400
         self.browser.set_viewport(1280, height)
         time.sleep(3)
         self.browser.hide_fixed_overlays()
-        for _ in range(20):
-            groups = self.browser.closed_canvas_groups()
-            if len(groups) == 1:
-                break
-            time.sleep(1)
-        if len(groups) != 1:
-            raise RuntimeError('images du lecteur introuvables ou structure ambiguë')
-        nodes = groups[0]
-        if limit is not None:
-            nodes = nodes[:limit]
-        folder.mkdir(parents=True, exist_ok=True)
-        images = []
-        for index, node in enumerate(nodes, 1):
-            path = folder / f'{index:03d}.png'
-            if path.is_file() and valid_image(path):
-                images.append(path)
-                print(f'  {index:03d}/{len(nodes):03d} : déjà présente', flush=True)
-                progress(event='image', image=index, images=len(nodes))
-                continue
-            try:
-                raw, height = self.browser.capture_stable_canvas(node, viewport_height=height)
-            except RuntimeError as exc:
-                raise RuntimeError(f'page {index}/{len(nodes)} : {exc}') from exc
-            atomic_target(path, lambda temp: temp.write_bytes(raw))
-            images.append(path)
-            print(f'  {index:03d}/{len(nodes):03d} : enregistrée', flush=True)
-            progress(event='image', image=index, images=len(nodes))
-        return images, 0
+        nodes = wait_for_canvas_group(self.browser)
+        return save_canvas_pages(self.browser, folder, nodes[:limit], height, progress)
 
 
 _session = None
+_atexit_registered = False
 
 
 def session():
-    global _session
+    global _session, _atexit_registered
+    if _session is not None:
+        alive = getattr(_session.browser, 'is_alive', None)
+        if callable(alive) and not alive():
+            _session.close()
+            _session = None
     if _session is None:
         _session = EpsilonSession()
-        atexit.register(_session.close)
+        if not _atexit_registered:
+            atexit.register(lambda: _session and _session.close())
+            _atexit_registered = True
     return _session

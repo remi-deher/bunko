@@ -1,21 +1,24 @@
 import { render } from 'preact';
 import { App } from './App.jsx';
 import { startJobs } from './features/jobs/jobs.js';
+import { api } from './lib/api.js';
 import { connectEvents } from './lib/sse.js';
 import { loadState } from './lib/store.js';
-import { loadLibraries, loadSources } from './state/app.js';
+import { booting, loadLibraries, loadSources } from './state/app.js';
 import { loadSession } from './state/session.js';
 import { applyTheme } from './state/theme.js';
 import { syncDocumentTitle } from './state/title.js';
 import './styles/tokens.css';
 import './styles/base.css';
 
-// L’état mémorisé (thème, tri, bibliothèque active…) et les sources sont chargés avant le premier affichage.
+// La coquille s’affiche tout de suite ; l’état, les sources et les bibliothèques sont chargés en parallèle.
 loadSession();
 syncDocumentTitle();
-Promise.all([loadState(), loadSources()]).then(loadLibraries).then(() => {
+render(<App />, document.getElementById('app'));
+Promise.all([loadState(), loadSources(), api('/api/libraries').catch(() => [])]).then(([_, __, libs]) => {
   applyTheme();
+  loadLibraries(libs);
+  booting.value = false;
   connectEvents();
   startJobs();
-  render(<App />, document.getElementById('app'));
 });

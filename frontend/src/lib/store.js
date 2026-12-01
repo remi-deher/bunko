@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { api, post, quiet } from './api.js';
+import { shouldFlushProgress } from './logic.js';
 
 /* ---------- État persistant (stocké dans la base de données) ---------- */
 // `S` reste un objet simple ; `revision` change à chaque modification pour que les composants concernés se redessinent.
@@ -15,6 +16,7 @@ export async function loadState() {
 
 // Migration unique : anciennes données gardées dans le navigateur.
 async function migrateLocalStorage() {
+  if (typeof localStorage === 'undefined') return;
   const old = { progress: 'bunko-progress', read: 'bunko-read', seen: 'bunko-seen', prefs: 'bunko-prefs' }, blob = {};
   let found = false;
   for (const [k, key] of Object.entries(old)) { try { const v = JSON.parse(localStorage.getItem(key)); if (v && typeof v === 'object') { blob[k] = v; found = true; } } catch { /* ignoré */ } }
@@ -36,21 +38,55 @@ async function migrateLocalStorage() {
 export const setting = (key, fallback) => S.settings[key] ?? fallback;
 export const setSetting = (key, value) => { S.settings[key] = value; touch(); quiet(post('/api/state/settings', { key, value })); };
 
-// Les nouveautés vues sont envoyées par lots ; la progression est différée (défilement fréquent).
-let seenQueue = {}, seenTimer = null, progTimer = null, progPending = null;
-export function flushSeen() { clearTimeout(seenTimer); seenTimer = null; if (!Object.keys(seenQueue).length) return; const items = seenQueue; seenQueue = {}; quiet(post('/api/state/seen', { items })); }
+const postKeepalive = (url, body) => quiet(fetch(url, {
+  method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+}));
+
+// Les nouveautés vues, la progression et les préréglages sont envoyés de façon différée et vidés à la fermeture.
+let seenQueue = {}, seenTimer = null, progTimer = null, progPending = null, prefsQueue = {}, prefsTimer = null;
+
+export function flushSeen() {
+  clearTimeout(seenTimer); seenTimer = null;
+  if (!Object.keys(seenQueue).length) return;
+  const items = seenQueue; seenQueue = {};
+  postKeepalive('/api/state/seen', { items });
+}
 function queueSeen(url, n) { S.seen[url] = n; seenQueue[url] = n; if (!seenTimer) seenTimer = setTimeout(flushSeen, 400); }
-export function flushProgress() { clearTimeout(progTimer); progTimer = null; if (!progPending) return; const body = progPending; progPending = null; quiet(fetch('/api/state/progress', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })); }
-addEventListener('pagehide', () => { flushProgress(); flushSeen(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { flushProgress(); flushSeen(); } });
+
+export function flushProgress() {
+  clearTimeout(progTimer); progTimer = null;
+  if (!progPending) return;
+  const body = progPending; progPending = null;
+  postKeepalive('/api/state/progress', body);
+}
+
+export function flushPrefs() {
+  clearTimeout(prefsTimer); prefsTimer = null;
+  const entries = Object.entries(prefsQueue);
+  if (!entries.length) return;
+  prefsQueue = {};
+  for (const [url, prefs] of entries) postKeepalive('/api/state/prefs', { url, ...prefs });
+}
+
+function flushAll() { flushProgress(); flushSeen(); flushPrefs(); }
+if (typeof addEventListener === 'function') addEventListener('pagehide', flushAll);
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });
 
 export const progressOf = url => S.progress[url] || null;
 export const readSet = url => S.read[url] || {};
-export const seenCount = (url, now) => { if (S.seen[url] === undefined) queueSeen(url, now); return S.seen[url]; };
+export const seenCount = (url, now) => S.seen[url] === undefined ? now : S.seen[url];
 export const markSeen = (url, n) => { if (S.seen[url] !== n) queueSeen(url, n); };
+export function seedSeen(rows) {
+  for (const r of rows) {
+    if (r?.url && Array.isArray(r.chapters) && S.seen[r.url] === undefined) queueSeen(r.url, r.chapters.length);
+  }
+}
 
-// Progression de lecture : mémorisée tout de suite, envoyée avec un délai.
+// Progression de lecture : mémorisée tout de suite, vidée immédiatement si l'on change de chapitre ou de série.
 export function recordProgress(url, rec) {
+  if (shouldFlushProgress(progPending, url, rec)) {
+    flushProgress();
+  }
   S.progress[url] = { ...rec, ts: Date.now() };
   if (rec.chapter) (S.read[url] = S.read[url] || {})[rec.chapter] = 1;
   touch();
@@ -60,5 +96,6 @@ export function recordProgress(url, rec) {
 
 export function savePrefs(url, prefs) {
   S.prefs[url] = prefs; S.prefs['*'] = prefs;
-  clearTimeout(savePrefs.t); savePrefs.t = setTimeout(() => quiet(post('/api/state/prefs', { url, ...prefs })), 500);
+  prefsQueue[url] = prefs;
+  if (!prefsTimer) prefsTimer = setTimeout(flushPrefs, 500);
 }

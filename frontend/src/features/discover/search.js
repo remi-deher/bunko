@@ -7,6 +7,12 @@ import { ensureLibrary, libRows, sources } from '../../state/app.js';
 // search.value : null (accueil) ou { q, state: {id: 'ok'|'ko'}, errors, info, groups: Map, rev }
 export const search = signal(null);
 let seq = 0, lastQuery = '', lastWarm = 0;
+const sourceCtrls = new Map();
+
+function abortAllSearches() {
+  for (const c of sourceCtrls.values()) c.abort();
+  sourceCtrls.clear();
+}
 
 // Un navigateur de source met ~8 s à démarrer : on le prépare dès que l’utilisateur arrive sur la page.
 export function warmSearch() { if (Date.now() - lastWarm < 120000) return; lastWarm = Date.now(); quiet(post('/api/search/warmup')); }
@@ -19,11 +25,12 @@ function remember(q) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([q,
 const searchSources = () => sources.value.map(s => [s.id, s.name]);
 const bump = s => { if (search.value === s) search.value = { ...s }; };
 
-export function resetSearch() { seq++; search.value = null; }
+export function resetSearch() { seq++; abortAllSearches(); search.value = null; }
 
 export function runSearch(q) {
   q = q.trim();
   if (q.length < 2) return;
+  abortAllSearches();
   const key = q.toLowerCase(), mySeq = ++seq;
   const fresh = key === lastQuery;  // même requête relancée : on contourne la mémoire courte
   lastQuery = key; warmSearch(); remember(q);
@@ -34,10 +41,16 @@ export function runSearch(q) {
 }
 
 function fetchSource(id, name, mySeq, fresh) {
+  sourceCtrls.get(id)?.abort();
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (ctrl) sourceCtrls.set(id, ctrl);
   const s = search.value, params = { q: s.q, ...(fresh ? { fresh: 'true' } : {}) };
-  return api(`/api/search/${id}?` + new URLSearchParams(params))
-    .catch(err => ({ name, ok: false, count: 0, results: [], error: err.message }))
-    .then(d => { if (mySeq === seq) applySource(search.value, id, d); });  // sinon : une recherche plus récente a pris la place
+  return api(`/api/search/${id}?` + new URLSearchParams(params), ctrl ? { signal: ctrl.signal } : undefined)
+    .catch(err => err?.name === 'AbortError' ? null : ({ name, ok: false, count: 0, results: [], error: err.message }))
+    .then(d => {
+      if (sourceCtrls.get(id) === ctrl) sourceCtrls.delete(id);
+      if (d && mySeq === seq) applySource(search.value, id, d);
+    });
 }
 
 // Relance une seule source (en panne) sans toucher aux résultats des autres.

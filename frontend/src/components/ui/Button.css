@@ -27,6 +27,9 @@
 .btn--accent { background: var(--brand); color: var(--brand-fg); }
 .btn--accent:hover:not(:disabled) { background: var(--brand-hover); }
 
+.btn--danger { background: var(--err); color: #fff; }
+.btn--danger:hover:not(:disabled) { filter: brightness(0.92); }
+
 .btn--outline-dark { background: transparent; color: var(--hero-fg); border-color: #56705f; }
 .btn--outline-dark:hover:not(:disabled) { background: #ffffff14; }
 

@@ -93,10 +93,10 @@ def _read_or_create(path: Path, make) -> tuple[str, bool]:
 
 
 class LoginThrottle:
-    """Limite les essais de connexion répétés depuis une même adresse."""
+    """Limite les essais de connexion répétés depuis une même adresse (mémoire bornée)."""
 
-    def __init__(self, max_failures: int = MAX_FAILURES, window: float = FAILURE_WINDOW):
-        self.max_failures, self.window = max_failures, window
+    def __init__(self, max_failures: int = MAX_FAILURES, window: float = FAILURE_WINDOW, max_keys: int = 1024):
+        self.max_failures, self.window, self.max_keys = max_failures, window, max_keys
         self._failures: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
@@ -107,6 +107,12 @@ class LoginThrottle:
         else:
             self._failures.pop(key, None)
         return recent
+
+    def _prune(self, now: float) -> None:
+        for k in [k for k, ts in self._failures.items() if not ts or now - ts[-1] >= self.window]:
+            self._failures.pop(k, None)
+        while len(self._failures) >= self.max_keys:
+            self._failures.pop(next(iter(self._failures)))
 
     def retry_after(self, key: str) -> int:
         """Secondes à attendre avant un nouvel essai (0 si autorisé)."""
@@ -120,6 +126,8 @@ class LoginThrottle:
     def fail(self, key: str) -> None:
         now = time.monotonic()
         with self._lock:
+            if key not in self._failures and len(self._failures) >= self.max_keys:
+                self._prune(now)
             self._recent(key, now)
             self._failures.setdefault(key, []).append(now)
 
@@ -212,13 +220,13 @@ class AuthConfig:
                 raise ConflictError('Le mot de passe est déjà défini.')
             self._store(new)
 
-    def change_password(self, current: str, new: str) -> None:
+    def change_password(self, current: str, new: str, *, _verified: bool = False) -> None:
         if not self.enabled:
             raise ConflictError('L’authentification est désactivée (BUNKO_AUTH=off).')
         if self.source == 'env':
             raise ConflictError('Le mot de passe est imposé par BUNKO_PASSWORD : modifiez cette variable puis redémarrez.')
         with self._lock:
-            if not self.check_password(current):
+            if not _verified and not self.check_password(current):
                 raise InvalidInputError('Mot de passe actuel incorrect.')
             if new == current:
                 raise InvalidInputError('Le nouveau mot de passe doit être différent de l’actuel.')

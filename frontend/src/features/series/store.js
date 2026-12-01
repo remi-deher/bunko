@@ -13,7 +13,19 @@ export const selected = signal(new Set());   // chapitres cochés
 export const freshList = signal([]);         // chapitres ajoutés depuis la dernière visite
 export const chapterCount = computed(() => current.value ? current.value.chapters.length : 0);
 
-let loadToken = 0;
+let loadToken = 0, detailCtrl = null, openingRefresh = false;
+
+function nextDetailSignal() {
+  detailCtrl?.abort();
+  detailCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  return detailCtrl?.signal;
+}
+
+export function leaveSeries() {
+  loadToken++;
+  detailCtrl?.abort(); detailCtrl = null;
+  if (openingRefresh) { openingRefresh = false; cancelRefresh(); }
+}
 
 export const detailPath = cur => cur.group ? '/api/group/detail?' + new URLSearchParams({ id: cur.id }) : '/api/series/detail?' + new URLSearchParams({ url: cur.url });
 export const sameSeries = (a, b) => a.group ? !!b.group && a.id === b.id : !b.group && a.url === b.url;
@@ -86,45 +98,59 @@ function reset() {
 export async function openSeries(url) {
   const cur = current.value;
   if (cur && !cur.group && cur.url === url && loadState.value.kind === 'ready') { pageTitle.value = `${cur.title} — Bunko`; return; }
-  const token = ++loadToken;
+  const token = ++loadToken, signal = nextDetailSignal();
   reset();
   loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
   try {
     let data;
-    try { data = await api('/api/series/detail?' + new URLSearchParams({ url })); } catch { data = null; }
+    try { data = await api('/api/series/detail?' + new URLSearchParams({ url }), signal ? { signal } : undefined); }
+    catch (err) { if (err?.name === 'AbortError') return; data = null; }
+    if (token !== loadToken) return;
     if (!data || !data.chapters.length) data = await fetchChapters(url, token);
     if (!data || token !== loadToken) return;
     pending.title = null;
     showSeries(data);
-  } catch (err) { if (token === loadToken) loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + err.message, retryAfter: 0 }; }
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    if (token === loadToken) loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + err.message, retryAfter: 0 };
+  }
 }
 
 export async function openGroup(id) {
   const cur = current.value;
   if (cur && cur.group && cur.id === id && loadState.value.kind === 'ready') { pageTitle.value = `${cur.title} — Bunko`; return; }
-  const token = ++loadToken;
+  const token = ++loadToken, signal = nextDetailSignal();
   reset();
   loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
   try {
-    const data = await api('/api/group/detail?' + new URLSearchParams({ id }));
+    const data = await api('/api/group/detail?' + new URLSearchParams({ id }), signal ? { signal } : undefined);
     if (token === loadToken) showSeries(data);
   } catch (err) {
+    if (err?.name === 'AbortError') return;
     if (token === loadToken) loadState.value = { kind: 'error', message: 'Impossible de charger cette fiche : ' + err.message, back: true };
   }
 }
 
 // Première récupération des chapitres d’une série inconnue : progression, annulation, réessai espacé.
 async function fetchChapters(url, token) {
+  openingRefresh = true;
   loadState.value = { kind: 'loading', message: 'Ouverture de la série…', cancellable: true };
-  const st = await runRefresh(url, pending.title, s => {
-    if (token === loadToken) loadState.value = { kind: 'loading', message: s.message, phase: s.phase, cancellable: true };
-  });
+  let st;
+  try {
+    st = await runRefresh(url, pending.title, s => {
+      if (token === loadToken) loadState.value = { kind: 'loading', message: s.message, phase: s.phase, cancellable: true };
+    });
+  } finally {
+    if (token === loadToken) openingRefresh = false;
+  }
   if (token !== loadToken || st.superseded) return null;
-  if (st.status === 'done') return api('/api/series/detail?' + new URLSearchParams({ url }));
+  const signal = nextDetailSignal();
+  if (st.status === 'done') return api('/api/series/detail?' + new URLSearchParams({ url }), signal ? { signal } : undefined);
   if (st.status === 'error') loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + failText(st), retryAfter: st.retry_after || 0 };
   return null;
 }
 export async function cancelOpening(url) {
+  openingRefresh = false;
   await cancelRefresh();
   loadState.value = { kind: 'error', url, message: 'Attente annulée. Rien n’a été modifié.', retryAfter: 0, cancelled: true };
 }
@@ -155,6 +181,7 @@ export async function reloadCurrent() {
 }
 
 on('series:refresh', reloadCurrent);
+on('sse:reconnected', reloadCurrent);
 on('groups:changed', () => {
   const cur = current.value; if (!cur) return;
   if (cur.group) { loadState.value = { kind: 'idle' }; openGroup(cur.id); } else reloadCurrent();

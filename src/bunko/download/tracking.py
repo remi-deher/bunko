@@ -1,7 +1,25 @@
 """Suivi des chapitres terminés et des livres créés, par série : stocké dans la base SQLite de l'application."""
 
+from decimal import Decimal, InvalidOperation
+
 from bunko import db
 from bunko.db import connect
+
+
+def load_cached_chapter_urls(series_url: str) -> dict[Decimal, str]:
+    """Adresses de chapitres déjà mémorisées dans SQLite pour `series_url` (`{Decimal: url}`)."""
+    with connect() as c:
+        db.ensure_schema(c)
+        raw = db.series_chapter_urls(c, series_url)
+    out: dict[Decimal, str] = {}
+    for key, url in raw.items():
+        if not isinstance(url, str) or not url:
+            continue
+        try:
+            out[Decimal(str(key))] = url
+        except InvalidOperation:
+            continue
+    return out
 
 
 def load_library(slug):

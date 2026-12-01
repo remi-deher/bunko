@@ -1,6 +1,7 @@
 """Ligne de commande : `python -m bunko.download <url de série> --selection 1-10 ...`."""
 
 import argparse
+import signal
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -8,8 +9,8 @@ from pathlib import Path
 from bunko import sources
 from bunko.download.engine import run_grouped, run_per_chapter
 from bunko.download.progress import emit_json, noop
-from bunko.download.selection import parse_selection
-from bunko.download.tracking import load_library
+from bunko.download.selection import explicit_selection_numbers, parse_selection
+from bunko.download.tracking import load_cached_chapter_urls, load_library
 
 
 def main(argv=None):
@@ -47,6 +48,9 @@ def main(argv=None):
     parser.add_argument(
         '--progress-json', action='store_true', help="écrire la progression en lignes PROGRESS:{json} (utilisé par l'application)"
     )
+    parser.add_argument(
+        '--rafraichir', action='store_true', help='forcer la redécouverte de la série même si les adresses sont en cache'
+    )
     args = parser.parse_args(argv)
     if args.regroupement == 'lots' and (args.taille_lot is None or args.taille_lot < 1):
         parser.error('--regroupement lots nécessite --taille-lot supérieur à zéro')
@@ -75,13 +79,24 @@ def main(argv=None):
     source = args.dossier or owner.images_dir(slug)
     destination = args.destination or owner.books_dir(slug)
     print(f'Série : {series_url}', flush=True)
+    explicit_needed: list[Decimal] | None = None
+    if not args.rafraichir:
+        if args.selection is not None:
+            explicit_needed = explicit_selection_numbers(args.selection)
+        elif args.chapitres is not None:
+            explicit_needed = list(dict.fromkeys(map(Decimal, args.chapitres)))
     try:
-        found = sources.discover(series_url, args.pause)
+        cached = load_cached_chapter_urls(series_url) if explicit_needed else {}
+        used_cache = bool(explicit_needed and cached and all(ch in cached for ch in explicit_needed))
+        found = cached if used_cache else sources.discover(series_url, args.pause)
         library = load_library(slug)
     except (RuntimeError, OSError, ValueError) as exc:
         print(f'Erreur lors de la découverte ou de la lecture de la bibliothèque : {exc}', file=sys.stderr)
         return 1
-    print(f'{len(found)} chapitre(s) trouvé(s) sur le site.', flush=True)
+    if used_cache:
+        print(f'{len(found)} chapitre(s) connu(s) en cache.', flush=True)
+    else:
+        print(f'{len(found)} chapitre(s) trouvé(s) sur le site.', flush=True)
     if args.selection is not None:
         try:
             chapters = parse_selection(args.selection, found)
@@ -102,12 +117,14 @@ def main(argv=None):
         return 1
     print(f'Images : {source}\nLivres : {destination}\nLecture : {args.lecture}', flush=True)
     progress = emit_json if args.progress_json else noop
+    rediscover = (lambda: sources.discover(series_url, args.pause)) if used_cache else None
     if args.regroupement != 'chapitre':
-        return run_grouped(args, sorted(chapters), found, source, destination, slug, series_url, library, progress)
-    return run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress)
+        return run_grouped(args, sorted(chapters), found, source, destination, slug, series_url, library, progress, rediscover)
+    return run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress, rediscover)
 
 
 def run():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         sys.exit(main())
     except KeyboardInterrupt:

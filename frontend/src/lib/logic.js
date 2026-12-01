@@ -114,3 +114,28 @@ export function pathCrumbs(path) {
 
 // Nom proposé pour une bibliothèque d'après son dossier : '/data/Mangas/' → 'Mangas'.
 export const folderName = path => path.split('/').filter(Boolean).pop() || '';
+
+// --- Routage par ancre, mode du lecteur et vidage immédiat de la progression ---
+export const ROUTES = ['decouvrir', 'bibliotheque', 'serie', 'groupe', 'telechargements', 'parametres'];
+
+export function parseHash(hash) {
+  const [name, ...rest] = (hash || '').replace(/^#\/?/, '').split('/');
+  const page = ROUTES.includes(name) ? name : 'decouvrir';
+  let param = null;
+  if (page === 'serie') { try { param = decodeURIComponent(rest.join('/')) || null; } catch { param = null; } }
+  if (page === 'groupe') param = Number(rest[0]) || null;
+  return { page, param };
+}
+export const seriesLink = url => '#/serie/' + encodeURIComponent(url);
+export const groupLink = id => '#/groupe/' + id;
+
+export function resolveReaderMode(saved, rtl) {
+  if (saved === 'scroll') return 'scroll';
+  if (saved === 'page' || saved === 'page-rtl') return rtl ? 'page-rtl' : 'page';
+  return rtl ? 'page-rtl' : 'scroll';
+}
+
+export function shouldFlushProgress(pending, url, rec) {
+  if (!pending) return false;
+  return pending.url !== url || pending.chapter !== rec.chapter || pending.name !== rec.name || pending.kind !== rec.kind;
+}

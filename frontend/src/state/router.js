@@ -1,20 +1,9 @@
 import { signal } from '@preact/signals';
+import { ROUTES, groupLink, parseHash, seriesLink } from '../lib/logic.js';
 
-/* ---------- Routage par ancre (#/bibliotheque, #/serie/<url>, #/groupe/<id>…) ---------- */
-export const ROUTES = ['decouvrir', 'bibliotheque', 'serie', 'groupe', 'telechargements', 'parametres'];
+export { ROUTES, groupLink, parseHash, seriesLink };
 
-export function parseHash(hash) {
-  const [name, ...rest] = hash.replace(/^#\/?/, '').split('/');
-  const page = ROUTES.includes(name) ? name : 'decouvrir';
-  let param = null;
-  if (page === 'serie') { try { param = decodeURIComponent(rest.join('/')) || null; } catch { param = null; } }
-  if (page === 'groupe') param = Number(rest[0]) || null;
-  return { page, param };
-}
-
-export const route = signal(parseHash(location.hash));
-addEventListener('hashchange', () => { route.value = parseHash(location.hash); });
+export const route = signal(parseHash(typeof location !== 'undefined' ? location.hash : ''));
+if (typeof addEventListener === 'function') addEventListener('hashchange', () => { route.value = parseHash(location.hash); });
 
 export const navigate = hash => { location.hash = hash; };
-export const seriesLink = url => '#/serie/' + encodeURIComponent(url);
-export const groupLink = id => '#/groupe/' + id;

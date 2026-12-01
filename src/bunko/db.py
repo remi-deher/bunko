@@ -25,6 +25,14 @@ CREATE TABLE IF NOT EXISTS tracked_chapters(slug TEXT NOT NULL,chapter TEXT NOT 
 CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));
 CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,path TEXT NOT NULL UNIQUE,is_default INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);"""
 
+_INDEXES = """CREATE INDEX IF NOT EXISTS idx_jobs_url_id ON jobs(url, id);
+CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_series_library ON series(library_id);
+CREATE INDEX IF NOT EXISTS idx_series_group ON series(group_id);
+CREATE INDEX IF NOT EXISTS idx_series_follow_check ON series(follow, last_check);"""
+
+SCHEMA_VERSION = 1
+
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
     f"UPDATE jobs SET status='{JobStatus.INTERRUPTED}',detail='Interrompu lors du redémarrage ; relancez la sélection.' "
@@ -65,15 +73,21 @@ def connect():
 
 
 def ensure_schema(c):
-    """Crée les tables manquantes et ajoute les colonnes ajoutées après coup. Sans effet sur les données et sans toucher aux tâches."""
-    c.executescript(_TABLES)
-    for table, col, ddl in ADDED_COLUMNS:
-        if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
-            c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
-    _seed_default_library(c)
+    """Crée les tables/index manquants et ajoute les colonnes ajoutées après coup. Court-circuité par `user_version`."""
+    version = c.execute('PRAGMA user_version').fetchone()[0]
+    if version < SCHEMA_VERSION:
+        c.executescript(_TABLES)
+        for table, col, ddl in ADDED_COLUMNS:
+            if col not in [r['name'] for r in c.execute(f'PRAGMA table_info({table})')]:
+                c.execute(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}')
+        c.executescript(_INDEXES)
+        _seed_default_library(c, attach_unassigned=True)
+        c.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
+    else:
+        _seed_default_library(c, attach_unassigned=False)
 
 
-def _seed_default_library(c):
+def _seed_default_library(c, attach_unassigned=True):
     """Garantit l'existence de la bibliothèque par défaut (dossier `library_root()`) et y rattache les séries qui n'en ont pas.
     Idempotent : sans effet une fois la bibliothèque créée, et sans danger si plusieurs processus l'appellent en même temps."""
     root = str(library_root())
@@ -83,9 +97,11 @@ def _seed_default_library(c):
             'INSERT OR IGNORE INTO libraries(name,path,is_default,created) VALUES(?,?,1,?)',
             (DEFAULT_LIBRARY_NAME, root, time.time()),
         )
+        attach_unassigned = True
     elif default['path'] != root:  # `MANGA_LIBRARY_DIR` fait foi pour la bibliothèque par défaut
         c.execute('UPDATE OR IGNORE libraries SET path=? WHERE is_default=1', (root,))
-    c.execute('UPDATE series SET library_id=(SELECT id FROM libraries WHERE is_default=1) WHERE library_id IS NULL')
+    if attach_unassigned:
+        c.execute('UPDATE series SET library_id=(SELECT id FROM libraries WHERE is_default=1) WHERE library_id IS NULL')
 
 
 def init():
@@ -101,9 +117,60 @@ def get_series(c, url):
     return c.execute('SELECT * FROM series WHERE url=?', (url,)).fetchone()
 
 
+def get_series_with_library(c, url):
+    return c.execute(
+        'SELECT s.*, l.path AS lib_path, l.is_default AS lib_is_default '
+        'FROM series s LEFT JOIN libraries l ON l.id=s.library_id WHERE s.url=?',
+        (url,),
+    ).fetchone()
+
+
+def get_series_many_with_library(c, urls):
+    if not urls:
+        return {}
+    rows = c.execute(
+        f'SELECT s.*, l.path AS lib_path, l.is_default AS lib_is_default '
+        f'FROM series s LEFT JOIN libraries l ON l.id=s.library_id WHERE s.url IN ({",".join("?" * len(urls))})',
+        tuple(urls),
+    ).fetchall()
+    return {r['url']: r for r in rows}
+
+
 def list_series(c):
-    """Toutes les séries, la plus récemment actualisée d'abord."""
-    return c.execute('SELECT * FROM series ORDER BY updated DESC').fetchall()
+    """Toutes les séries (avec leur bibliothèque jointe), la plus récemment actualisée d'abord."""
+    return c.execute(
+        'SELECT s.*, l.path AS lib_path, l.is_default AS lib_is_default '
+        'FROM series s LEFT JOIN libraries l ON l.id=s.library_id ORDER BY s.updated DESC'
+    ).fetchall()
+
+
+def series_chapter_urls(c, url):
+    """Table {chapitre: url} mémorisée pour une série, ou {}."""
+    row = c.execute('SELECT chapter_urls FROM series WHERE url=?', (url,)).fetchone()
+    if not row or not row['chapter_urls']:
+        return {}
+    try:
+        data = json.loads(row['chapter_urls'])
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def delete_series_records(c, url, slug):
+    """Supprime une série et toutes ses traces associées (hors tâches actives, déjà refusées en amont)."""
+    c.execute('DELETE FROM reading WHERE url=?', (url,))
+    c.execute('DELETE FROM read_chapters WHERE url=?', (url,))
+    c.execute('DELETE FROM seen WHERE url=?', (url,))
+    c.execute('DELETE FROM prefs WHERE url=?', (url,))
+    c.execute('DELETE FROM jobs WHERE url=?', (url,))
+    c.execute('DELETE FROM series WHERE url=?', (url,))
+    if not c.execute('SELECT 1 FROM series WHERE slug=?', (slug,)).fetchone():
+        c.execute('DELETE FROM tracked_chapters WHERE slug=?', (slug,))
+        c.execute('DELETE FROM tracked_books WHERE slug=?', (slug,))
+
+
+def is_cover_referenced(c, cover_value):
+    return bool(c.execute('SELECT 1 FROM series WHERE cover=?', (cover_value,)).fetchone())
 
 
 def series_titles(c):
@@ -283,6 +350,28 @@ def list_jobs(c, limit=100):
 def series_jobs(c, url):
     """Tâches d'une série (id, sélection, statut), dans l'ordre de création."""
     return c.execute('SELECT id,selection,status FROM jobs WHERE url=? ORDER BY id', (url,)).fetchall()
+
+
+def series_jobs_many(c, urls):
+    """{url: [tâches]} de plusieurs séries en une seule requête, dans l'ordre de création."""
+    out = {u: [] for u in urls}
+    if not urls:
+        return out
+    for r in c.execute(
+        f'SELECT url,id,selection,status FROM jobs WHERE url IN ({",".join("?" * len(urls))}) ORDER BY id',
+        tuple(urls),
+    ):
+        out[r['url']].append(r)
+    return out
+
+
+def has_active_jobs(c, url):
+    return bool(
+        c.execute(
+            f'SELECT 1 FROM jobs WHERE url=? AND status IN ({",".join("?" * len(ACTIVE_JOB_STATUSES))}) LIMIT 1',
+            (url, *ACTIVE_JOB_STATUSES),
+        ).fetchone()
+    )
 
 
 def start_job(c, job):

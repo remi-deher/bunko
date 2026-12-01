@@ -1,6 +1,6 @@
 """Livres, couvertures et visionneuse."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, Response
 
 from bunko.contracts import BookOut, ReaderInfoOut, ReadKind
@@ -42,15 +42,30 @@ def reader_info(url: str, kind: str, name: str):
     return reader.reader_info(url, kind, name)
 
 
+def _etag_matches(header: str | None, etag: str) -> bool:
+    if not header:
+        return False
+    tokens = [t.strip() for t in header.split(',')]
+    return '*' in tokens or etag in tokens
+
+
 @router.get('/reader/page')
-def reader_page(url: str, kind: str, name: str, i: int):
+def reader_page(url: str, kind: str, name: str, i: int, request: Request):
     u, parsed_kind, name = reader.reader_target(url, kind, name)
-    headers = {'Cache-Control': 'private, max-age=600'}
     if parsed_kind == ReadKind.BOOK:
-        data, ext = reader.book_page(u, name, i)
+        path, mtime_ns, size, entry_name, etag = reader.book_page_meta(u, name, i)
+        headers = {'Cache-Control': 'private, max-age=86400', 'ETag': etag}
+        if _etag_matches(request.headers.get('if-none-match'), etag):
+            return Response(status_code=304, headers=headers)
+        data, ext = reader.read_book_page_bytes(path, mtime_ns, size, entry_name)
         return Response(data, media_type=MIME.get(ext, 'application/octet-stream'), headers=headers)
     if parsed_kind == ReadKind.IMAGES:
         path = reader.image_page(u, name, i)
+        st = path.stat()
+        etag = f'W/"i-{st.st_mtime_ns:x}-{st.st_size:x}"'
+        headers = {'Cache-Control': 'private, max-age=86400', 'ETag': etag}
+        if _etag_matches(request.headers.get('if-none-match'), etag):
+            return Response(status_code=304, headers=headers)
         return FileResponse(path, media_type=MIME[path.suffix.lower()], headers=headers)
     data, ext = reader.preview_page(u, name, i)
-    return Response(data, media_type=MIME[ext], headers=headers)
+    return Response(data, media_type=MIME[ext], headers={'Cache-Control': 'private, max-age=600'})

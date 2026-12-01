@@ -4,6 +4,8 @@ import importlib
 import pkgutil
 from urllib.parse import ParseResult, urlparse
 
+from bunko.errors import InvalidInputError
+
 from .base import Source
 from .contracts import (
     BrowserBackedSource,
@@ -28,12 +30,16 @@ __all__ = [
     'Source',
     'all',
     'by_id',
+    'canon',
+    'canon_with_slug',
     'discover',
     'for_slug',
     'for_url',
     'parse_series_url',
     'register',
     'series_url_and_slug',
+    'source_name',
+    'source_of',
     'url_hint',
 ]
 
@@ -109,6 +115,34 @@ def discover(series_url: str, pause: float = 0, progress: ProgressCallback | Non
     if owner is None:
         raise RuntimeError(f'aucune source ne gère cette adresse : {series_url}')
     return owner.discover(series_url, pause, progress)
+
+
+def source_of(url: str) -> Source:
+    source = for_url(url)
+    if source is None:
+        raise InvalidInputError('Source inconnue pour cette adresse.')
+    return source
+
+
+def source_name(url: str) -> str:
+    source = for_url(url)
+    return source.name if source else (urlparse(url).hostname or '?')
+
+
+def canon(url: str) -> str:
+    """Adresse canonique d'une série ; InvalidInputError si elle n'est reconnue par aucune source."""
+    try:
+        return series_url_and_slug(url)[0]
+    except ValueError as e:
+        raise InvalidInputError(str(e))
+
+
+def canon_with_slug(url: str) -> tuple[str, str]:
+    """(adresse canonique, slug) d'une série ; InvalidInputError si invalide."""
+    try:
+        return series_url_and_slug(url)
+    except ValueError as e:
+        raise InvalidInputError(str(e))
 
 
 for _m in pkgutil.iter_modules(__path__):

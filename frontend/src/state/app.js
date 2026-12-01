@@ -1,11 +1,12 @@
 import { signal } from '@preact/signals';
 import { api } from '../lib/api.js';
-import { emit } from '../lib/bus.js';
+import { emit, on } from '../lib/bus.js';
 import { activeLibraryId } from '../lib/logic.js';
-import { S, setSetting } from '../lib/store.js';
+import { S, seedSeen, setSetting } from '../lib/store.js';
 import { titleKey } from '../lib/util.js';
 
 /* ---------- État partagé entre les pages ---------- */
+export const booting = signal(true);
 
 // Sources fournies par /api/sources : colonnes de recherche, pastilles et aperçus en dépendent, aucune n’est codée ici.
 export const sources = signal([]);
@@ -20,7 +21,9 @@ export const libRows = signal([]);
 let libLoadedAt = 0;
 export const invalidateLibrary = () => { libLoadedAt = 0; };
 export async function fetchLibrary() {
-  libRows.value = await api('/api/series'); libLoadedAt = Date.now();
+  const rows = await api('/api/series');
+  seedSeen(rows);
+  libRows.value = rows; libLoadedAt = Date.now();
   return libRows.value;
 }
 // Recharge seulement si le cache a plus d’une minute ; une erreur laisse l’ancien cache.
@@ -38,10 +41,12 @@ export function twinOf(row) {
 // Bibliothèques (dossiers de stockage) et bibliothèque affichée : « all » ou un identifiant.
 export const libraries = signal([]);
 export const activeLibrary = signal('all');
-export async function loadLibraries() {
-  try { libraries.value = await api('/api/libraries'); } catch { libraries.value = []; }
+export async function loadLibraries(prefetched) {
+  if (Array.isArray(prefetched)) libraries.value = prefetched;
+  else { try { libraries.value = await api('/api/libraries'); } catch { libraries.value = []; } }
   activeLibrary.value = activeLibraryId(S.settings.library, libraries.value);
 }
+on('sse:reconnected', () => { invalidateLibrary(); loadLibraries(); });
 export function chooseLibrary(value) {
   activeLibrary.value = value === 'all' ? 'all' : Number(value);
   setSetting('library', String(value));

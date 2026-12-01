@@ -78,7 +78,8 @@ function Finished() {
 function SetupWizard() {
   const [step, setStep] = useState(0), [min, setMin] = useState(MIN_LENGTH), [ready, setReady] = useState(false);
   useEffect(() => {
-    fetch('/api/auth/session').then(r => r.json()).then(s => {
+    fetch('/api/auth/session').then(r => r.ok ? r.json() : null).then(s => {
+      if (!s) { setReady(true); return; }
       if (!s.setup_required) { location.replace(s.authenticated ? '/' : '/login.html'); return; }  // déjà configuré
       setMin(s.min_length || MIN_LENGTH); setReady(true);
     }).catch(() => setReady(true));

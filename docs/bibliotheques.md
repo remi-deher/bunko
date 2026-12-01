@@ -29,7 +29,7 @@ Le dossier est créé s'il n'existe pas. Il doit être inscriptible par l'utilis
 
 Comme dans Radarr ou Sonarr, l'explorateur part de la racine du système de fichiers du serveur (en Docker, celle du conteneur) : on y retrouve les dossiers montés, et on choisit celui qui servira de bibliothèque. Il permet de remonter au dossier parent, de passer par le fil d'Ariane et de créer un nouveau dossier. **Choisir ce dossier** est désactivé tant que le dossier courant n'est pas inscriptible.
 
-- Les dossiers système (`/etc`, `/usr`, `/proc`, `/var`…), les dossiers cachés et les fichiers ne sont pas proposés ; les chemins qui en sortent (`..`, liens symboliques) sont refusés.
+- Les dossiers système (`/etc`, `/usr`, `/proc`, `/var`…), les dossiers internes de Bunko (`/data`, `/app`), les dossiers cachés et les fichiers ne sont pas proposés ; les bibliothèques imbriquées (parent ou sous-dossier d'une autre) et les chemins qui sortent des racines (`..`, liens symboliques) sont refusés.
 - La variable `BUNKO_LIBRARY_ROOTS` restreint les racines proposées (voir [Configuration](configuration.md)).
 
 ## Utiliser plusieurs bibliothèques
@@ -75,5 +75,6 @@ L'explorateur ne voit que ce qui est monté dans le conteneur. Pour utiliser un 
 | `GET /api/libraries/browse?path=` | sous-dossiers d'un dossier du serveur |
 | `POST /api/libraries/browse/mkdir` | création d'un sous-dossier : `{parent, name}` |
 | `PUT /api/series/library` | change la bibliothèque d'une série sans fichier : `{url, library_id}` |
+| `DELETE /api/series?url=&delete_files=` | retire une série de la base (et ses fichiers si `delete_files=true`) |
 
 `POST /api/series` et `POST /api/series/refresh` acceptent un `library_id` facultatif, appliqué seulement à une série nouvelle. Les fiches de série exposent `library_id`.

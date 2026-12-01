@@ -6,7 +6,7 @@ import { BooksSection } from './BooksSection.jsx';
 import { ChapterPanel } from './ChapterPanel.jsx';
 import { DownloadPanel } from './DownloadPanel.jsx';
 import { SeriesHero, resumeReading } from './SeriesHero.jsx';
-import { cancelOpening, current, loadState, openGroup, openSeries, retryOpening } from './store.js';
+import { cancelOpening, current, leaveSeries, loadState, openGroup, openSeries, retryOpening } from './store.js';
 import './series.css';
 
 function Loading({ url }) {
@@ -52,7 +52,8 @@ export function SeriesPage({ url, groupId }) {
   useEffect(() => {
     if (groupId) openGroup(groupId);
     else if (url) openSeries(url);
-  }, []);
+    return () => leaveSeries();
+  }, [url, groupId]);
   const cur = current.value, ready = loadState.value.kind === 'ready' && cur;
   // Lecture à reprendre demandée depuis la bibliothèque.
   useEffect(() => {
