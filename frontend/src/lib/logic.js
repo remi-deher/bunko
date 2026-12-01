@@ -27,7 +27,8 @@ export function describe(chapters, list) {
   return (list.length === 1 ? 'chapitre ' : 'chapitres ') + txt;
 }
 
-// Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi).
+// Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi,
+// y compris le passage à la source suivante après une erreur).
 // `group` : la fiche unifiée ; `stateOf(n)` : état d'un chapitre ; `redo` : refaire les chapitres déjà téléchargés.
 export function buildPlan(group, list, stateOf, { redo, shortOf }) {
   const order = [group.preferred, ...(group.order || group.members.map(m => m.url)).filter(u => u !== group.preferred)];
@@ -43,7 +44,9 @@ export function buildPlan(group, list, stateOf, { redo, shortOf }) {
       cands = cands.filter(u => (st.per_source || {})[srcOf[u]] !== 'telecharge');
       if (!cands.length) { skipped.push([ch, 'déjà téléchargé, aucune autre source']); continue; }
     }
-    (plan[cands[0]] = plan[cands[0]] || []).push(ch);
+    // Dernière tâche en erreur sur une source : on passe à la suivante ; si toutes ont échoué, on repart de la première.
+    const failed = u => (st.per_source || {})[srcOf[u]] === 'erreur', pick = cands.find(u => !failed(u)) || cands[0];
+    (plan[pick] = plan[pick] || []).push(ch);
   }
   return { plan, skipped, order, srcOf };
 }

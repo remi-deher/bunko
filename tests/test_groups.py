@@ -90,6 +90,49 @@ class GroupUnion(unittest.TestCase):
         plan, _, _ = jobs.plan_group_download(gid, ['1', '2'], c3, [])
         self.assertEqual(plan, {c3: ['2'], b: ['1']})
 
+    def test_plan_moves_to_next_source_after_an_error(self):
+        mdx = '0a1b2c3d-0000-4000-8000-00000000e001'
+        a, b, c3 = (
+            'https://mangas-origines.fr/oeuvre/er-a/',
+            'https://epsilonsoft.to/serie/er-b',
+            f'https://mangadex.org/title/{mdx}',
+        )
+        with db.connect() as c:
+            for url, slug in ((a, 'er-a'), (b, 'epsilonsoft:er-b'), (c3, f'mangadex:{mdx}')):
+                db.save_chapters(c, url, slug, 'Erreur', ['1', '2', '3', '4'], None, None)
+            gid = db.create_group(c, 'Erreur', a)
+            db.assign_group(c, gid, [a, b, c3])
+            db.fail_job(c, db.insert_job(c, a, '1,2,3', 'cbz', 'webtoon', 'chapitre', None), 'boum')  # a échoue sur 1, 2, 3
+            db.fail_job(c, db.insert_job(c, b, '3', 'cbz', 'webtoon', 'chapitre', None), 'boum')  # b échoue aussi sur 3
+        plan, skipped, order = jobs.plan_group_download(gid, ['1', '2', '3', '4'], None, [])
+        self.assertEqual(order, [a, b, c3])
+        self.assertEqual(plan, {b: ['1', '2'], c3: ['3'], a: ['4']})  # 4 : aucune erreur, la préférée reste prise
+        self.assertEqual(skipped, [])
+
+    def test_plan_starts_over_when_every_source_failed(self):
+        a, b = 'https://mangas-origines.fr/oeuvre/ee-a/', 'https://epsilonsoft.to/serie/ee-b'
+        with db.connect() as c:
+            db.save_chapters(c, a, 'ee-a', 'Toutes', ['1'], None, None)
+            db.save_chapters(c, b, 'epsilonsoft:ee-b', 'Toutes', ['1'], None, None)
+            gid = db.create_group(c, 'Toutes', a)
+            db.assign_group(c, gid, [a, b])
+            for url in (a, b):
+                db.fail_job(c, db.insert_job(c, url, '1', 'cbz', 'webtoon', 'chapitre', None), 'boum')
+        plan, _, _ = jobs.plan_group_download(gid, ['1'], None, [])
+        self.assertEqual(plan, {a: ['1']})
+
+    def test_plan_only_an_error_diverts_not_a_cancellation(self):
+        a, b = 'https://mangas-origines.fr/oeuvre/ec-a/', 'https://epsilonsoft.to/serie/ec-b'
+        with db.connect() as c:
+            db.save_chapters(c, a, 'ec-a', 'Annulée', ['1'], None, None)
+            db.save_chapters(c, b, 'epsilonsoft:ec-b', 'Annulée', ['1'], None, None)
+            gid = db.create_group(c, 'Annulée', a)
+            db.assign_group(c, gid, [a, b])
+            job = db.insert_job(c, a, '1', 'cbz', 'webtoon', 'chapitre', None)
+            db.cancel_job(c, job)
+        plan, _, _ = jobs.plan_group_download(gid, ['1'], None, [])
+        self.assertEqual(plan, {a: ['1']})
+
     def test_read_source_is_remembered_validated_and_cleared(self):
         a, b = 'https://mangas-origines.fr/oeuvre/rs-a/', 'https://epsilonsoft.to/serie/rs-b'
         other = 'https://mangas-origines.fr/oeuvre/rs-x/'

@@ -233,7 +233,9 @@ def plan_group_download(
 ) -> tuple[dict[str, list[str]], list[dict[str, str]], list[str]]:
     """Répartit les chapitres entre les sources d'un groupe : source préférée d'abord, repli sur l'autre.
     Un chapitre déjà téléchargé (quelle que soit la source) est ignoré, sauf s'il est demandé en `redo` : il est alors
-    pris sur une source qui ne l'a pas encore. Un chapitre déjà dans une tâche active est toujours ignoré."""
+    pris sur une source qui ne l'a pas encore. Un chapitre déjà dans une tâche active est toujours ignoré.
+    Un chapitre dont la dernière tâche a échoué sur une source est repris sur la source suivante de l'ordre de priorité ;
+    si toutes ont échoué, on repart de la première."""
     d = group_detail(gid)
     lists = {m['url']: set(m['chapter_list']) for m in d['members']}
     src = {m['url']: m['source'] for m in d['members']}
@@ -261,7 +263,9 @@ def plan_group_download(
             if not cands:
                 skipped.append({'chapter': ch, 'reason': 'déjà téléchargé, aucune autre source'})
                 continue
-        plan.setdefault(cands[0], []).append(ch)
+        failed = {name for name, state in st['per_source'].items() if state == ChapterState.ERROR}
+        pick = next((u for u in cands if src[u] not in failed), cands[0])
+        plan.setdefault(pick, []).append(ch)
     return plan, skipped, order
 
 
