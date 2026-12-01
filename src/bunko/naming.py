@@ -3,6 +3,34 @@
 import re
 from decimal import Decimal
 
+# Un volume (tome entier) est rangé parmi les chapitres de sa série sous la clé VOLUME_BASE + numéro : les deux numérotations
+# ne se heurtent jamais, deux sources qui exposent le volume 3 le rangent sous la même clé (donc se regroupent), et tout le
+# reste (base, suivi, tâches, sélections) continue de ne manipuler que des nombres. La même constante est dans
+# frontend/src/lib/logic.js (un test vérifie qu'elles concordent).
+VOLUME_BASE = Decimal(10000)
+
+
+def volume_key(number):
+    """Clé d'un volume parmi les chapitres de sa série : le volume 3 devient 10003."""
+    return VOLUME_BASE + Decimal(number)
+
+
+def is_volume(key):
+    return Decimal(key) >= VOLUME_BASE
+
+
+def volume_number(key):
+    """Numéro de volume d'une clé de volume : 10003 devient 3."""
+    return Decimal(key) - VOLUME_BASE
+
+
+def unit_title(key):
+    """« Chapitre 12 » ou « Volume 3 » : titre d'un chapitre ou d'un volume (signets des livres)."""
+    key = Decimal(key)
+    return (
+        f'Volume {format(volume_number(key).normalize(), "f")}' if is_volume(key) else f'Chapitre {format(key.normalize(), "f")}'
+    )
+
 
 def slug_title(slug):
     """Titre de repli quand la source n'en a pas donné : sans le numéro interne de Mangas Origines (« 831-the-beginning… »)."""

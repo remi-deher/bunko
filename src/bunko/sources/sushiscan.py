@@ -1,8 +1,9 @@
 """Sushi-Scan : simple HTTP, sans navigateur. Thème de la famille MangaStream : la liste des chapitres est dans le HTML
 de la série, et les planches d'un chapitre sont dans le JSON de `ts_reader.run(...)`.
 
-Le site mêle des « Chapitre N » et des « Volume N » (tomes entiers) dans une même liste ; seuls les chapitres sont gérés,
-car les numéros de volumes entreraient en collision avec ceux des chapitres."""
+Le site mêle des « Chapitre N » et des « Volume N » (tomes entiers) dans une même liste, et beaucoup de séries n'ont que
+des volumes. La source expose les deux : les chapitres par `discover`, les volumes par `discover_volumes`
+(`VolumeCapableSource`). Une page de volume se lit comme une page de chapitre."""
 
 import json
 import re
@@ -15,12 +16,14 @@ from bunko import http
 
 from . import register
 from .base import Source, safe_cover
-from .contracts import DiscoveryMap, ProgressCallback, SearchHit, SeriesMeta, empty_meta
+from .contracts import DiscoveryMap, ProgressCallback, SearchHit, SeriesMeta, VolumeMap, empty_meta
 
 HOST = 'sushiscan.net'
 BASE = f'https://{HOST}'
 IMAGE_EXT = re.compile(r'\.(?:jpe?g|png|webp|gif|avif)$', re.I)
 CHAPTER_LABEL = re.compile(r'Chapitre\s+(\d{1,5})(?:[.,](\d{1,3}))?', re.I)
+VOLUME_LABEL = re.compile(r'Volume\s+(\d{1,4})(?:[.,](\d{1,2}))?', re.I)
+LISTING_TTL = 60  # secondes : `discover` puis `discover_volumes` lisent la même page
 
 
 def on_site(url: str) -> bool:
@@ -109,30 +112,36 @@ class MetaParser(HTMLParser):
 
 
 class ChapterParser(HTMLParser):
-    """Liste `#chapterlist` : chaque `<li data-num="Chapitre N">` contient le lien du chapitre."""
+    """Liste `#chapterlist` : chaque `<li data-num="Chapitre N">` ou `<li data-num="Volume N">` contient le lien de la page."""
 
     def __init__(self, series_url):
         super().__init__(convert_charrefs=True)
         self.series_url = series_url
         self.label = None
         self.chapters = {}
+        self.volumes = {}
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag == 'li' and 'data-num' in a:
             self.label = a['data-num']
         elif tag == 'a' and self.label is not None:
-            match = CHAPTER_LABEL.fullmatch(' '.join(self.label.split()))
+            label = ' '.join(self.label.split())
             url = urljoin(self.series_url, a.get('href', ''))
             self.label = None
+            target, match = self.chapters, CHAPTER_LABEL.fullmatch(label)
+            if not match:
+                target, match = self.volumes, VOLUME_LABEL.fullmatch(label)
             if not match or not on_site(url):
-                return  # « Volume N », libellé inattendu ou lien hors du site
+                return  # libellé inattendu ou lien hors du site
             whole, fraction = match.groups()
             number = Decimal(whole + ('.' + fraction if fraction else ''))
             clean = url.split('#')[0].split('?')[0]
-            if number in self.chapters and self.chapters[number] != clean:
-                raise RuntimeError(f'plusieurs URL trouvées pour le chapitre {number}')
-            self.chapters[number] = clean
+            if number in target and target[number] != clean:
+                raise RuntimeError(
+                    f'plusieurs URL trouvées pour {"le chapitre" if target is self.chapters else "le volume"} {number}'
+                )
+            target[number] = clean
 
 
 def reader_images(content: bytes) -> list[str]:
@@ -163,6 +172,9 @@ class SushiScan(Source):
     slug_prefix = 'sushiscan:'
     order = 3
     can_preview = True
+
+    def __init__(self):
+        self._listing_cache = None  # (adresse, instant, chapitres, volumes) de la dernière page de série lue
 
     def parse_url(self, parsed):
         match = re.fullmatch(r'/catalogue/([a-zA-Z0-9-]+)/?', parsed.path)
@@ -196,16 +208,26 @@ class SushiScan(Source):
         except Exception:
             return empty_meta()
 
-    def discover(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
+    def _listing(self, series_url: str, pause: float) -> tuple[DiscoveryMap, VolumeMap]:
+        cached = self._listing_cache
+        if cached and cached[0] == series_url and time.monotonic() - cached[1] < LISTING_TTL:
+            return cached[2].copy(), cached[3].copy()
         content, content_type = http.fetch(series_url)
         time.sleep(pause)
         if content_type not in ('text/html', 'application/xhtml+xml'):
             raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
         listing = ChapterParser(series_url)
         listing.feed(content.decode('utf-8', errors='replace'))
-        if not listing.chapters:
-            raise RuntimeError('aucun chapitre trouvé sur la page de la série (seuls les chapitres sont gérés, pas les volumes)')
-        return listing.chapters
+        if not listing.chapters and not listing.volumes:
+            raise RuntimeError('aucun chapitre ni volume trouvé sur la page de la série')
+        self._listing_cache = (series_url, time.monotonic(), listing.chapters.copy(), listing.volumes.copy())
+        return listing.chapters, listing.volumes
+
+    def discover(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
+        return self._listing(series_url, pause)[0]  # vide pour une série qui n'a que des volumes
+
+    def discover_volumes(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> VolumeMap:
+        return self._listing(series_url, pause)[1]
 
     def chapter_image_urls(self, page: str, content: bytes) -> list[str]:
         return reader_images(content)

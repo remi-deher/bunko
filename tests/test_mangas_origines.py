@@ -52,13 +52,38 @@ class MangasOrigines(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.discover(links('chapitre-5', 'z-chapitre-5'))
 
-    def test_volume_only_series_explains_itself(self):
-        with self.assertRaises(RuntimeError) as ctx:
-            self.discover(links('volume-1', 'volume-2'))
-        self.assertIn('volumes', str(ctx.exception))
-        with self.assertRaises(RuntimeError) as ctx:
+    def test_volumes_are_exposed_apart_from_chapters(self):
+        html = links('volume-1', 'volume-2', 'volume-2-5', 'z-chapitre-380', 'chapitre-12', 'feed')
+        with patch('bunko.sources.mangas_origines.http.fetch', return_value=(html.encode(), 'text/html')):
+            chapters = self.source.discover(SERIES)
+            volumes = self.source.discover_volumes(SERIES)
+        self.assertEqual(sorted(chapters), [Decimal('12'), Decimal('380')])
+        self.assertEqual(sorted(volumes), [Decimal('1'), Decimal('2'), Decimal('2.5')])
+        self.assertEqual(volumes[Decimal('2.5')], SERIES + 'volume-2-5/')
+
+    def test_volume_only_series_has_no_chapter_but_is_not_an_error(self):
+        with patch(
+            'bunko.sources.mangas_origines.http.fetch', return_value=(links('volume-1', 'volume-2').encode(), 'text/html')
+        ):
+            self.assertEqual(self.source.discover(SERIES), {})
+            self.assertEqual(sorted(self.source.discover_volumes(SERIES)), [Decimal('1'), Decimal('2')])
+
+    def test_page_without_chapter_nor_volume_is_an_error(self):
+        with self.assertRaises(RuntimeError):
             self.discover('<p>rien</p>')
-        self.assertNotIn('volumes', str(ctx.exception))
+
+    def test_underscore_part_is_a_decimal_unless_the_number_already_exists(self):
+        found = self.discover(links('chapitre-404', 'chapitre-404_1', 'chapitre-405_1', 'chapitre-152-1', 'chapitre-152_1'))
+        self.assertEqual(sorted(found), [Decimal('152.1'), Decimal('404'), Decimal('404.1'), Decimal('405.1')])
+        self.assertEqual(found[Decimal('152.1')], SERIES + 'chapitre-152-1/')  # la forme habituelle l'emporte, sans erreur
+
+    def test_discover_fetches_the_page_once_for_chapters_and_volumes(self):
+        with patch(
+            'bunko.sources.mangas_origines.http.fetch', return_value=(links('chapitre-1', 'volume-1').encode(), 'text/html')
+        ) as fetch:
+            self.source.discover(SERIES)
+            self.source.discover_volumes(SERIES)
+        self.assertEqual(fetch.call_count, 1)
 
     def test_paged_reader_gives_whole_chapter_from_preloaded_array(self):
         names = [f'{i:02d}.jpg' for i in range(1, 6)]

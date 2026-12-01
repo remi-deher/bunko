@@ -99,30 +99,60 @@ class SushiScanSource(unittest.TestCase):
         with patch('bunko.sources.sushiscan.http.fetch', side_effect=RuntimeError('panne')):
             self.assertEqual(self.source.meta('https://sushiscan.net/catalogue/berserk/'), {'cover': None, 'title': None})
 
-    def test_discover_keeps_chapters_only(self):
-        with patch('bunko.sources.sushiscan.http.fetch', return_value=(SERIES_PAGE.encode(), 'text/html')):
-            found = self.source.discover('https://sushiscan.net/catalogue/berserk/')
+    def test_discover_and_discover_volumes_split_the_list(self):
+        self.source._listing_cache = None
+        with patch('bunko.sources.sushiscan.http.fetch', return_value=(SERIES_PAGE.encode(), 'text/html')) as fetch:
+            chapters = self.source.discover('https://sushiscan.net/catalogue/berserk/')
+            volumes = self.source.discover_volumes('https://sushiscan.net/catalogue/berserk/')
         self.assertEqual(
-            found,
+            chapters,
             {
                 Decimal('383'): 'https://sushiscan.net/berserk-chapitre-383/',
                 Decimal('12.5'): 'https://sushiscan.net/berserk-chapitre-12-5/',
                 Decimal('2'): 'https://sushiscan.net/berserk-chapitre-2/',
             },
         )
+        self.assertEqual(volumes, {Decimal('42'): 'https://sushiscan.net/berserk-volume-42/'})
+        self.assertEqual(fetch.call_count, 1, 'la page de la série n’est lue qu’une fois pour les deux')
 
-    def test_discover_refuses_ambiguous_numbers_and_volume_only_series(self):
+    def test_discover_refuses_ambiguous_numbers(self):
         twice = (
             '<ul>'
             + li('Chapitre 3', 'https://sushiscan.net/a-chapitre-3/')
             + li('Chapitre 3', 'https://sushiscan.net/b-chapitre-3/')
             + '</ul>'
         )
-        volumes = '<ul>' + li('Volume 1', 'https://sushiscan.net/a-volume-1/') + '</ul>'
-        for page in (twice, volumes):
+        twice_volume = (
+            '<ul>'
+            + li('Volume 1', 'https://sushiscan.net/a-volume-1/')
+            + li('Volume 1', 'https://sushiscan.net/b-volume-1/')
+            + '</ul>'
+        )
+        for page in (twice, twice_volume):
+            self.source._listing_cache = None
             with patch('bunko.sources.sushiscan.http.fetch', return_value=(page.encode(), 'text/html')):
                 with self.assertRaises(RuntimeError):
                     self.source.discover('https://sushiscan.net/catalogue/berserk/')
+
+    def test_volume_only_series_has_no_chapter_but_is_not_an_error(self):
+        page = (
+            '<ul>'
+            + li('Volume 1', 'https://sushiscan.net/a-volume-1/')
+            + li('Volume 2', 'https://sushiscan.net/a-volume-2/')
+            + '</ul>'
+        )
+        self.source._listing_cache = None
+        with patch('bunko.sources.sushiscan.http.fetch', return_value=(page.encode(), 'text/html')):
+            self.assertEqual(self.source.discover('https://sushiscan.net/catalogue/a/'), {})
+            self.assertEqual(
+                sorted(self.source.discover_volumes('https://sushiscan.net/catalogue/a/')), [Decimal('1'), Decimal('2')]
+            )
+
+    def test_page_without_chapter_nor_volume_is_an_error(self):
+        self.source._listing_cache = None
+        with patch('bunko.sources.sushiscan.http.fetch', return_value=(b'<p>rien</p>', 'text/html')):
+            with self.assertRaises(RuntimeError):
+                self.source.discover('https://sushiscan.net/catalogue/a/')
 
     def test_chapter_images_in_reading_order_from_reader_json(self):
         images = [f'https://c.sushiscan.net/wp-content/uploads95/B-0{i}.webp' for i in (1, 2, 3)]

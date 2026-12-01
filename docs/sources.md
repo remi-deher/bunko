@@ -6,6 +6,14 @@ Chaque site est un module de `src/bunko/sources/` qui hérite de `sources.base.S
 
 Groupes à plusieurs sources : `POST /api/groups` accepte 2 fiches ou plus (une par source) ; `POST /api/groups/{id}/members` en ajoute une, `DELETE /api/groups/{id}/members?url=…` en retire une (à deux fiches, on dissocie le groupe). Depuis la fiche unifiée : « Ajouter une fiche… » et « retirer » à côté de chaque source.
 
+### Volumes
+
+Une source dont les séries publient aussi des volumes (tomes entiers), en plus ou à la place de chapitres, implémente `sources.contracts.VolumeCapableSource` : `discover_volumes(series_url, pause, progress)` renvoie `{numéro de volume: adresse de la page de lecture}` avec les **numéros réels** du site (le volume 3 est `Decimal(3)`). Son `discover` ne renvoie alors que les chapitres, éventuellement aucun pour une série qui n'a que des volumes ; elle ne lève une erreur que si la série n'a ni chapitre ni volume.
+
+C'est `sources.discover` qui range les volumes parmi les chapitres, sous la clé `bunko.naming.volume_key(n)` (`10000 + n`) : les deux numérotations ne se heurtent jamais, deux sources qui exposent le volume 3 le rangent sous la même clé (donc se regroupent), et le reste de l'application ne manipule toujours que des nombres. La source n'a rien d'autre à faire : une page de volume est une page de lecture, qui se télécharge par `HttpImageSource` ou `CustomChapterDownloader` comme un chapitre. Le nom de fichier (`volume-003`), le titre (« Volume 3 », `bunko.naming.unit_title`) et l'affichage (`frontend/src/lib/logic.js`) en découlent. Une source expose des volumes en implémentant `discover_volumes` ; ses chapitres, eux, restent sous `10000`.
+
+Voir `sources/sushiscan.py` et `sources/mangas_origines.py`, qui lisent chapitres et volumes dans la même page et ne la téléchargent qu'une fois.
+
 ### Réutiliser un lecteur de chapitre
 
 - Une source HTTP implémente `chapter_image_urls(page, content)` et renvoie les URL dans l’ordre de lecture. Le téléchargeur HTTP gère déjà la sauvegarde et la reprise.

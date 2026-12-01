@@ -1,4 +1,5 @@
 // Mise en forme des tâches de téléchargement (fonctions pures).
+import { chapterNumber, describe, lowerName, unitNoun } from '../../lib/logic.js';
 import { fmtDuration, plural } from '../../lib/util.js';
 
 export const STATUS = {
@@ -11,7 +12,10 @@ export function jobSummary(row) {
   const ch = row.selection.split(',');
   const grouping = row.grouping === 'chapitre' ? 'un fichier par chapitre' : row.grouping === 'ensemble' ? 'un seul livre' : `livres de ${row.size} chapitres`;
   const fmt = { cbz: 'CBZ', pdf: 'PDF', 'les-deux': 'CBZ et PDF' }[row.format] || row.format;
-  const range = ch.length > 3 ? `${plural(ch.length, 'chapitre', 'chapitres')} (${ch[0]} à ${ch[ch.length - 1]})` : `chapitre${ch.length > 1 ? 's' : ''} ${ch.join(', ')}`;
+  const noun = unitNoun(ch), mixed = noun[0] === 'élément';
+  const edge = n => (mixed ? lowerName(n) : chapterNumber(n)); // un mélange nomme chaque bout : « chapitre 374 à volume 3 »
+  const range = ch.length > 3 ? `${plural(ch.length, noun[0], noun[1])} (${edge(ch[0])} à ${edge(ch[ch.length - 1])})`
+    : mixed ? describe(ch, ch) : `${ch.length > 1 ? noun[1] : noun[0]} ${ch.map(chapterNumber).join(', ')}`;
   return `${range} · ${row.lecture} · ${fmt} · ${grouping}`;
 }
 

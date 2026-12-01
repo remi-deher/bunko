@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { api } from '../../lib/api.js';
-import { resolveReaderMode } from '../../lib/logic.js';
+import { chapterName, resolveReaderMode } from '../../lib/logic.js';
 import { flushProgress, recordProgress, S } from '../../lib/store.js';
 import { sourceByName } from '../../state/app.js';
 import { current, previewOf, stateOf } from '../series/store.js';
@@ -22,7 +22,7 @@ export async function openReader(req, from) {
     const info = await api(rq('info', req));
     if (reader.value?.req !== req) return;
     const bookmark = req.kind === 'book' && req.chapter
-      ? info.bookmarks.find(mark => mark.title === `Chapitre ${req.chapter}`)
+      ? info.bookmarks.find(mark => mark.title === chapterName(req.chapter))
       : null;
     const start = req.page ?? bookmark?.page ?? 0;
     const page = Math.max(0, Math.min(info.pages - 1, start));

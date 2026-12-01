@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { useRouteFocus } from '../../components/layout/Page.jsx';
 import { Button, Cover, ProgressBar, StatGrid, StatusText, Tag } from '../../components/ui/index.js';
+import { lowerName } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { fmtDate } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
@@ -43,7 +44,7 @@ export function SeriesHero() {
         {(prog || read > 0) && (
           <div class="hero__reading">
             <div class="hero__reading-line">
-              <span>{prog ? (prog.chapter ? `Votre lecture · chapitre ${prog.chapter}, page ${prog.page + 1}` : 'Votre lecture · livre') : 'Votre lecture'}</span>
+              <span>{prog ? (prog.chapter ? `Votre lecture · ${lowerName(prog.chapter)}, page ${prog.page + 1}` : 'Votre lecture · livre') : 'Votre lecture'}</span>
               <span>{read} {read > 1 ? 'lus' : 'lu'} sur {total}</span>
             </div>
             <ProgressBar value={read} max={total} size="md" tone="brand" label="Chapitres lus" />
@@ -51,7 +52,7 @@ export function SeriesHero() {
         )}
         <div class="hero__actions">
           {prog && <Button variant="accent" size="lg" icon="play" onClick={e => resumeReading(e.currentTarget)}>
-            {prog.chapter ? `Reprendre · chapitre ${prog.chapter}` : 'Reprendre la lecture'}</Button>}
+            {prog.chapter ? `Reprendre · ${lowerName(prog.chapter)}` : 'Reprendre la lecture'}</Button>}
           <Button variant="outline-dark" icon="refresh" disabled={refresh.running || refresh.cooling} onClick={refresh.refresh}>Actualiser la liste</Button>
           {follow.button}
           {lib.button}

@@ -13,6 +13,7 @@ from bunko.download.images import atomic_target
 from bunko.download.progress import noop
 from bunko.download.selection import chapter_label, grouped_name
 from bunko.download.tracking import save_library
+from bunko.naming import unit_title
 
 BOOK_WRITERS = (('cbz', make_cbz), ('pdf', make_pdf))
 DOWNLOAD_ERRORS = (RuntimeError, OSError, ValueError, Image.DecompressionBombError)
@@ -158,7 +159,7 @@ def run_grouped(args, chapters, found, source, destination, slug, series_url, li
                 chapter_images, skipped = _download_with_rediscover(
                     chapter_label(chapter), chapter, found, source, args, progress, state
                 )
-                bookmarks.append((len(images), f'Chapitre {chapter}'))
+                bookmarks.append((len(images), unit_title(chapter)))
                 images.extend(chapter_images)
                 skipped_total += skipped
             produced, kept_files = _write_book_formats(name, images, destination, args, bookmarks, unit='pages')

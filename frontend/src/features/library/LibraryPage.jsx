@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
-import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
+import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, Rail, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
 import { on } from '../../lib/bus.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
@@ -29,15 +29,15 @@ function ResumeRail({ entries }) {
   if (!list.length) return null;
   return (
     <Section id="h-resume" title="Reprendre la lecture" meta={`${list.length} en cours`}>
-      <div class="rail">
+      <Rail label="Séries en cours de lecture" expandable={false}>
         {list.map(e => (
-          <MediaCard key={entryLink(e)} class="rail__item" cover={{ title: e.title, src: e.cover }} coverSize="sm" title={e.title} href={entryLink(e)}
+          <MediaCard key={entryLink(e)} cover={{ title: e.title, src: e.cover }} coverSize="sm" title={e.title} href={entryLink(e)}
             actions={<ResumeButton entry={e} variant="secondary" />}>
             <p>{e.chapters ? `${e.read} lu${e.read > 1 ? 's' : ''} sur ${e.chapters}` : 'Chapitres à charger'}</p>
             <ProgressBar value={percentRead(e)} label={`${percentRead(e)} % lu`} />
           </MediaCard>
         ))}
-      </div>
+      </Rail>
     </Section>
   );
 }

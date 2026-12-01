@@ -1,10 +1,7 @@
-.rail { display: flex; gap: var(--space-4); overflow-x: auto; padding: var(--space-1) var(--space-1) var(--space-3); margin-inline: calc(-1 * var(--space-1)); scroll-snap-type: x proximity; }
-.rail__item { flex: none; width: 320px; scroll-snap-align: start; }
-.rail__item .media-card__title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: var(--text-md); }
+.rail .media-card__title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: var(--text-md); }
 
 /* Barre d’outils collée en haut pendant le défilement de la grille */
 .lib-toolbar { position: sticky; top: 0; z-index: 5; display: grid; gap: var(--space-3); padding-block: var(--space-3); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); }
 .lib-toolbar__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .lib-toolbar .select { border-radius: var(--radius-md); }
 
-@media (max-width: 800px) { .rail__item { width: 280px; } }

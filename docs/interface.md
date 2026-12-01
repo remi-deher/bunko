@@ -43,6 +43,7 @@ Tous s'importent depuis `src/components/ui/index.js`.
 | `PasswordField` | Mot de passe avec bouton afficher/masquer, jauge de robustesse facultative et message d'erreur lié au champ. |
 | `Steps` | Indicateur d'étapes d'un assistant. |
 | `Dialog`, `ask()` | Fenêtre modale native ; confirmation appelée comme une fonction (`await ask({ title, text })`). |
+| `Rail` | Rangée d'éléments qui défile horizontalement (volumes d'une série, reprise de lecture). Les enfants directs sont les éléments, de largeur `itemWidth` ; « Afficher tout » (visible seulement si la rangée déborde) la déploie en grille, `expandable={false}` retire le bouton. Focalisable et annoncée comme un groupe. |
 | `Stack`, `Cluster`, `Grid` | Primitives de mise en page : pile verticale, ligne avec retour, grille adaptative. |
 
 La mise en page commune est dans `src/components/layout/` : `AppShell` (barre latérale, en bas sur mobile, et zone de contenu alignée en haut), `Page` (surtitre, titre, description, actions), `Section`, et `AuthLayout` pour les écrans hors application (connexion, assistant de premier lancement).

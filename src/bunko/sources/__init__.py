@@ -5,6 +5,7 @@ import pkgutil
 from urllib.parse import ParseResult, urlparse
 
 from bunko.errors import InvalidInputError
+from bunko.naming import VOLUME_BASE, volume_key
 
 from .base import Source
 from .contracts import (
@@ -16,6 +17,8 @@ from .contracts import (
     ProgressCallback,
     SearchHit,
     SeriesMeta,
+    VolumeCapableSource,
+    VolumeMap,
 )
 
 __all__ = [
@@ -28,6 +31,8 @@ __all__ = [
     'SearchHit',
     'SeriesMeta',
     'Source',
+    'VolumeCapableSource',
+    'VolumeMap',
     'all',
     'by_id',
     'canon',
@@ -110,11 +115,21 @@ def series_url_and_slug(value: str) -> tuple[str, str]:
 
 
 def discover(series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
-    """{numéro: url du chapitre} d'une série, avec la source qui la possède."""
+    """{numéro: url du chapitre} d'une série, avec la source qui la possède. Les volumes d'une source qui en expose
+    (`VolumeCapableSource`) sont rangés avec les chapitres sous leur clé de volume (`bunko.naming.volume_key`)."""
     owner = for_url(series_url)
     if owner is None:
         raise RuntimeError(f'aucune source ne gère cette adresse : {series_url}')
-    return owner.discover(series_url, pause, progress)
+    found = owner.discover(series_url, pause, progress)
+    if not isinstance(owner, VolumeCapableSource):
+        return found
+    # Un numéro de chapitre ne peut pas entrer dans la plage réservée aux volumes.
+    found = {number: url for number, url in found.items() if number < VOLUME_BASE}
+    for number, url in owner.discover_volumes(series_url, pause, progress).items():
+        found[volume_key(number)] = url
+    if not found:
+        raise RuntimeError('aucun chapitre ni volume trouvé sur la page de la série')
+    return found
 
 
 def source_of(url: str) -> Source:
