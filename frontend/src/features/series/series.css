@@ -74,6 +74,7 @@
 .book__info::before { content: ""; position: absolute; left: 0; top: 0; width: 44px; height: 60px; border-left: 6px solid var(--brand); border-radius: 6px 10px 10px 6px; background: #2f5a43; }
 .book__info strong { overflow-wrap: anywhere; }
 .book__info small { color: var(--muted); font-size: var(--text-xs); }
+.book__info .book__warn { color: var(--warn); }
 .book__links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
 .book__links .btn { flex: 1 1 auto; white-space: normal; text-align: center; }
 

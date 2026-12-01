@@ -22,6 +22,12 @@ L’interface interroge chaque source séparément (`GET /api/search/mangas-orig
 
 À l’ouverture de « Découvrir », `POST /api/search/warmup` prépare le navigateur en arrière-plan. Le processus garde la session ouverte entre les recherches et se ferme après 10 minutes d’inactivité (`BUNKO_SEARCH_IDLE`, en secondes). Bunko conserve les recherches réussies en mémoire pendant 5 minutes. Relancer la même requête depuis l’interface les rafraîchit.
 
+### Recréer un livre
+
+Un livre de chapitre dont le CBZ n'a qu'une seule planche est signalé sur la fiche (« Une seule page : chapitre probablement incomplet »), avec un bouton « Recréer » par livre et un bouton « Recréer ces N livres ». Cela concerne surtout les chapitres téléchargés avant la version 1.4.2 depuis Mangas Origines, en lecture « page par page ». Un chapitre vraiment très court reste possible : vérifiez-le avant de le recréer.
+
+« Recréer » lance une tâche normale avec l'option `replace` (`POST /api/jobs`, série seule, pas un groupe) : le téléchargeur reçoit `--remplacer`, reprend les planches déjà enregistrées, retélécharge les manquantes et remplace le livre existant, dans le même format que l'ancien. Le sens de lecture est celui de votre dernier téléchargement de la série. Sans cette option, un livre déjà présent est toujours conservé.
+
 ## Couvertures et visionneuse
 
 Les couvertures sont copiées dans `data/covers/` lors du chargement ou de l'actualisation d'une série (repli sur l'adresse distante si la copie échoue). La visionneuse lit les livres CBZ (défilement ou page par page, sens manga détecté, signets de chapitres), les PDF (lecteur du navigateur) et les images enregistrées. L'**aperçu** d'un chapitre non téléchargé est disponible pour Mangas Origines uniquement ; pour EpsilonSoft, seul le lien vers la source est proposé. Les adresses de chapitres sont enregistrées à l'actualisation : actualisez une série ancienne pour obtenir les liens.

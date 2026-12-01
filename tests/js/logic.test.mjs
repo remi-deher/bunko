@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   activeLibraryId, buildPlan, describe, folderName, followLabel, followSummary,
   groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
-  quietValue, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, splitQuiet,
+  quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, singlePageBooks, splitQuiet,
 } from '../../frontend/src/lib/logic.js';
 import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
 
@@ -219,4 +219,28 @@ test('shouldFlushProgress ne vide immédiatement que sur changement de série, c
   assert.equal(shouldFlushProgress(pending, 'https://a/s', { kind: 'book', name: 'chapitre-001', chapter: '1', page: 4 }), false);
   assert.equal(shouldFlushProgress(pending, 'https://a/s', { kind: 'book', name: 'chapitre-002', chapter: '2', page: 0 }), true);
   assert.equal(shouldFlushProgress(pending, 'https://b/s', { kind: 'book', name: 'chapitre-001', chapter: '1', page: 0 }), true);
+});
+
+const book = (chapter, pages, formats = ['cbz'], extra = {}) => ({
+  kind: 'chapitre', chapters: [chapter], pages, files: formats.map(format => ({ format })), ...extra,
+});
+
+test('singlePageBooks ne retient que les livres de chapitre à une seule planche', () => {
+  const books = [book('1', 1), book('2', 40), book('3', null), { ...book('4', 1), kind: 'regroupement' }, { kind: 'chapitre', chapters: ['5'], files: [] }];
+  assert.deepEqual(singlePageBooks(books).map(b => b.chapters[0]), ['1']);
+  assert.deepEqual(singlePageBooks(undefined), []);
+});
+
+test('rebuildJobs regroupe par fiche et par format, sans créer de format absent', () => {
+  const jobs = rebuildJobs([
+    book('1', 1), book('2', 1), book('3', 1, ['cbz', 'pdf']), book('4', 1, ['pdf']),
+    book('9', 1, ['cbz'], { url: 'https://autre/serie/' }),
+  ], 'https://moi/serie/');
+  assert.deepEqual(jobs, [
+    { url: 'https://moi/serie/', format: 'cbz', chapters: ['1', '2'] },
+    { url: 'https://moi/serie/', format: 'les-deux', chapters: ['3'] },
+    { url: 'https://moi/serie/', format: 'pdf', chapters: ['4'] },
+    { url: 'https://autre/serie/', format: 'cbz', chapters: ['9'] },
+  ]);
+  assert.deepEqual(rebuildJobs([], 'x'), []);
 });
