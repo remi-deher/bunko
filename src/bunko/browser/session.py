@@ -155,6 +155,8 @@ def unique_payloads(images):
         seen.add(digest)
         result.append(image)
     return result
+
+
 PROFILE_LOCKS = ('SingletonLock', 'SingletonCookie', 'SingletonSocket')
 
 
@@ -294,11 +296,14 @@ class BrowserSession:
         previous = None
         stable = 0
         while time.monotonic() < deadline:
-            state = self.evaluate(
-                'return {hooked:!!window.__bunkoInstalled,count:(window.__bunkoBlobs||[]).length,'
-                'top:(document.scrollingElement||document.documentElement).scrollTop,'
-                'height:(document.scrollingElement||document.documentElement).scrollHeight,view:innerHeight}'
-            ) or {}
+            state = (
+                self.evaluate(
+                    'return {hooked:!!window.__bunkoInstalled,count:(window.__bunkoBlobs||[]).length,'
+                    'top:(document.scrollingElement||document.documentElement).scrollTop,'
+                    'height:(document.scrollingElement||document.documentElement).scrollHeight,view:innerHeight}'
+                )
+                or {}
+            )
             if not state.get('hooked'):
                 return []
             count = state.get('count') or 0
