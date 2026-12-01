@@ -122,7 +122,10 @@ class BrowserSession:
 
     def navigate(self, url, timeout=60, *, cloudflare=False):
         """Ouvre une URL avec le pilote configuré pour cette session."""
-        self.driver.google_get(url, bypass_cloudflare=cloudflare, timeout=timeout)
+        if cloudflare:
+            self.driver.google_get(url, bypass_cloudflare=cloudflare, timeout=timeout)
+        else:
+            self.driver.get(url, timeout=timeout)
 
     def evaluate(self, script):
         return self.driver.run_js(script)

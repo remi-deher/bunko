@@ -18,7 +18,9 @@ Les séries peuvent être rangées dans plusieurs dossiers, chacun correspondant
 
 ## Recherche
 
-Chaque source est interrogée séparément (`GET /api/search/mangas-origines` et `/api/search/epsilonsoft`) et l'interface affiche chaque colonne dès qu'elle est prête. Mangas Origines passe par une simple requête HTTP (< 1 s). EpsilonSoft impose un navigateur (Cloudflare refuse les requêtes directes) : un processus `python -m bunko.browser.worker serve` garde ce navigateur ouvert, ce qui évite de repasser la vérification à chaque recherche (~11 s avant, ~1 s ensuite). Il est préchauffé en arrière-plan dès l'ouverture de « Découvrir » (`POST /api/search/warmup`) et se ferme seul après 10 minutes d'inactivité (`BUNKO_SEARCH_IDLE`, en secondes). Les résultats sont gardés 5 minutes en mémoire ; relancer la même requête les rafraîchit. Le premier passage Cloudflare reste imposé par le site et varie (de ~8 s à près d'une minute).
+L’interface interroge chaque source séparément (`GET /api/search/mangas-origines` et `GET /api/search/epsilonsoft`) et affiche les résultats dès leur arrivée. Mangas Origines utilise une requête HTTP. Pour EpsilonSoft, Bunko ouvre la bibliothèque dans le navigateur et reprend les correspondances du site par titre, auteur ou artiste. Par exemple, chercher « Da Wul » permet de trouver *Dungeon Reset*. Si Cloudflare refuse l’accès ou si les résultats ne se chargent pas à temps, la colonne EpsilonSoft affiche une erreur.
+
+À l’ouverture de « Découvrir », `POST /api/search/warmup` prépare le navigateur en arrière-plan. Le processus garde la session ouverte entre les recherches et se ferme après 10 minutes d’inactivité (`BUNKO_SEARCH_IDLE`, en secondes). Bunko conserve les recherches réussies en mémoire pendant 5 minutes. Relancer la même requête depuis l’interface les rafraîchit.
 
 ## Couvertures et visionneuse
 
