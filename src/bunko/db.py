@@ -46,6 +46,7 @@ ADDED_COLUMNS = (
     ('jobs', 'progress', "TEXT NOT NULL DEFAULT ''"),
     ('series', 'group_id', 'INTEGER'),
     ('jobs', 'batch', 'TEXT'),
+    ('jobs', 'replace', 'INTEGER NOT NULL DEFAULT 0'),
     ('series', 'follow', 'INTEGER NOT NULL DEFAULT 0'),
     ('series', 'auto_download', 'INTEGER NOT NULL DEFAULT 0'),
     ('series', 'last_check', 'REAL'),
@@ -342,10 +343,10 @@ def is_group_member(c, url, gid):
 
 
 # --- Tâches de téléchargement ------------------------------------------------
-def insert_job(c, url, selection, fmt, lecture, grouping, size, batch=None):
+def insert_job(c, url, selection, fmt, lecture, grouping, size, batch=None, replace=False):
     return c.execute(
-        'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created,batch) VALUES(?,?,?,?,?,?,?,?,?)',
-        (url, selection, fmt, lecture, grouping, size, JobStatus.PENDING, time.time(), batch),
+        'INSERT INTO jobs(url,selection,format,lecture,grouping,size,status,created,batch,replace) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        (url, selection, fmt, lecture, grouping, size, JobStatus.PENDING, time.time(), batch, int(bool(replace))),
     ).lastrowid
 
 

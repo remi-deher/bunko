@@ -129,6 +129,22 @@ export function parseHash(hash) {
 export const seriesLink = url => '#/serie/' + encodeURIComponent(url);
 export const groupLink = id => '#/groupe/' + id;
 
+// Livres de chapitre dont le CBZ n'a qu'une planche : le chapitre est très probablement tronqué.
+export const singlePageBooks = books => (books || []).filter(b => b.kind === 'chapitre' && b.pages === 1);
+
+// Tâches « recréer » : une par fiche d'origine et par format. Dans un groupe, les livres de sources différentes ne partent pas
+// ensemble ; le format reprend celui des fichiers existants (rien n'est créé dans un format que le chapitre n'avait pas).
+export function rebuildJobs(books, fallbackUrl) {
+  const jobs = new Map();
+  for (const b of books) {
+    const formats = new Set(b.files.map(f => f.format)), format = formats.size > 1 ? 'les-deux' : [...formats][0];
+    const url = b.url || fallbackUrl, key = url + '|' + format;
+    if (!jobs.has(key)) jobs.set(key, { url, format, chapters: [] });
+    jobs.get(key).chapters.push(b.chapters[0]);
+  }
+  return [...jobs.values()];
+}
+
 export function resolveReaderMode(saved, rtl) {
   if (saved === 'scroll') return 'scroll';
   if (saved === 'page' || saved === 'page-rtl') return rtl ? 'page-rtl' : 'page';

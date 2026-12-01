@@ -43,6 +43,7 @@ class JobIn(BaseModel):
     lecture: Lecture = Lecture.WEBTOON
     grouping: Grouping = Grouping.CHAPTER
     size: int | None = None
+    replace: bool = False  # recréer les livres existants des chapitres demandés (série seule, pas un groupe)
 
 
 class GroupIn(BaseModel):

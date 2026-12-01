@@ -93,6 +93,7 @@ class BookOut(BaseModel):
     modified: float
     kind: BookKind
     chapters: list[str]
+    pages: int | None = None  # planches du CBZ d'un chapitre ; 1 seule : chapitre probablement tronqué
 
 
 class GroupBookOut(BookOut):
@@ -242,6 +243,7 @@ class JobOut(BaseModel):
     created: float
     progress: JobProgressOut = Field(default_factory=JobProgressOut)
     batch: str | None = None
+    replace: bool = False
     source: str
     chapter_count: int
     title: str

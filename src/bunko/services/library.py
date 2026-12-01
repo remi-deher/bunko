@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import stat
+import zipfile
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from bunko.contracts import (
     JobStatus,
 )
 from bunko.db import connect
+from bunko.download.images import IMG_EXT
 from bunko.download.selection import chapter_label
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
@@ -99,6 +101,17 @@ def _scan_book_files(dir_str: str, mtime_ns: int) -> tuple[tuple[str, int, float
             g['size'] += st.st_size
             g['modified'] = max(g['modified'], st.st_mtime)
     return tuple((stem, g['size'], g['modified'], tuple(g['files'])) for stem, g in groups.items())
+
+
+@lru_cache(maxsize=4096)
+def _cbz_page_count(path_str: str, mtime_ns: int, size: int) -> int | None:
+    """Nombre de planches d'un CBZ (cache selon mtime/taille) ; None s'il est illisible."""
+    del mtime_ns, size
+    try:
+        with zipfile.ZipFile(path_str) as z:
+            return sum(1 for i in z.infolist() if not i.is_dir() and Path(i.filename).suffix.lower() in IMG_EXT)
+    except (OSError, zipfile.BadZipFile):
+        return None
 
 
 def _cached_book_scan(directory: Path) -> tuple[tuple[str, int, float, tuple[tuple[str, str, int], ...]], ...]:
@@ -221,6 +234,10 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
         if m:
             first = m.group(1).lstrip('0') or '0'
             g.update(kind=BookKind.CHAPTER, chapters=[first if not m.group(2) else f'{first}.{m.group(2)}'])
+            cbz = next((directory / n for n, fmt, _ in files if fmt == 'cbz'), None)
+            if cbz is not None and cbz.is_file() and not cbz.is_symlink():
+                st = cbz.stat()
+                g['pages'] = _cbz_page_count(str(cbz), st.st_mtime_ns, st.st_size)
         elif stem in tracked:
             g.update(kind=BookKind.GROUPED, chapters=tracked[stem].get('chapters', []))
         elif stem.startswith('livre-chapitres-'):

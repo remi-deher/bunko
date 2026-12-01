@@ -92,6 +92,8 @@ def _run(job: int) -> None:
     ]
     if row['size']:
         args += ['--taille-lot', str(row['size'])]
+    if row['replace']:
+        args.append('--remplacer')
     args += _folder_args(row['url'])
     p = spawn_process(args, merge_stderr=True)
     with LOCK:
@@ -200,6 +202,8 @@ def create_job(b: JobIn) -> dict[str, Any]:
     if any(not re.fullmatch(NUM_RE, x) for x in b.chapters + b.redo):
         raise InvalidInputError('Numéro de chapitre invalide.')
     if b.group is not None:
+        if b.replace:
+            raise InvalidInputError('Recréer un livre se demande depuis la fiche d’une source, pas depuis un groupe.')
         return add_group_jobs(b)
     if not b.url:
         raise InvalidInputError('Indiquez une série ou un groupe.')
@@ -217,6 +221,7 @@ def create_job(b: JobIn) -> dict[str, Any]:
             b.lecture,
             b.grouping,
             b.size if b.grouping == Grouping.BATCHES else None,
+            replace=b.replace,
         )
     _emit_job(job)
     QUEUE.put(job)
@@ -336,7 +341,15 @@ def retry_job(job: int) -> dict[str, int]:
         if row['status'] not in RETRYABLE_JOB_STATUSES:
             raise ConflictError('Cette tâche ne peut pas être relancée.')
         new = db.insert_job(
-            c, row['url'], row['selection'], row['format'], row['lecture'], row['grouping'], row['size'], row['batch']
+            c,
+            row['url'],
+            row['selection'],
+            row['format'],
+            row['lecture'],
+            row['grouping'],
+            row['size'],
+            row['batch'],
+            bool(row['replace']),
         )
     _emit_job(new)
     QUEUE.put(new)
