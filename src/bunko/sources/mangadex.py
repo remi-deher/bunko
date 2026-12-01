@@ -21,13 +21,12 @@ LANGUAGE = 'fr'
 UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 PAGE_SIZE = 500  # maximum de l'API pour un flux de chapitres
 SEARCH_LIMIT = 12  # chaque résultat est vérifié par une requête (voir `has_chapters`)
-USER_AGENT = 'Bunko/1.0'  # MangaDex renvoie un challenge aux User-Agent qui imitent un navigateur
 API_PAUSE = 0.25  # l'API tolère environ 5 requêtes par seconde
 
 
 def api_json(path: str, params: list[tuple[str, str | int]] | None = None) -> dict:
     url = API + path + ('?' + urlencode(params) if params else '')
-    content, _ = http.fetch(url, retries=3, user_agent=USER_AGENT)
+    content, _ = http.fetch(url, retries=3)
     try:
         data = json.loads(content)
     except ValueError as exc:
