@@ -1,5 +1,7 @@
 """EpsilonSoft : Cloudflare impose un navigateur (Botasaurus, session partagée)."""
 
+import base64
+import json
 import re
 import time
 from decimal import Decimal
@@ -11,6 +13,21 @@ from bunko.sources import register
 from bunko.sources.base import Source, safe_cover
 
 BASE = 'https://epsilonsoft.to'
+
+# `run_js` n'attend pas les promesses : on lance le `fetch` dans la page puis on relit son résultat.
+IMAGE_START = r"""window.__bunkoImg = window.__bunkoImg || {};
+const url = %(url)s, max = %(max)d; window.__bunkoImg[url] = null;
+fetch(url, {credentials: 'include'}).then(async r => {
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (!r.ok || buf.length > max) { window.__bunkoImg[url] = {status: r.status, size: buf.length, b64: ''}; return; }
+  let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  window.__bunkoImg[url] = {status: r.status, size: buf.length, b64: btoa(s)};
+}).catch(e => { window.__bunkoImg[url] = {error: String(e)}; });
+return true;"""
+IMAGE_READ = """const found = (window.__bunkoImg || {})[%(url)s] || null;
+if (found) delete window.__bunkoImg[%(url)s];
+return found;"""
 
 LIBRARY_STATE = r"""
 const app = document.querySelector('#app');
@@ -235,6 +252,31 @@ class EpsilonSoft(Source):
 
     def chapter_image_urls(self, page, content):
         return epsilon_images(content)
+
+    def browser_image(self, url, max_bytes, timeout=20):
+        """Octets d'une image du site (couverture), lus par une page d'EpsilonSoft dans le navigateur : Cloudflare refuse le
+        serveur, mais pas le navigateur qui a passé sa vérification (voir `BrowserImageSource`)."""
+        if not url.startswith('https://') or not self.serves_image(url):
+            raise RuntimeError('image hors du domaine d’EpsilonSoft')
+        browser = _session().browser
+        if browser.evaluate('return location.origin') != BASE:
+            self.warm()  # le `fetch` doit partir d'une page du site (même origine, cookie de la vérification)
+        browser.evaluate(IMAGE_START % {'url': json.dumps(url), 'max': max_bytes})
+        end = time.monotonic() + timeout
+        while True:
+            result = browser.evaluate(IMAGE_READ % {'url': json.dumps(url)})
+            if result:
+                break
+            if time.monotonic() >= end:
+                raise RuntimeError('l’image EpsilonSoft n’est pas arrivée à temps')
+            time.sleep(0.05)
+        if result.get('error'):
+            raise RuntimeError(f'image EpsilonSoft illisible : {result["error"]}')
+        if result.get('status') != 200:
+            raise RuntimeError(f'image EpsilonSoft refusée (HTTP {result.get("status")})')
+        if result.get('size', 0) > max_bytes:
+            raise RuntimeError('image EpsilonSoft trop volumineuse')
+        return base64.b64decode(result.get('b64', ''))
 
 
 register(EpsilonSoft())

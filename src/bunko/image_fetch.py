@@ -1,12 +1,24 @@
 """Récupération des images (couvertures, planches) : un seul endroit pour les en-têtes que chaque source impose."""
 
+from collections.abc import Callable
+
 from bunko import http, sources
+from bunko.sources.contracts import BrowserImageSource
+
+# Lecture d'une image par le navigateur d'une source (source, adresse, taille maximale) → octets. Fournie par
+# `services.search`, qui possède les navigateurs persistants : `image_fetch` reste en dessous des services.
+browser_fetcher: Callable[[str, str, int], bytes] | None = None
 
 
 def fetch_image(url: str, page: str | None = None, *, retries: int = 3, max_bytes: int = http.DEFAULT_MAX_BYTES) -> bytes:
     """Octets d'une image. La source qui possède le domaine impose son User-Agent et son Referer (`page`, à défaut l'accueil
-    du site) ; une adresse d'un domaine inconnu est récupérée avec les en-têtes par défaut. RuntimeError si elle échoue."""
+    du site) ; une source qui ne se laisse lire que par son navigateur (`BrowserImageSource`) y passe ; une adresse d'un
+    domaine inconnu est récupérée avec les en-têtes par défaut. RuntimeError si elle échoue."""
     owner = sources.for_image_url(url)
+    if isinstance(owner, BrowserImageSource):
+        if browser_fetcher is None:
+            raise RuntimeError('le navigateur de la source n’est pas disponible')
+        return browser_fetcher(owner.id, url, max_bytes)
     options: dict = {}
     if retries != 3:
         options['retries'] = retries

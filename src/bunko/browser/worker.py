@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from bunko import sources
@@ -68,9 +69,18 @@ def chapter_listing(
     }
 
 
+def save_image(owner: Any, q: str) -> dict[str, Any]:
+    """Commande `image` : le navigateur de la source lit l'image `url` et l'écrit dans le fichier `path` (le fichier évite de
+    faire passer l'image par le canal de messages). `q` : {"url", "path", "max_bytes"} en JSON."""
+    args = json.loads(q)
+    data = owner.browser_image(args['url'], args['max_bytes'])
+    Path(args['path']).write_bytes(data)
+    return {'bytes': len(data)}
+
+
 def serve(source_id: str) -> None:
     """Processus persistant d'une source à navigateur : le navigateur déjà chaud sert recherche, aperçu et chapitres.
-    Entrée : une ligne JSON {"id","cmd":"search|warm|capture|chapters|cancel","q"} ; sortie : RESULT et PROGRESS.
+    Entrée : une ligne JSON {"id","cmd":"search|warm|capture|image|chapters|cancel","q"} ; sortie : RESULT et PROGRESS.
     `cancel` interrompt la liste de chapitres en cours sans fermer le navigateur.
     Se termine seul après IDLE secondes sans demande (le navigateur est alors fermé)."""
     import select
@@ -106,6 +116,8 @@ def serve(source_id: str) -> None:
                 elif cmd == 'capture':
                     args = json.loads(req['q'])
                     out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}  # type: ignore[attr-defined]
+                elif cmd == 'image':
+                    out = {'results': [save_image(owner, req['q'])]}
                 elif cmd == 'chapters':
                     out = {'results': [chapter_listing(owner, req['q'], step, stopped)]}
                 else:

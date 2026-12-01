@@ -48,6 +48,15 @@ class VolumeCapableSource(Protocol):
 
 
 @runtime_checkable
+class BrowserImageSource(Protocol):
+    """Source dont les images (couvertures) ne se récupèrent que par son navigateur : le site refuse le serveur
+    (vérification Cloudflare) mais accepte la page ouverte dans le navigateur qui l'a passée. `fetch_image` y passe
+    à la place de la requête HTTP directe."""
+
+    def browser_image(self, url: str, max_bytes: int) -> bytes: ...
+
+
+@runtime_checkable
 class CustomChapterDownloader(Protocol):
     """Source qui pilote elle-même l'acquisition des pages d'un chapitre (ex. capture navigateur)."""
 
