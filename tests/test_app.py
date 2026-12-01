@@ -334,6 +334,7 @@ class ZRefresh(unittest.TestCase):
         self.assertGreater(s['retry_after'], 0)
         again = self.start(self.E, 'ok')
         self.assertEqual(again.status_code, 429)  # pas de relance immédiate
+        self.assertGreater(int(again.headers['retry-after']), 0)  # même délai que retry_after
         refresh.FAILS[self.E] = (1, time.time() - 31)  # délai écoulé
         self.assertEqual(self.start(self.E, 'ok').status_code, 200)
         self.wait(max(refresh.REFRESH))

@@ -109,7 +109,9 @@ def create_app(auth: AuthConfig | None = None, web_dir: Path | None = None) -> F
 
     @app.exception_handler(AppError)
     async def app_error(_: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse({'detail': exc.detail}, status_code=status_for_error(exc))
+        retry_after = getattr(exc, 'retry_after', None)
+        headers = {'Retry-After': str(retry_after)} if retry_after else None
+        return JSONResponse({'detail': exc.detail}, status_code=status_for_error(exc), headers=headers)
 
     app.include_router(auth_api.router)
     for module in (events, search, series, follow, jobs, reader, groups, libraries, state):

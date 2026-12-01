@@ -174,7 +174,7 @@ def start_refresh(raw_url: str, title: str | None, library_id: int | None = None
             raise ConflictError('Une actualisation est déjà en cours ; annulez-la ou attendez sa fin.')
         wait = cooldown(url)
         if wait:
-            raise CooldownError(f'Plusieurs essais ont échoué : patientez {wait} secondes avant de réessayer.')
+            raise CooldownError(f'Plusieurs essais ont échoué : patientez {wait} secondes avant de réessayer.', retry_after=wait)
         rid = max(REFRESH, default=0) + 1
         st = REFRESH[rid] = {
             'id': rid,

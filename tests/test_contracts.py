@@ -71,7 +71,7 @@ class ContractsAndEnums(unittest.TestCase):
             (NotFoundError('absent'), 404),
             (ConflictError('conflit'), 409),
             (ResourceTooLargeError('trop lourd'), 413),
-            (CooldownError('patientez'), 429),
+            (CooldownError('patientez', retry_after=30), 429),
             (CorruptedDataError('cbz cassé'), 500),
             (UnsupportedCapabilityError('pas d’aperçu'), 501),
             (SourceUnavailableError('ko'), 502),

@@ -26,7 +26,12 @@ class ResourceTooLargeError(AppError):
 
 
 class CooldownError(AppError):
-    """Délai d'attente imposé après plusieurs échecs consécutifs."""
+    """Délai d'attente imposé après plusieurs échecs consécutifs ; `retry_after` (secondes) est renvoyé dans l'en-tête
+    `Retry-After` de la réponse 429."""
+
+    def __init__(self, detail: str, retry_after: int | None = None):
+        super().__init__(detail)
+        self.retry_after = retry_after
 
 
 class CorruptedDataError(AppError):

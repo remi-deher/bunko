@@ -177,7 +177,8 @@ class Guard(unittest.TestCase):
             self.assertEqual(self.login('mauvais-mot-de-passe').status_code, 401)
         r = self.login()
         self.assertEqual(r.status_code, 429)
-        self.assertIn('retry-after', r.headers)
+        self.assertGreater(int(r.headers['retry-after']), 0)
+        self.assertIn('Trop d’essais', r.json()['detail'])
 
     def test_secure_flag_follows_forwarded_proto(self):
         r = self.client.post('/api/auth/login', json={'password': PASSWORD}, headers={'x-forwarded-proto': 'https'})
@@ -282,7 +283,10 @@ class ChangePassword(unittest.TestCase):
     def test_wrong_current_password_is_throttled(self):
         for _ in range(5):
             self.change('mauvais-mot-de-passe', self.NEW)
-        self.assertEqual(self.change(PASSWORD, self.NEW).status_code, 429)
+        r = self.change(PASSWORD, self.NEW)
+        self.assertEqual(r.status_code, 429)
+        self.assertGreater(int(r.headers['retry-after']), 0)
+        self.assertIn('Trop d’essais', r.json()['detail'])
 
     def test_unit_errors(self):
         with self.assertRaises(InvalidInputError):
