@@ -10,6 +10,7 @@ from bunko.naming import VOLUME_BASE, volume_key
 from .base import Source
 from .contracts import (
     BrowserBackedSource,
+    BrowserImageSource,
     CustomChapterDownloader,
     DiscoveryMap,
     HttpImageSource,
@@ -23,6 +24,7 @@ from .contracts import (
 
 __all__ = [
     'BrowserBackedSource',
+    'BrowserImageSource',
     'CustomChapterDownloader',
     'DiscoveryMap',
     'HttpImageSource',

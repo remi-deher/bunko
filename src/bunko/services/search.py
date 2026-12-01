@@ -1,11 +1,15 @@
 """Recherche : sources indépendantes, navigateur persistant pour celles qui en ont besoin, cache court."""
 
+import json
+import os
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
-from bunko import sources
+from bunko import image_fetch, sources
 from bunko.browser.client import BrowserWorker
 from bunko.cache import TTLCache
 from bunko.errors import InvalidInputError, NotFoundError
@@ -15,6 +19,28 @@ from bunko.services import lookup as lookup_service
 WORKERS: dict[str, BrowserWorker] = {x.id: BrowserWorker(x) for x in sources.all() if x.needs_browser}
 SEARCH_TTL = 300
 SEARCH_CACHE: TTLCache[tuple[str, str], list[dict[str, Any]]] = TTLCache(ttl=SEARCH_TTL, maxsize=200)
+
+
+def fetch_browser_image(source_id: str, url: str, max_bytes: int) -> bytes:
+    """Image lue par le navigateur persistant de la source (Cloudflare refuse le serveur seul). Le worker l'écrit dans un
+    fichier temporaire plutôt que de la faire passer par le canal de messages."""
+    worker = WORKERS.get(source_id)
+    if worker is None:
+        raise RuntimeError('le navigateur de la source n’est pas disponible')
+    fd, name = tempfile.mkstemp(prefix='bunko-image-')
+    os.close(fd)
+    path = Path(name)
+    try:
+        worker.call('image', json.dumps({'url': url, 'path': name, 'max_bytes': max_bytes}), timeout=60)
+        data = path.read_bytes()
+    finally:
+        path.unlink(missing_ok=True)
+    if len(data) > max_bytes:
+        raise RuntimeError('image trop volumineuse')
+    return data
+
+
+image_fetch.browser_fetcher = fetch_browser_image
 
 
 def check_query(q: str) -> str:

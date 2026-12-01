@@ -25,7 +25,9 @@ Beaucoup de sites refusent une image demandée sans `Referer`, ou avec le `User-
 - `user_agent` : agent imposé par le site (MangaDex refuse ceux qui imitent un navigateur), `None` pour celui du projet.
 - `image_referer(url, page)` : Referer envoyé, par défaut la page qui contient l'image, sinon l'accueil du site. À surcharger si un site veut autre chose.
 
-Les couvertures distantes sont affichées par le proxy `GET /api/cover/<clé>` (voir [Utilisation](utilisation.md)) : `covers.proxy_url` convertit l'adresse fournie par une source en clé, et seules les adresses d'un domaine d'images de source reçoivent une clé. Une source n'a donc plus à appeler `http.fetch` pour une image, ni à connaître les autres sources. `http.fetch` n'a plus de cas particulier par site.
+Les couvertures distantes sont affichées par le proxy `GET /api/cover/<clé>` (voir [Utilisation](utilisation.md)) : `covers.proxy_url` convertit l'adresse fournie par une source en clé, et seules les adresses d'un domaine d'images de source reçoivent une clé. Une source n'a donc plus à appeler `http.fetch` pour une image, ni à connaître les autres sources.
+
+**Image lisible seulement par le navigateur** (`BrowserImageSource`, `browser_image(url, max_bytes)`) : EpsilonSoft refuse le serveur (Cloudflare, 403) mais pas le navigateur qui a passé sa vérification. `fetch_image` y passe alors à la place de la requête HTTP : `services.search` envoie la commande `image` au navigateur persistant de la source (un fichier temporaire porte l'image, pas le canal de messages), qui lance un `fetch` depuis une page du site et relit le résultat (`run_js` n'attend pas les promesses). L'adresse doit être en HTTPS sur le domaine d'images de la source, et elle est passée à la page encodée en JSON. `http.fetch` n'a plus de cas particulier par site.
 
 ### Volumes
 
