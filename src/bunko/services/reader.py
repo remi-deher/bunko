@@ -1,6 +1,7 @@
 """Visionneuse : pages de livres CBZ, images enregistrées et aperçus de chapitres non téléchargés."""
 
 import json
+import logging
 import re
 import threading
 import xml.etree.ElementTree as ET
@@ -28,7 +29,9 @@ from bunko.errors import (
     UnsupportedCapabilityError,
 )
 from bunko.services.libraries import root_for_series
-from bunko.services.library import book_dir, canon, source_of
+from bunko.services.library import book_formats, canon, source_of
+
+logger = logging.getLogger(__name__)
 
 PREVIEW: TTLCache[tuple[str, str], tuple[str, list[str]]] = TTLCache(ttl=900, maxsize=20)
 _ZIP_POOL: OrderedDict[tuple[str, int, int], tuple[zipfile.ZipFile, threading.Lock]] = OrderedDict()
@@ -98,7 +101,7 @@ def _cbz_info_cached(path_str: str, mtime_ns: int, size: int) -> tuple[tuple[str
                 marks = tuple(
                     {'page': int(x.get('Image')), 'title': x.get('Bookmark')}
                     for x in root.iter('Page')
-                    if x.get('Bookmark') and (x.get('Image') or '').isdigit()
+                    if x.get('Bookmark') and (x.get('Image') or '').isdecimal() and int(x.get('Image')) < len(names)
                 )
             except ET.ParseError:
                 pass
@@ -141,7 +144,7 @@ def reader_target(url: str, kind: str, name: str) -> tuple[str, ReadKind, str]:
     """Valide et normalise (url, type, nom) ; InvalidInputError si invalide."""
     u = canon(url)
     if kind == ReadKind.BOOK:
-        if not re.fullmatch(r'[\w.-]{1,200}', name):
+        if not name or name in ('.', '..') or Path(name).name != name or '\0' in name:
             raise InvalidInputError('Nom invalide.')
         return u, ReadKind.BOOK, name
     if kind in (ReadKind.IMAGES, ReadKind.PREVIEW) and re.fullmatch(NUM_RE, name):
@@ -166,16 +169,18 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
         'source_url': None,
     }
     if parsed_kind == ReadKind.BOOK:
-        d = book_dir(u)
-        cbz, pdf = d / f'{name}.cbz', d / f'{name}.pdf'
-        if pdf.is_file() and not pdf.is_symlink():
+        formats = book_formats(u, name)
+        cbz, pdf = formats.get('cbz'), formats.get('pdf')
+        if pdf:
             out['pdf'] = '/api/books/download?' + urlencode({'url': u, 'name': pdf.name, 'inline': 'true'})
-        if cbz.is_file() and not cbz.is_symlink():
+        if cbz:
             try:
                 names, out['rtl'], out['bookmarks'] = cbz_info(cbz)
                 out['pages'] = len(names)
-            except (zipfile.BadZipFile, OSError):
-                raise CorruptedDataError('Ce fichier CBZ est illisible.')
+            except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
+                if not pdf:
+                    raise CorruptedDataError('Ce fichier CBZ est illisible.') from exc
+                logger.warning('CBZ illisible, utilisation du PDF : %s', cbz)
         elif not out['pdf']:
             raise NotFoundError('Livre introuvable.')
     elif parsed_kind == ReadKind.IMAGES:
@@ -200,8 +205,8 @@ def book_page_meta(url: str, name: str, i: int) -> tuple[Path, int, int, str, st
     """Valide l'accès à la page `i` d'un CBZ et renvoie `(chemin, mtime_ns, size, nom_interne, etag)` sans lire l'image."""
     if i < 0:
         raise NotFoundError('Page introuvable.')
-    p = book_dir(url) / f'{name}.cbz'
-    if p.is_symlink() or not p.is_file():
+    p = book_formats(url, name).get('cbz')
+    if not p:
         raise NotFoundError('Livre introuvable.')
     try:
         st = p.stat()

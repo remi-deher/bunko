@@ -1,5 +1,5 @@
 .reader { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #111713; color: #eaf1e6; }
-.reader[open] { display: flex; flex-direction: column; }
+.reader__surface { display: flex; flex-direction: column; width: 100%; height: 100%; background: #111713; color: #eaf1e6; }
 .reader::backdrop { background: #000; }
 .reader__bar, .reader__pager, .reader__keys { background: var(--night); }
 .reader__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
