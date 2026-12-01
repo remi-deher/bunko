@@ -503,10 +503,15 @@ class ZSearch(unittest.TestCase):
 
     def test_sources_listing(self):
         d = self.c.get('/api/sources').json()
-        self.assertEqual([x['id'] for x in d], ['mangas-origines', 'epsilonsoft'])
+        self.assertEqual([x['id'] for x in d], ['mangas-origines', 'epsilonsoft', 'mangadex', 'sushiscan'])
         self.assertEqual(
             {x['id']: (x['short'], x['needs_browser'], x['can_preview']) for x in d},
-            {'mangas-origines': ('MO', False, True), 'epsilonsoft': ('EPS', True, True)},
+            {
+                'mangas-origines': ('MO', False, True),
+                'epsilonsoft': ('EPS', True, True),
+                'mangadex': ('MD', False, True),
+                'sushiscan': ('SS', False, True),
+            },
         )
 
     def test_validation(self):

@@ -272,7 +272,7 @@ class BrowserRecoveryAndSearchTests(unittest.TestCase):
         ):
             out = search.search_all('demo')
         self.assertEqual(len(out['results']), 1)
-        self.assertEqual(len(out['errors']), 1)
+        self.assertEqual(len(out['errors']), len(sources.all()) - 1)  # toutes les autres sources échouent
         self.assertEqual(len(out['sources']), len(sources.all()))
 
 
