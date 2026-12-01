@@ -30,7 +30,7 @@ from bunko.services import covers as covers_service
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover, remove_cached_cover
-from bunko.services.libraries import root_for_series
+from bunko.services.libraries import series_paths
 from bunko.sources import canon, canon_with_slug, source_name, source_of
 
 __all__ = ['canon', 'canon_with_slug', 'source_name', 'source_of']
@@ -49,8 +49,7 @@ def _row_root(d: dict[str, Any]) -> Path | None:
 
 
 def book_dir(url: str, root: Path | None = None) -> Path:
-    _, slug = canon_with_slug(url)
-    return sources.for_slug(slug).books_dir(slug, root if root is not None else root_for_series(url))
+    return series_paths(url, root).books
 
 
 def resolve_book_file(url: str, name: str) -> Path:
@@ -415,12 +414,12 @@ def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
     if remove_cover:
         remove_cached_cover(cover_val)
     if delete_files:
-        owner = sources.for_slug(slug)
+        paths = series_paths(url, root)
         reader_service.close_zip_pool()
-        for folder in (owner.books_dir(slug, root), owner.images_dir(slug, root)):
+        for folder in paths.folders:
             if folder.is_dir() and not folder.is_symlink():
                 shutil.rmtree(folder, ignore_errors=True)
-        series_folder = owner.books_dir(slug, root).parent
+        series_folder = paths.books.parent
         try:
             if series_folder.is_dir() and not any(series_folder.iterdir()):
                 series_folder.rmdir()

@@ -12,7 +12,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from bunko import db, sources
+from bunko import db
+from bunko.browser import pool
 from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, GroupPlanIn, JobIn, JobStatus
 from bunko.contracts.limits import BATCH_SIZE
 from bunko.db import connect
@@ -22,7 +23,7 @@ from bunko.events import bus
 from bunko.naming import canon_chapter, num
 from bunko.processes import parse_ipc_line, spawn_process, stop_proc
 from bunko.services.groups import group_detail
-from bunko.services.libraries import root_for_series
+from bunko.services.libraries import series_paths
 from bunko.services.library import canon, source_name
 
 log = logging.getLogger(__name__)
@@ -51,21 +52,13 @@ def _emit_job(job: int) -> None:
 
 def _release_browser_profile(url: str) -> None:
     """Laisse le profil Chrome (et son cookie Cloudflare) au téléchargement si le navigateur de recherche est inactif."""
-    source = sources.for_url(url)
-    if source is None or not source.needs_browser:
-        return
-    from bunko.services.search import WORKERS
-
-    worker = WORKERS.get(source.id)
-    if worker is not None:
-        worker.release_profile()
+    pool.release_profile(url)
 
 
 def _folder_args(url: str) -> list[str]:
     """Dossiers des images et des livres de la série, selon sa bibliothèque (le téléchargeur ne lit pas la base)."""
-    _, slug = sources.series_url_and_slug(url)
-    owner, root = sources.for_slug(slug), root_for_series(url)
-    return ['--dossier', str(owner.images_dir(slug, root)), '--destination', str(owner.books_dir(slug, root))]
+    paths = series_paths(url)
+    return ['--dossier', str(paths.images), '--destination', str(paths.books)]
 
 
 def _run(job: int) -> None:

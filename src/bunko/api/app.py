@@ -12,6 +12,7 @@ from bunko import __version__, db
 from bunko.api import auth as auth_api
 from bunko.api import events, follow, groups, jobs, libraries, reader, search, series, state
 from bunko.auth import AuthConfig
+from bunko.browser import pool as browser_pool
 from bunko.config import WEB
 from bunko.contracts import ErrorOut
 from bunko.errors import (
@@ -31,7 +32,6 @@ from bunko.services import follow as follow_service
 from bunko.services import jobs as jobs_service
 from bunko.services import reader as reader_service
 from bunko.services import refresh as refresh_service
-from bunko.services import search as search_service
 
 # Ordre du plus spécifique au plus général (`SourceTimeoutError` hérite de `SourceUnavailableError`).
 ERROR_STATUS: tuple[tuple[type[AppError], int], ...] = (
@@ -63,7 +63,7 @@ async def lifespan(app: FastAPI):
     yield
     follow_service.scheduler.stop()
     app.state.events.close()
-    search_service.kill_workers()
+    browser_pool.stop_all()
     refresh_service.stop_all()
     jobs_service.stop_all()
     reader_service.close_zip_pool()

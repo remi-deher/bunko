@@ -10,6 +10,7 @@ import time
 from collections import deque
 from typing import Any
 
+from bunko.browser.commands import WorkerCommand
 from bunko.processes import drain_stream, parse_ipc_line, spawn_process, stop_proc
 from bunko.sources.base import Source
 
@@ -71,7 +72,7 @@ class BrowserWorker:
             self.p.stdin.write(json.dumps(payload) + '\n')
             self.p.stdin.flush()
 
-    def call(self, cmd: str, q: str = '', timeout: float = 150, on_progress: Any = None) -> list[dict[str, Any]]:
+    def call(self, cmd: WorkerCommand, q: str = '', timeout: float = 150, on_progress: Any = None) -> list[dict[str, Any]]:
         """Envoie une commande au navigateur persistant ; `q` est le texte de la recherche, ou des arguments en JSON.
         `on_progress` reçoit les étapes (`phase`) pendant que la commande tourne."""
         with self.lock:
@@ -114,9 +115,13 @@ class BrowserWorker:
         if not self.p or self.p.poll() is not None or self.p.stdin is None:
             return
         try:
-            self._write({'cmd': 'cancel', 'target': self.n})
+            self._write({'cmd': WorkerCommand.CANCEL, 'target': self.n})
         except OSError:
             pass
+
+    def stop(self) -> None:
+        """Arrête le navigateur (extinction du serveur)."""
+        self._kill()
 
     def release_profile(self) -> None:
         """Ferme le navigateur s'il est inactif, pour qu'un téléchargement reprenne le profil et son cookie Cloudflare.
@@ -139,6 +144,6 @@ class BrowserWorker:
         if self.lock.locked() or (self.p and self.p.poll() is None and time.monotonic() - self.last < 120):
             return
         try:
-            self.call('warm', timeout=120)
+            self.call(WorkerCommand.WARM, timeout=120)
         except Exception:
             pass

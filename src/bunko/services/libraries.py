@@ -6,6 +6,7 @@ résolus (liens symboliques compris) avant d'être comparés aux racines.
 
 import os
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,29 @@ def root_for_series(url: str) -> Path:
     if row is None or row['is_default']:
         return library_root()
     return Path(row['path'])
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesPaths:
+    """Dossiers d'une série dans sa bibliothèque : racine de la bibliothèque, images enregistrées et livres créés."""
+
+    root: Path
+    images: Path
+    books: Path
+
+    @property
+    def folders(self) -> tuple[Path, Path]:
+        """Dossiers qui contiennent les fichiers de la série (livres puis images)."""
+        return self.books, self.images
+
+
+def series_paths(url: str, root: Path | None = None) -> SeriesPaths:
+    """Dossiers d'une série : sa source les place sous la racine de sa bibliothèque (`root`, à défaut celle enregistrée).
+    InvalidInputError si l'adresse n'est reconnue par aucune source."""
+    _, slug = sources.canon_with_slug(url)
+    owner = sources.for_slug(slug)
+    base = root if root is not None else root_for_series(url)
+    return SeriesPaths(base, owner.images_dir(slug, base), owner.books_dir(slug, base))
 
 
 # --- Racines autorisées et explorateur ---------------------------------------
@@ -270,9 +294,7 @@ def assign_series(url: str, lid: int) -> None:
             return
         if db.has_active_jobs(c, u):
             raise ConflictError('Une tâche de téléchargement est active pour cette série.')
-        owner = sources.for_slug(series['slug'])
-        root = root_for_series(u)
-        for folder in (owner.books_dir(series['slug'], root), owner.images_dir(series['slug'], root)):
+        for folder in series_paths(u).folders:
             if folder.is_dir() and any(folder.iterdir()):
                 raise ConflictError('Cette série a déjà des fichiers : elle ne peut pas changer de bibliothèque.')
         db.set_series_library(c, u, lid)

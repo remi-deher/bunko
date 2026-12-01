@@ -19,6 +19,7 @@ from bunko import http
 from bunko.naming import slug_title
 from unittest.mock import patch
 from bunko.services import library, refresh, search as search_service
+from bunko.browser import pool
 from bunko.services import lookup as lookup_service
 
 URL = 'https://mangas-origines.fr/oeuvre/demo/'
@@ -272,7 +273,7 @@ class ZReader(unittest.TestCase):
             def call(self, *a, **k):
                 raise RuntimeError('navigateur indisponible')
 
-        with patch.dict(search_service.WORKERS, {'epsilonsoft': Down()}):
+        with patch.dict(pool.WORKERS, {'epsilonsoft': Down()}):
             r = self.c.get('/api/reader/info', params={'url': E, 'kind': 'preview', 'name': '1'})
         self.assertEqual(r.status_code, 502)
 
@@ -454,7 +455,7 @@ class ZSearch(unittest.TestCase):
         cls.ctx = TestClient(app)
         cls.c = cls.ctx.__enter__()
         cls.mo_src = sources.by_id('mangas-origines')
-        cls.eps_w = search_service.WORKERS['epsilonsoft']
+        cls.eps_w = pool.WORKERS['epsilonsoft']
 
     @classmethod
     def tearDownClass(cls):

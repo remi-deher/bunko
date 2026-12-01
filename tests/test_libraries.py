@@ -12,6 +12,7 @@ os.environ.setdefault('BUNKO_AUTH', 'off')
 os.environ.setdefault('MANGA_DATA', tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 from bunko import db, sources
+from bunko.errors import InvalidInputError
 from bunko.services import jobs, libraries, library
 
 URL = 'https://mangas-origines.fr/oeuvre/ma-serie/'
@@ -104,6 +105,19 @@ class SeriesFolders(unittest.TestCase):
             self.assertEqual(library.book_dir(URL), Path('/srv/anciens-livres'))
             owner = sources.for_slug('ma-serie')
             self.assertEqual(owner.images_dir('ma-serie', second), second / 'ma-serie' / 'images')
+
+    def test_series_paths_gathers_root_images_and_books(self):
+        paths = libraries.series_paths(URL)
+        self.assertEqual(
+            (paths.root, paths.images, paths.books),
+            (self.lib, self.lib / 'ma-serie' / 'images', self.lib / 'ma-serie' / 'livres'),
+        )
+        self.assertEqual(paths.folders, (paths.books, paths.images))
+        second = self._move_to_second_library()
+        self.assertEqual(libraries.series_paths(URL).books, second / 'ma-serie' / 'livres')
+        self.assertEqual(libraries.series_paths(URL, root=self.lib).root, self.lib)  # racine imposée (ligne déjà jointe)
+        with self.assertRaises(InvalidInputError):
+            libraries.series_paths('https://inconnue.example/x')
 
     def test_downloader_receives_folders_of_the_series_library(self):
         self.assertEqual(

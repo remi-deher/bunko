@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from bunko import db, sources
+from bunko import db
+from bunko.browser import pool
 from bunko.cache import TTLCache
 from bunko.config import DATA
 from bunko.contracts import NUM_RE, ReadKind
@@ -33,7 +34,7 @@ from bunko.errors import (
     UnsupportedCapabilityError,
 )
 from bunko.image_fetch import fetch_image
-from bunko.services.libraries import root_for_series
+from bunko.services.libraries import series_paths
 from bunko.services.library import book_formats, canon, source_of
 from bunko.sources.contracts import CapturePreviewSource
 
@@ -87,8 +88,7 @@ def _open_cbz(path: Path, mtime_ns: int, size: int):
 
 
 def images_dir(url: str) -> Path:
-    _, slug = sources.series_url_and_slug(url)
-    return sources.for_slug(slug).images_dir(slug, root_for_series(url))
+    return series_paths(url).images
 
 
 def natural(name: str) -> list[int | str]:
@@ -151,8 +151,6 @@ def _captured_files(folder: Path) -> list[str]:
 
 def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
     """Planches d'un chapitre lues par le navigateur de la source (EpsilonSoft), gardées en cache temporaire."""
-    from bunko.services import search  # navigateur persistant de la source, partagé avec la recherche
-
     folder = PREVIEW_DIR / hashlib.sha1(f'{url}|{chapter}'.encode()).hexdigest()[:20]
     with _CAPTURE_LOCK:
         files = _captured_files(folder)
@@ -163,9 +161,7 @@ def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
         _prune_preview_cache(folder)
         shutil.rmtree(folder, ignore_errors=True)
         try:
-            search.WORKERS[src.id].call(
-                'capture', json.dumps({'page': page, 'folder': str(folder)}), timeout=PREVIEW_CAPTURE_TIMEOUT
-            )
+            pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT)  # navigateur partagé avec la recherche
         except RuntimeError as e:
             shutil.rmtree(folder, ignore_errors=True)
             raise SourceUnavailableError(str(e))

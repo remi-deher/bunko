@@ -18,7 +18,8 @@ from PIL import Image
 
 from bunko import db
 from bunko.errors import SourceUnavailableError
-from bunko.services import reader, search
+from bunko.services import reader
+from bunko.browser import pool
 
 URL = 'https://epsilonsoft.to/serie/overgeared'
 PAGE = URL + '/chapter/12'
@@ -61,7 +62,7 @@ class PreviewCapture(unittest.TestCase):
 
     def test_capture_once_then_serve_pages_from_the_cache(self):
         worker = FakeWorker()
-        with patch.dict(search.WORKERS, {'epsilonsoft': worker}):
+        with patch.dict(pool.WORKERS, {'epsilonsoft': worker}):
             info = reader.reader_info(URL, 'preview', '12')
             self.assertEqual((info['pages'], info['source_url']), (3, PAGE))
             data, ext = reader.preview_page(URL, '12', 1)
@@ -72,7 +73,7 @@ class PreviewCapture(unittest.TestCase):
         self.assertEqual(worker.calls, [('capture', PAGE)])
 
     def test_empty_capture_is_reported_and_leaves_no_folder(self):
-        with patch.dict(search.WORKERS, {'epsilonsoft': FakeWorker(pages=0)}):
+        with patch.dict(pool.WORKERS, {'epsilonsoft': FakeWorker(pages=0)}):
             with self.assertRaises(SourceUnavailableError):
                 reader.preview_pages(URL, '12')
         self.assertEqual(list(reader.PREVIEW_DIR.iterdir()), [])
@@ -81,7 +82,7 @@ class PreviewCapture(unittest.TestCase):
         for n in range(reader.PREVIEW_KEEP + 3):
             (reader.PREVIEW_DIR / f'old{n}').mkdir()
             os.utime(reader.PREVIEW_DIR / f'old{n}', (1000 + n, 1000 + n))
-        with patch.dict(search.WORKERS, {'epsilonsoft': FakeWorker()}):
+        with patch.dict(pool.WORKERS, {'epsilonsoft': FakeWorker()}):
             reader.preview_pages(URL, '12')
         self.assertLessEqual(len(list(reader.PREVIEW_DIR.iterdir())), reader.PREVIEW_KEEP)
 

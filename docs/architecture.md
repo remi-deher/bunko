@@ -9,7 +9,7 @@ src/bunko/
 ├─ api/        routeurs FastAPI minces (events, series, search, follow, jobs, groups, reader, state) ; app.py assemble l'application
 ├─ services/   logique métier sans FastAPI (library, libraries, refresh, follow, jobs, groups, reader, search, state, covers, lookup)
 ├─ download/   moteur de téléchargement (python -m bunko.download), livres CBZ/PDF, suivi, progression
-├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
+├─ browser/    session Botasaurus, worker persistant d'une source (sous-processus), son client, ses commandes (commands.py) et le registre des navigateurs (pool.py)
 └─ sources/    contrat découplé (base.py, contracts.py) et un module par site (Mangas Origines, EpsilonSoft, MangaDex, Sushi-Scan)
 frontend/      interface Preact construite par Vite (sources dans src/, résultat dans dist/, servi par FastAPI)
 ├─ index.html  login.html  setup.html   points d'entrée (application, connexion, assistant de premier lancement)
@@ -36,4 +36,6 @@ Dépendances à sens unique : `api → services → db / sources / download`. To
 - `src/bunko/browser/session.py` gère la création et la fermeture d’un navigateur Botasaurus sur un affichage Weston hors écran. Une source peut utiliser `with BrowserSession() as navigateur:` et appeler ses méthodes `navigate`, `evaluate`, `set_viewport`, `arm_decoded_images`, `collect_decoded_images`, `closed_canvas_groups` et `capture_stable_canvas`, sans dépendre directement de Botasaurus ou de CDP. L’affichage virtuel et son dossier temporaire sont fermés à la fermeture ; les cookies du navigateur personnel ne sont pas utilisés.
 - `src/bunko/sources/epsilonsoft/session.py` contient les règles propres à EpsilonSoft : navigation, liste des chapitres et capture du lecteur. `EpsilonSession` utilise une instance de `BrowserSession` par composition ; les règles et sélecteurs du site restent dans son adaptateur.
 - `src/bunko/download/images.py` regroupe la reconnaissance et la validation d’images ainsi que l’écriture atomique des fichiers. 
+- `src/bunko/browser/pool.py` tient un navigateur persistant par source qui en a besoin (`needs_browser`) : recherche, liste des chapitres, aperçu capturé, images (`search`, `capture`, `fetch_image`), libération du profil avant un téléchargement (`release_profile`) et arrêt (`stop_all`). Les services passent par ces fonctions ; les commandes échangées avec le worker sont l'énumération `browser.commands.WorkerCommand`.
+- `src/bunko/services/libraries.py` donne les dossiers d'une série avec `series_paths(url)` → `SeriesPaths(root, images, books)` : racine de sa bibliothèque, puis dossiers que sa source y place. Lecture, téléchargement, suppression et changement de bibliothèque l'utilisent tous.
 - `src/bunko/download/` est découpé en `cli.py` (ligne de commande), `engine.py` (orchestration), `chapters.py`, `books.py` (CBZ/PDF), `selection.py`, `tracking.py`, `images.py` et `progress.py` ; `src/bunko/browser/worker.py` gère la recherche et `src/bunko/api/` + `src/bunko/services/` l’API et les tâches (voir ci-dessus et [Ajouter une source](sources.md)).

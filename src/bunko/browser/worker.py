@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from bunko import sources
+from bunko.browser.commands import WorkerCommand
 from bunko.naming import canon_chapter
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, emit_ipc
 from bunko.sources.contracts import CapturePreviewSource, SeriesMeta, StopCallback, empty_meta
@@ -110,19 +111,21 @@ def serve(source_id: str) -> None:
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 cmd = req.get('cmd')
-                if cmd == 'warm':
+                if cmd == WorkerCommand.WARM:
                     owner.warm()
-                elif cmd == 'capture':
+                elif cmd == WorkerCommand.CAPTURE:
                     args = json.loads(req['q'])
                     if not isinstance(owner, CapturePreviewSource):
                         raise RuntimeError('cette source ne capture pas d’aperçu')
                     out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}
-                elif cmd == 'image':
+                elif cmd == WorkerCommand.IMAGE:
                     out = {'results': [save_image(owner, req['q'])]}
-                elif cmd == 'chapters':
+                elif cmd == WorkerCommand.CHAPTERS:
                     out = {'results': [chapter_listing(req['q'], step, stopped)]}
-                else:
+                elif cmd == WorkerCommand.SEARCH:
                     out = {'results': owner.search(req['q'])}
+                else:
+                    raise RuntimeError(f'commande inconnue : {cmd}')
         except Exception as e:
             failed = e
         with gate:
@@ -148,7 +151,7 @@ def serve(source_id: str) -> None:
             req = json.loads(line)
         except ValueError:
             continue
-        if req.get('cmd') == 'cancel':
+        if req.get('cmd') == WorkerCommand.CANCEL:
             with gate:
                 cancelled['id'] = req.get('target')
             continue

@@ -90,10 +90,11 @@ class EpsilonSearch(unittest.TestCase):
 
     def test_refusal_reaches_search_api_without_caching_an_empty_list(self):
         from bunko.api.search import search_one
+        from bunko.browser import pool
         from bunko.services import search as service
 
         self.browser.evaluate.return_value = self.state(app=False, text='Sorry, you have been blocked')
-        with patch.dict(service.WORKERS, clear=True), patch.object(service, 'SEARCH_CACHE') as cache:
+        with patch.dict(pool.WORKERS, clear=True), patch.object(service, 'SEARCH_CACHE') as cache:
             response = search_one('epsilonsoft', 'Da Wul', fresh=True)
         self.assertFalse(response['ok'])
         self.assertIn('Cloudflare a refusé', response['error'])

@@ -8,6 +8,8 @@ from collections.abc import Callable
 from typing import Any
 
 from bunko import sources
+from bunko.browser import pool
+from bunko.browser.commands import WorkerCommand
 from bunko.contracts import EventType, RefreshPhase, RefreshStatus
 from bunko.errors import ConflictError, CooldownError, NotFoundError
 from bunko.events import bus
@@ -68,12 +70,7 @@ def _persistent_browser(url: str) -> Any:
     """Navigateur déjà chaud de la source, ou None (script de test, source HTTP)."""
     if lookup_service.has_custom_lookup():
         return None
-    source = sources.for_url(url)
-    if source is None or not source.needs_browser:
-        return None
-    from bunko.services.search import WORKERS
-
-    return WORKERS.get(source.id)
+    return pool.worker_for_url(url)
 
 
 def run_refresh(st: dict[str, Any]) -> None:
@@ -102,7 +99,7 @@ def run_refresh(st: dict[str, Any]) -> None:
             # Même Chrome que la recherche : le cookie Cloudflare est déjà là, pas de second navigateur.
             with rlock:
                 st['worker'] = worker
-            rows = worker.call('chapters', url, timeout=TOTAL_TIMEOUT, on_progress=on_progress)
+            rows = worker.call(WorkerCommand.CHAPTERS, url, timeout=TOTAL_TIMEOUT, on_progress=on_progress)
             with rlock:
                 if st['cancelled']:
                     return

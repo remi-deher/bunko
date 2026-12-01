@@ -5,9 +5,16 @@ from collections.abc import Callable
 from bunko import http, sources
 from bunko.sources.contracts import BrowserImageSource
 
-# Lecture d'une image par le navigateur d'une source (source, adresse, taille maximale) → octets. Fournie par
-# `services.search`, qui possède les navigateurs persistants : `image_fetch` reste en dessous des services.
-browser_fetcher: Callable[[str, str, int], bytes] | None = None
+
+def _browser_image(source_id: str, url: str, max_bytes: int) -> bytes:
+    from bunko.browser import pool  # chargé à la demande : le téléchargeur, en sous-processus, n'en a pas besoin
+
+    return pool.fetch_image(source_id, url, max_bytes)
+
+
+# Lecture d'une image par le navigateur persistant d'une source (source, adresse, taille maximale) → octets ; remplaçable
+# dans les tests.
+browser_fetcher: Callable[[str, str, int], bytes] | None = _browser_image
 
 
 def fetch_image(url: str, page: str | None = None, *, retries: int = 3, max_bytes: int = http.DEFAULT_MAX_BYTES) -> bytes:
