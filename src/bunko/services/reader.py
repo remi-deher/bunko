@@ -1,7 +1,6 @@
 """Visionneuse : pages de livres CBZ, images enregistrées et aperçus de chapitres non téléchargés."""
 
 import hashlib
-import json
 import logging
 import re
 import shutil
@@ -185,7 +184,7 @@ def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
         return cached
     with connect() as c:
         row = db.get_series(c, url)
-    page = (json.loads(row['chapter_urls'] or '{}') if row else {}).get(chapter)
+    page = (row['chapter_urls'] if row else {}).get(chapter)
     if not page:
         raise NotFoundError('Adresse du chapitre inconnue : actualisez la liste des chapitres.')
     if isinstance(src, CapturePreviewSource):
@@ -258,7 +257,7 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
         with connect() as c:
             row = db.get_series(c, u)
         if row and parsed_kind == ReadKind.IMAGES:
-            out['source_url'] = json.loads(row['chapter_urls'] or '{}').get(name)
+            out['source_url'] = row['chapter_urls'].get(name)
     return out
 
 

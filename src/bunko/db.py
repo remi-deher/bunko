@@ -2,7 +2,8 @@
 
 Les fonctions d'accès prennent la connexion `c` en premier argument : l'appelant garde la maîtrise de la transaction
 (`with connect() as c:`) et peut enchaîner plusieurs opérations de façon atomique. Elles ne contiennent aucune règle
-métier : seulement du SQL, et renvoient des `sqlite3.Row` ou des valeurs simples.
+métier : seulement du SQL, et renvoient des `Record` (lignes dont les colonnes JSON sont déjà décodées) ou des valeurs
+simples. Le JSON n'est écrit et lu qu'ici : les services manipulent des listes et des dictionnaires.
 """
 
 import json
@@ -62,11 +63,48 @@ ADDED_COLUMNS = (
 
 DEFAULT_LIBRARY_NAME = 'Bibliothèque'
 
+# Colonnes stockées en JSON, quelle que soit la table → type Python attendu (valeur vide ou illisible : type vide).
+JSON_COLUMNS: dict[str, type] = {
+    'chapters': list,  # series, tracked_books
+    'chapter_urls': dict,  # series : {chapitre: adresse}
+    'progress': dict,  # jobs : progression structurée
+    'priority': list,  # series_groups : ordre des sources
+    'formats': list,  # tracked_chapters, tracked_books
+}
+
+
+def _decode(value, kind: type):
+    if not value:
+        return kind()
+    try:
+        data = json.loads(value)
+    except (TypeError, ValueError):
+        return kind()
+    return data if isinstance(data, kind) else kind()
+
+
+class Record(dict):
+    """Ligne de la base : dict (colonne → valeur) dont les colonnes JSON sont décodées. `r[0]` lit la première colonne
+    (agrégats `COUNT(*)`, `PRAGMA`), comme avec `sqlite3.Row`."""
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+def _record(cursor: sqlite3.Cursor, row: tuple) -> Record:
+    out = Record()
+    for (name, *_), value in zip(cursor.description, row, strict=True):
+        kind = JSON_COLUMNS.get(name)
+        out[name] = _decode(value, kind) if kind else value
+    return out
+
 
 @contextmanager
 def connect():
     conn = sqlite3.connect(DB_PATH, timeout=30)
-    conn.row_factory = sqlite3.Row
+    conn.row_factory = _record
     conn.execute('PRAGMA synchronous=NORMAL')
     try:
         with conn:
@@ -150,13 +188,7 @@ def list_series(c):
 def series_chapter_urls(c, url):
     """Table {chapitre: url} mémorisée pour une série, ou {}."""
     row = c.execute('SELECT chapter_urls FROM series WHERE url=?', (url,)).fetchone()
-    if not row or not row['chapter_urls']:
-        return {}
-    try:
-        data = json.loads(row['chapter_urls'])
-    except ValueError:
-        return {}
-    return data if isinstance(data, dict) else {}
+    return row['chapter_urls'] if row else {}
 
 
 def delete_series_records(c, url, slug):
@@ -174,6 +206,10 @@ def delete_series_records(c, url, slug):
 
 def is_cover_referenced(c, cover_value):
     return bool(c.execute('SELECT 1 FROM series WHERE cover=?', (cover_value,)).fetchone())
+
+
+def count_series(c):
+    return c.execute('SELECT COUNT(*) FROM series').fetchone()[0]
 
 
 def series_titles(c):
@@ -299,10 +335,7 @@ def set_group_preferred(c, gid, url):
     """Choisit la source préférée ; elle passe en tête de l'ordre de priorité, l'ancienne préférée devenant le premier repli."""
     row = c.execute('SELECT preferred,priority FROM series_groups WHERE id=?', (gid,)).fetchone()
     old = [row['preferred']] if row and row['preferred'] else []
-    try:
-        prior = [u for u in json.loads(row['priority'] or '[]') if isinstance(u, str)] if row else []
-    except ValueError:
-        prior = []
+    prior = [u for u in row['priority'] if isinstance(u, str)] if row else []
     order = [url] + [u for u in [*old, *prior] if u != url]
     c.execute('UPDATE series_groups SET preferred=?,priority=? WHERE id=?', (url, json.dumps(list(dict.fromkeys(order))), gid))
 
@@ -544,14 +577,14 @@ def _known(info):
 def load_tracking_entry(c, slug):
     """Suivi d'une série : ({chapitre: {formats, lecture, destination}}, {livre: {chapters, formats, lecture, destination}})."""
     completed = {
-        r['chapter']: _known({'formats': json.loads(r['formats']), 'lecture': r['lecture'], 'destination': r['destination']})
+        r['chapter']: _known({'formats': r['formats'], 'lecture': r['lecture'], 'destination': r['destination']})
         for r in c.execute('SELECT chapter,formats,lecture,destination FROM tracked_chapters WHERE slug=?', (slug,))
     }
     books = {
         r['name']: _known(
             {
-                'chapters': json.loads(r['chapters']),
-                'formats': json.loads(r['formats']),
+                'chapters': r['chapters'],
+                'formats': r['formats'],
                 'lecture': r['lecture'],
                 'destination': r['destination'],
             }
@@ -566,6 +599,10 @@ def save_tracking_entry(c, slug, completed, books, removed_books=()):
     import_tracking_blob(c, {slug: {'completed': completed, 'books': books}}, replace=True)
     for name in removed_books:
         c.execute('DELETE FROM tracked_books WHERE slug=? AND name=?', (slug, name))
+
+
+def count_tracked_chapters(c):
+    return c.execute('SELECT COUNT(*) FROM tracked_chapters').fetchone()[0]
 
 
 def list_tracked_chapters(c, slug=None):

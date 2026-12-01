@@ -1,4 +1,4 @@
-import os, sys, json, time, tempfile, unittest
+import os, sys, time, tempfile, unittest
 from pathlib import Path
 
 TMP = tempfile.mkdtemp()
@@ -311,7 +311,7 @@ class ZRefresh(unittest.TestCase):
     def chapters(self, url):
         with database.connect() as c:
             r = c.execute('SELECT chapters FROM series WHERE url=?', (url,)).fetchone()
-        return len(json.loads(r['chapters'])) if r else None
+        return len(r['chapters']) if r else None
 
     E = 'https://epsilonsoft.to/serie/rf'
 

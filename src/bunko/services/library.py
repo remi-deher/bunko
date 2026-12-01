@@ -1,6 +1,5 @@
 """Bibliothèque : séries, états des chapitres, livres présents sur le disque."""
 
-import json
 import re
 import shutil
 import stat
@@ -67,11 +66,11 @@ def _read_tracking(c, slug: str | None = None) -> tuple[dict[str, dict[str, Any]
     done_by_slug: dict[str, dict[str, Any]] = {}
     books_by_slug: dict[str, dict[str, Any]] = {}
     for r in db.list_tracked_chapters(c, slug):
-        done_by_slug.setdefault(r['slug'], {})[r['chapter']] = {'formats': json.loads(r['formats'])}
+        done_by_slug.setdefault(r['slug'], {})[r['chapter']] = {'formats': r['formats']}
     for r in db.list_tracked_books(c, slug):
         books_by_slug.setdefault(r['slug'], {})[r['name']] = {
-            'chapters': json.loads(r['chapters']),
-            'formats': json.loads(r['formats']),
+            'chapters': r['chapters'],
+            'formats': r['formats'],
         }
     return done_by_slug, books_by_slug
 
@@ -256,12 +255,8 @@ def series_row(row, tracked_data=None, with_books: bool = False, root: Path | No
     d = dict(row)
     row_root = _row_root(d)
     effective_root = root if root is not None else row_root
-    d['chapters'] = json.loads(d['chapters'])
     d['source'] = source_name(d['url'])
-    try:
-        d['urls'] = json.loads(d.pop('chapter_urls', '{}') or '{}')
-    except ValueError:
-        d['urls'] = {}
+    d['urls'] = d.pop('chapter_urls', None) or {}
     cover = d.get('cover') or ''
     d['cover'] = (
         ('/api/covers/' + cover[6:]) if cover.startswith('local:') else (covers_service.proxy_url(cover) if cover else None)
@@ -354,7 +349,7 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
     cover = cache_cover(url, data.get('cover'))
     with connect() as c:
         old = db.get_series(c, url)
-        before = len(json.loads(old['chapters'])) if old else 0
+        before = len(old['chapters']) if old else 0
         if before >= 10 and len(chapters) < 0.8 * before:
             raise ConflictError(
                 f'La nouvelle liste semble incomplète ({len(chapters)} chapitres au lieu de {before}) ; '
@@ -369,7 +364,7 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
             title = old['title']
         else:
             title = clean_title(data.get('title')) or (slug_title(slug) if auto or not old else old['title'])
-        added = [] if not old else [ch for ch in chapters if ch not in set(json.loads(old['chapters']))]
+        added = [] if not old else [ch for ch in chapters if ch not in set(old['chapters'])]
         db.save_chapters(c, url, slug, title, chapters, cover, data.get('urls'))
         if added:
             db.mark_new_chapters(c, url)

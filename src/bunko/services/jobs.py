@@ -1,6 +1,5 @@
 """Tâches de téléchargement : file d'attente, exécution en série dans un sous-processus, annulation."""
 
-import json
 import logging
 import os
 import queue
@@ -203,7 +202,7 @@ def create_job(b: JobIn) -> dict[str, Any]:
     url = canon(b.url)
     with connect() as c:
         row = db.get_series(c, url)
-        if not row or not set(b.chapters).issubset(set(json.loads(row['chapters']))):
+        if not row or not set(b.chapters).issubset(set(row['chapters'])):
             raise InvalidInputError('Actualisez la liste des chapitres avant de télécharger.')
         chapters = sorted(dict.fromkeys(b.chapters), key=num)
         job = db.insert_job(
@@ -312,10 +311,6 @@ def job_view(row) -> dict[str, Any]:
     d = dict(row)
     d['source'] = source_name(d['url'])
     d['chapter_count'] = len(d['selection'].split(','))
-    try:
-        d['progress'] = json.loads(d['progress']) if d['progress'] else {}
-    except ValueError:
-        d['progress'] = {}
     return d
 
 
