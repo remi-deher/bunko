@@ -1,6 +1,7 @@
 """Mangas Origines : simple HTTP, sans navigateur."""
 
 import html
+import json
 import re
 import time
 from decimal import Decimal
@@ -124,6 +125,29 @@ class MetaParser(HTMLParser):
         return t[:200] or None
 
 
+def is_chapter_image(url: str) -> bool:
+    parsed = urlparse(url)
+    return bool(
+        parsed.scheme in ('http', 'https')
+        and parsed.hostname == 'mangas-origines.fr'
+        and parsed.path.startswith(IMAGE_PATH)
+        and re.search(r'\.(?:jpe?g|png|webp|gif|avif)$', parsed.path, re.I)
+    )
+
+
+def preloaded_images(text: str) -> list[str]:
+    """Planches du tableau JavaScript `chapter_preloaded_images`. En lecture « page par page », le HTML n'a qu'une `<img>`
+    mais ce tableau donne tout le chapitre ; il est absent ou vide en lecture « liste"."""
+    match = re.search(r'chapter_preloaded_images\s*=\s*(\[.*?\])\s*[;,\n]', text, re.S)
+    if not match:
+        return []
+    try:
+        urls = json.loads(match.group(1))
+    except ValueError:
+        return []
+    return list(dict.fromkeys(u for u in urls if isinstance(u, str) and is_chapter_image(u)))
+
+
 class ImageParser(HTMLParser):
     def __init__(self, page_url):
         super().__init__(convert_charrefs=True)
@@ -143,13 +167,7 @@ class ImageParser(HTMLParser):
                 if not parts:
                     continue
                 url = urljoin(self.page_url, html.unescape(parts[0]))
-                parsed = urlparse(url)
-                if (
-                    parsed.scheme in ('http', 'https')
-                    and parsed.hostname == 'mangas-origines.fr'
-                    and parsed.path.startswith(IMAGE_PATH)
-                    and re.search(r'\.(?:jpe?g|png|webp|gif|avif)$', parsed.path, re.I)
-                ):
+                if is_chapter_image(url):
                     if url not in self.seen:
                         self.seen.add(url)
                         self.images.append(url)
@@ -161,6 +179,7 @@ class ChapterParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.series_url = series_url
         self.chapters = {}
+        self.volumes = 0
 
     def handle_starttag(self, tag, attrs):
         if tag.lower() != 'a':
@@ -169,8 +188,11 @@ class ChapterParser(HTMLParser):
         parsed, series = urlparse(url), urlparse(self.series_url)
         if parsed.scheme not in ('http', 'https') or parsed.hostname != series.hostname:
             return
-        match = re.fullmatch(re.escape(series.path) + r'chapitre-(\d+)(?:[.-](\d+))?/?', parsed.path, re.I)
+        # Certaines séries préfixent leurs chapitres de « z- » (« z-chapitre-380 »), les rangeant après leurs volumes.
+        match = re.fullmatch(re.escape(series.path) + r'(?:z-)?chapitre-(\d+)(?:[.-](\d+))?/?', parsed.path, re.I)
         if not match:
+            if re.fullmatch(re.escape(series.path) + r'volume-\d+/?', parsed.path, re.I):
+                self.volumes += 1
             return
         whole, fraction = match.groups()
         number = Decimal(whole + ('.' + fraction if fraction else ''))
@@ -246,14 +268,18 @@ class MangasOrigines(Source):
         listing = ChapterParser(series_url)
         listing.feed(content.decode('utf-8', errors='replace'))
         if not listing.chapters:
+            if listing.volumes:
+                raise RuntimeError('cette série n’est publiée qu’en volumes sur Mangas Origines, ce que Bunko ne gère pas')
             raise RuntimeError('aucun chapitre trouvé sur la page de la série')
         self._series_cache[series_url] = listing.chapters.copy()
         return listing.chapters
 
     def chapter_image_urls(self, page: str, content: bytes) -> list[str]:
+        text = content.decode('utf-8', errors='replace')
         reader = ImageParser(page)
-        reader.feed(content.decode('utf-8', errors='replace'))
-        return reader.images
+        reader.feed(text)
+        preloaded = preloaded_images(text)
+        return preloaded if len(preloaded) > len(reader.images) else reader.images
 
     def preview_images(self, page: str) -> list[str]:
         content, _ = http.fetch(page)
