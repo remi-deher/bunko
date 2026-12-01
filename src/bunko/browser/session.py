@@ -1,6 +1,7 @@
 """Cycle de vie commun d’un navigateur Botasaurus hors écran."""
 
 import base64
+import fcntl
 import math
 import os
 import secrets
@@ -14,6 +15,8 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageChops
+
+from bunko.config import DATA
 
 
 def find_chrome() -> str:
@@ -61,6 +64,35 @@ def _use_wayland_display() -> None:
     botasaurus_config.is_docker = False
 
 
+PROFILE_LOCKS = ('SingletonLock', 'SingletonCookie', 'SingletonSocket')
+
+
+def acquire_profile():
+    """(dossier, verrou) du profil Chrome persistant, ou (None, None) s'il est désactivé ou déjà utilisé.
+
+    Le profil garde le cookie `cf_clearance` : Cloudflare ne repose pas son défi à chaque lancement. Chrome refuse
+    deux instances sur un même profil ; le premier processus prend le verrou, les suivants utilisent un profil
+    temporaire. `BUNKO_BROWSER_PROFILE` change le dossier, `off` désactive la persistance."""
+    setting = os.environ.get('BUNKO_BROWSER_PROFILE', '').strip()
+    if setting.lower() in ('off', 'none', '0'):
+        return None, None
+    path = Path(setting) if setting else DATA / 'browser-profile'
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        lock = open(path.parent / (path.name + '.lock'), 'a')  # noqa: SIM115 - gardé ouvert pendant la session
+    except OSError:
+        return None, None
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None, None
+    # Le verrou est à nous : les marqueurs de Chrome qui restent viennent d'un arrêt brutal (conteneur tué).
+    for name in PROFILE_LOCKS:
+        (path / name).unlink(missing_ok=True)
+    return path, lock
+
+
 class BrowserSession:
     def __init__(self):
         if not shutil.which('weston'):
@@ -74,6 +106,7 @@ class BrowserSession:
         except ImportError as exc:
             raise RuntimeError('Botasaurus est absent de son environnement isolé') from exc
         self.cdp, self.driver, self.weston = cdp, None, None
+        self.profile_lock = None
         runtime = os.environ.get('XDG_RUNTIME_DIR')
         self.runtime_dir = None
         if not runtime:
@@ -109,8 +142,10 @@ class BrowserSession:
             os.environ['XDG_RUNTIME_DIR'] = runtime
             os.environ['WAYLAND_DISPLAY'] = self.socket
             _use_wayland_display()
+            profile, self.profile_lock = acquire_profile()
             try:
                 self.driver = Driver(
+                    profile=str(profile) if profile else None,
                     headless=False,
                     chrome_executable_path=chrome,
                     wait_for_complete_page_load=False,
@@ -254,6 +289,9 @@ class BrowserSession:
             except Exception:
                 pass
             self.driver = None
+        if getattr(self, 'profile_lock', None):
+            self.profile_lock.close()  # libère le verrou du profil
+            self.profile_lock = None
         if self.weston and self.weston.poll() is None:
             self.weston.terminate()
             try:

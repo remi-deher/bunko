@@ -18,6 +18,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL` | `1` émule WebGL par SwiftShader, `0` utilise le GPU. Sans variable : SwiftShader seulement s'il n'y a pas de `/dev/dri`. EpsilonSoft refuse de charger ses résultats sans WebGL | automatique |
+| `BUNKO_BROWSER_PROFILE` | dossier du profil Chrome conservé entre deux lancements (cookie Cloudflare `cf_clearance` : le défi n'est pas rejoué à chaque redémarrage) ; `off` le désactive. Un seul navigateur à la fois l'utilise, les autres prennent un profil temporaire | `<données>/browser-profile` |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
 
 ### Mot de passe
@@ -39,7 +40,7 @@ Le conteneur démarré avec `user:` ou `--user` n'est pas root : `PUID`/`PGID` s
 | complète (`latest`, `x.y.z`) | Google Chrome + Weston | ~1,8 Go | Mangas Origines et EpsilonSoft |
 | `slim` (`slim`, `x.y.z-slim`) | sans navigateur | ~250 Mo | Mangas Origines seulement |
 
-Google Chrome est le même navigateur qu'une session de bureau. L'image de base est figée par empreinte et mise à jour par Dependabot. Le bac à sable de Chrome exige `seccomp: unconfined` dans Compose.
+Google Chrome est le même navigateur qu'une session de bureau. L'image de base est figée par empreinte et mise à jour par Dependabot. Le bac à sable de Chrome exige `seccomp: unconfined` dans Compose. Si l'hôte a de l'IPv6, ajoutez aussi `sysctls: net.ipv6.conf.all.disable_ipv6: "1"` : le navigateur sort alors en IPv4, comme un poste de bureau, et Cloudflare ne rejoue pas son défi (en IPv6 la recherche EpsilonSoft échouait).
 
 ### Authentification
 

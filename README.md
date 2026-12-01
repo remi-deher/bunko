@@ -85,6 +85,7 @@ services:
     restart: unless-stopped
     shm_size: 1gb                             # nécessaire à Chrome (EpsilonSoft)
     security_opt: ["seccomp:unconfined"]      # bac à sable de Chrome
+    sysctls: {net.ipv6.conf.all.disable_ipv6: "1"}   # sortie en IPv4 : Cloudflare accepte mieux le navigateur
     ports: ["127.0.0.1:8000:8000"]
     environment:
       PUID: "1000"                            # uid de l'utilisateur propriétaire des fichiers (`id -u`)

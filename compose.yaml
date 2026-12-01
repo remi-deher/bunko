@@ -11,6 +11,9 @@ services:
     # Le bac à sable de Chrome a besoin des namespaces ; sans ceci Botasaurus le désactivait et Cloudflare le voyait.
     security_opt:
       - seccomp:unconfined
+    # Cloudflare juge différemment l'adresse IPv6 de l'hôte : le navigateur sort en IPv4, comme un poste de bureau.
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
     # Sans ce périphérique, WebGL retombe sur SwiftShader. Retirez ces deux lignes si l'hôte n'a pas de /dev/dri.
     devices:
       - /dev/dri:/dev/dri

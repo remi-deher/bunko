@@ -33,6 +33,7 @@ class Driver:
     instances = []
 
     def __init__(self, **kwargs):
+        self.kwargs = kwargs
         self.runtime = os.environ['XDG_RUNTIME_DIR']
         self.wayland = os.environ['WAYLAND_DISPLAY']
         self.closed = False
@@ -44,7 +45,7 @@ class Driver:
 
 class TestBrowserSession(unittest.TestCase):
     def test_fallback_restores_environment_and_cleans_up(self):
-        old = {'WAYLAND_DISPLAY': 'original', 'DISPLAY': ':42'}
+        old = {'WAYLAND_DISPLAY': 'original', 'DISPLAY': ':42', 'BUNKO_BROWSER_PROFILE': 'off'}
         fake = types.ModuleType('botasaurus_driver')
         fake.Driver, fake.cdp = Driver, object()
         with (
@@ -72,6 +73,52 @@ class TestBrowserSession(unittest.TestCase):
             args = browser.chrome_arguments()
         self.assertIn('--use-angle=swiftshader', args)
         self.assertEqual(args[-2:], ['--lang=fr-FR', '--x'])
+
+    def open_session(self, env):
+        fake = types.ModuleType('botasaurus_driver')
+        fake.Driver, fake.cdp = Driver, object()
+        return (
+            patch.dict(os.environ, env, clear=True),
+            patch.dict(sys.modules, {'botasaurus_driver': fake}),
+            patch.object(browser.shutil, 'which', return_value='/usr/bin/weston'),
+            patch.object(browser.subprocess, 'Popen', FakeProcess),
+        )
+
+    def test_profile_is_persistent_and_shared_safely(self):
+        import tempfile
+        from contextlib import ExitStack
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / 'profile'
+            profile.mkdir()
+            for stale in browser.PROFILE_LOCKS:  # reste d'un arrêt brutal
+                (profile / stale).write_text('x')
+            with ExitStack() as stack:
+                for cm in self.open_session({'BUNKO_BROWSER_PROFILE': str(profile)}):
+                    stack.enter_context(cm)
+                with browser.BrowserSession() as first:
+                    self.assertEqual(first.driver.kwargs['profile'], str(profile))
+                    self.assertFalse(any((profile / name).exists() for name in browser.PROFILE_LOCKS))
+                    with browser.BrowserSession() as second:  # Chrome refuse deux instances sur un profil
+                        self.assertIsNone(second.driver.kwargs['profile'])
+                with browser.BrowserSession() as third:  # le verrou est libéré à la fermeture
+                    self.assertEqual(third.driver.kwargs['profile'], str(profile))
+
+    def test_profile_defaults_to_the_data_folder_and_can_be_disabled(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(browser, 'DATA', Path(tmp)):
+            with patch.dict(os.environ, {}, clear=True):
+                path, lock = browser.acquire_profile()
+                self.assertEqual(path, Path(tmp) / 'browser-profile')
+                lock.close()
+            for value in ('off', 'none', '0'):
+                with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': value}, clear=True):
+                    self.assertEqual(browser.acquire_profile(), (None, None))
+
+    def test_unwritable_profile_falls_back_to_a_temporary_one(self):
+        with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': '/proc/nope/profile'}, clear=True):
+            self.assertEqual(browser.acquire_profile(), (None, None))
 
     def test_software_gl_follows_the_gpu_when_unset(self):
         env = {k: v for k, v in os.environ.items() if k not in ('BUNKO_SOFTWARE_GL', 'BUNKO_CHROME_ARGS')}
