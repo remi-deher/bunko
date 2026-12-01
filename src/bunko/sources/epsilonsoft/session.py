@@ -14,12 +14,33 @@ class EpsilonSession:
     """Navigation, découverte et capture propres à EpsilonSoft."""
 
     def __init__(self):
-        self.browser = BrowserSession()
+        self.browser = BrowserSession(source_id='epsilonsoft')
         self._chapter_lists = {}
+        self.cleared = False  # vrai après une page réelle : on ne rejoue plus le contournement Cloudflare
 
-    def navigate(self, url):
+    def _cleared(self):
+        return getattr(self, 'cleared', False) is True
+
+    def _snippet(self):
         try:
-            self.browser.navigate(url, cloudflare=True)
+            return (
+                self.browser.evaluate(
+                    'return (document.title||"")+" "+(document.body?document.body.innerText.slice(0,400):"")'
+                )
+                or ''
+            )
+        except Exception:
+            return ''
+
+    def navigate(self, url, timeout=60):
+        """Ouvre l'adresse. Le contournement Cloudflare n'est refait que tant que la session ne l'a pas passé,
+        ou si la page rouverte est de nouveau une vérification."""
+        bypass = not self._cleared()
+        try:
+            self.browser.navigate(url, timeout=timeout, cloudflare=bypass)
+            if not bypass and self.classify(self._snippet()) == 'challenge':
+                self.cleared = False
+                self.browser.navigate(url, timeout=max(timeout, 60), cloudflare=True)
         except Exception as exc:
             raise RuntimeError(f'accès EpsilonSoft impossible : {exc}') from exc
 
@@ -44,10 +65,12 @@ class EpsilonSession:
             return 'challenge'
         return 'loading'
 
-    def discover(self, url, progress=None, timeout=90, interval=2):
+    def discover(self, url, progress=None, timeout=90, interval=0.25, stop=None):
         """Découvre les chapitres dans la même session de navigateur, sans recharger la page.
-        `progress(phase=..., found=...)` reçoit l'état courant (open, challenge, loading, pages)."""
+        `progress(phase=..., found=...)` reçoit l'état courant (open, challenge, loading, pages).
+        `stop()` vrai interrompt l'attente (annulation)."""
         progress = progress or (lambda **kw: None)
+        stop = stop or (lambda: False)
         if url in self._chapter_lists:
             return self._chapter_lists[url].copy()
         started = time.monotonic()
@@ -56,6 +79,8 @@ class EpsilonSession:
         # La liste arrive après l'interface, et une vérification de sécurité peut être
         # affichée un moment : contrôle régulier sans recharger la page.
         while True:
+            if stop():
+                raise RuntimeError('actualisation annulée')
             try:
                 state = self.browser.evaluate("""return {count: [...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/')).length,
                     title: document.title, text: document.body ? document.body.innerText.slice(0, 1000) : ''}""")
@@ -63,18 +88,21 @@ class EpsilonSession:
                 state = {'count': 0, 'title': '', 'text': ''}  # page en cours de remplacement
             # Le premier lien peut être le raccourci « lire » ; attendre la liste réelle.
             if state.get('count', 0) >= 2:
+                self.cleared = True
                 break
             kind = self.classify(state.get('title', '') + ' ' + state.get('text', ''))
             if kind == 'denied':
+                self.cleared = False
                 raise RuntimeError('EpsilonSoft a explicitement refusé l’accès ; inutile d’insister, réessayez plus tard')
             progress(phase=kind)
             if time.monotonic() - started >= timeout:
+                self.cleared = False
                 if kind == 'challenge':
                     raise RuntimeError(
                         f'l’accès n’a pas été obtenu : la vérification de sécurité est toujours affichée après {timeout} secondes'
                     )
                 raise RuntimeError(f'la liste des chapitres ne s’est pas chargée après {timeout} secondes')
-            time.sleep(interval)
+            self._wait(interval, stop)
         result, previous = {}, None
         for _ in range(200):
             state = self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
@@ -112,6 +140,8 @@ class EpsilonSession:
             self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
               let b=a.at(-1).parentElement.nextElementSibling.querySelectorAll('button');b[b.length-1].click()""")
             for _ in range(50):
+                if stop():
+                    raise RuntimeError('actualisation annulée')
                 time.sleep(0.2)
                 current = self.browser.evaluate(
                     'return [...document.querySelectorAll("a")].filter(x=>x.href.includes("/chapter/")).map(x=>x.href)'
@@ -121,6 +151,16 @@ class EpsilonSession:
             else:
                 raise RuntimeError('échec du chargement de la page suivante')
         raise RuntimeError('limite de pagination atteinte')
+
+    def _wait(self, seconds, stop):
+        end = time.monotonic() + seconds
+        while True:
+            if stop():
+                raise RuntimeError('actualisation annulée')
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(0.2, left))
 
     def capture(self, url, folder, limit=None, progress=None):
         """Lit les fichiers déchiffrés avant qu'ils soient dessinés sur le canevas.

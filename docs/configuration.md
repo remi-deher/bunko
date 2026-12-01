@@ -18,7 +18,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL` | `1` émule WebGL par SwiftShader, `0` utilise le GPU. Sans variable : SwiftShader seulement s'il n'y a pas de `/dev/dri`. EpsilonSoft refuse de charger ses résultats sans WebGL | automatique |
-| `BUNKO_BROWSER_PROFILE` | dossier du profil Chrome conservé entre deux lancements (cookie Cloudflare `cf_clearance` : le défi n'est pas rejoué à chaque redémarrage) ; `off` le désactive. Un seul navigateur à la fois l'utilise, les autres prennent un profil temporaire | `<données>/browser-profile` |
+| `BUNKO_BROWSER_PROFILE` | racine des profils Chrome, un dossier par source (cookie Cloudflare `cf_clearance` propre à chaque site) ; `off` la désactive. Deux navigateurs de la même source ne partagent pas le dossier : le second prend un profil temporaire | `<données>/browser-profile/<source>` |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
 
 ### Mot de passe

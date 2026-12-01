@@ -48,6 +48,18 @@ def _emit_job(job: int) -> None:
     bus.publish(EventType.JOB_UPDATED, view)
 
 
+def _release_browser_profile(url: str) -> None:
+    """Laisse le profil Chrome (et son cookie Cloudflare) au téléchargement si le navigateur de recherche est inactif."""
+    source = sources.for_url(url)
+    if source is None or not source.needs_browser:
+        return
+    from bunko.services.search import WORKERS
+
+    worker = WORKERS.get(source.id)
+    if worker is not None:
+        worker.release_profile()
+
+
 def _folder_args(url: str) -> list[str]:
     """Dossiers des images et des livres de la série, selon sa bibliothèque (le téléchargeur ne lit pas la base)."""
     _, slug = sources.series_url_and_slug(url)
@@ -62,6 +74,7 @@ def _run(job: int) -> None:
             return
         db.start_job(c, job)
     _emit_job(job)
+    _release_browser_profile(row['url'])
     args = [
         sys.executable,
         '-u',

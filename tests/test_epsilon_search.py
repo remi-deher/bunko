@@ -37,6 +37,28 @@ class EpsilonSearch(unittest.TestCase):
             self.assertEqual(self.source.search('Da Wul'), [{'url': series, 'title': title, 'source': 'EpsilonSoft'}])
         self.browser.navigate.assert_called_once_with(self.url, timeout=60, cloudflare=True)
 
+    def test_warm_session_skips_cloudflare_bypass(self):
+        self.browser.evaluate.return_value = self.state(empty=True)
+        with patch('bunko.sources.epsilonsoft.time.sleep'):
+            self.source.search('Da Wul')
+            self.source.search('Da Wul')
+        first, second = self.browser.navigate.call_args_list
+        self.assertTrue(first.kwargs['cloudflare'])
+        self.assertEqual(first.kwargs['timeout'], 60)
+        self.assertFalse(second.kwargs['cloudflare'])
+        self.assertEqual(second.kwargs['timeout'], 30)
+
+    def test_challenge_after_a_warm_session_uses_bypass_once(self):
+        self.session.cleared = True
+        self.browser.evaluate.side_effect = [
+            self.state(app=False, text='Just a moment…'),
+            self.state(empty=True),
+        ]
+        with patch('bunko.sources.epsilonsoft.time.sleep'):
+            self.assertEqual(self.source.search('Da Wul'), [])
+        self.assertFalse(self.browser.navigate.call_args_list[0].kwargs['cloudflare'])
+        self.assertTrue(self.browser.navigate.call_args_list[1].kwargs['cloudflare'])
+
     def test_cover_and_chapter_count_are_kept_when_the_card_has_them(self):
         series = BASE + '/serie/overgeared'
         links = [

@@ -11,7 +11,7 @@ from bunko.sources.epsilonsoft import session as source
 
 
 class FakeBrowser:
-    def __init__(self):
+    def __init__(self, source_id=None):
         self.closed = False
         self.captures = []
         self.nodes = [object(), object()]

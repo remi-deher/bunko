@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -158,18 +159,61 @@ def unique_payloads(images):
 
 
 PROFILE_LOCKS = ('SingletonLock', 'SingletonCookie', 'SingletonSocket')
+# L'ancien dossier unique ne servait qu'EpsilonSoft : on le range dans son profil au premier lancement.
+LEGACY_PROFILE_SOURCE = 'epsilonsoft'
 
 
-def acquire_profile():
+def _profile_name(source_id: str) -> str:
+    """Nom de dossier sûr pour l'identifiant d'une source."""
+    name = re.sub(r'[^A-Za-z0-9._-]+', '-', source_id).strip('.-')
+    return name or 'source'
+
+
+def _park_legacy_profile(root: Path) -> None:
+    """Range l'ancien profil unique (le dossier racine lui-même) dans le profil EpsilonSoft."""
+    if not (root / 'Local State').is_file():
+        return
+    dest = root / _profile_name(LEGACY_PROFILE_SOURCE)
+    if dest.exists():
+        return
+    try:
+        migrate = open(root.parent / (root.name + '.migrate.lock'), 'a')  # noqa: SIM115
+    except OSError:
+        return
+    try:
+        fcntl.flock(migrate, fcntl.LOCK_EX)
+        if not (root / 'Local State').is_file() or dest.exists():
+            return
+        holder = root.parent / (root.name + '.legacy')
+        root.rename(holder)
+        root.mkdir()
+        holder.rename(dest)
+    except OSError:
+        return
+    finally:
+        migrate.close()
+
+
+def acquire_profile(source_id: str | None = None):
     """(dossier, verrou) du profil Chrome persistant, ou (None, None) s'il est désactivé ou déjà utilisé.
 
-    Le profil garde le cookie `cf_clearance` : Cloudflare ne repose pas son défi à chaque lancement. Chrome refuse
-    deux instances sur un même profil ; le premier processus prend le verrou, les suivants utilisent un profil
-    temporaire. `BUNKO_BROWSER_PROFILE` change le dossier, `off` désactive la persistance."""
+    Chaque source a son dossier, donc son cookie `cf_clearance`. Chrome refuse deux instances sur un même
+    dossier : le second navigateur de la même source prend un profil temporaire. Deux sources tournent en
+    parallèle, chacune avec le sien. Sans identifiant, le dossier racine est utilisé.
+    `BUNKO_BROWSER_PROFILE` change la racine, `off` désactive la persistance."""
     setting = os.environ.get('BUNKO_BROWSER_PROFILE', '').strip()
     if setting.lower() in ('off', 'none', '0'):
         return None, None
-    path = Path(setting) if setting else DATA / 'browser-profile'
+    root = Path(setting) if setting else DATA / 'browser-profile'
+    if source_id:
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None, None
+        _park_legacy_profile(root)
+        path = root / _profile_name(source_id)
+    else:
+        path = root
     try:
         path.mkdir(parents=True, exist_ok=True)
         lock = open(path.parent / (path.name + '.lock'), 'a')  # noqa: SIM115 - gardé ouvert pendant la session
@@ -187,7 +231,9 @@ def acquire_profile():
 
 
 class BrowserSession:
-    def __init__(self):
+    def __init__(self, source_id: str | None = None):
+        """`source_id` choisit le profil persistant de cette source (et son cookie)."""
+        self.source_id = source_id
         if not shutil.which('weston'):
             raise RuntimeError('Weston est nécessaire pour le navigateur hors écran')
         chrome = find_chrome()
@@ -235,7 +281,7 @@ class BrowserSession:
             os.environ['XDG_RUNTIME_DIR'] = runtime
             os.environ['WAYLAND_DISPLAY'] = self.socket
             _use_wayland_display()
-            profile, self.profile_lock = acquire_profile()
+            profile, self.profile_lock = acquire_profile(source_id)
             try:
                 self.driver = Driver(
                     profile=str(profile) if profile else None,
