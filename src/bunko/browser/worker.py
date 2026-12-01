@@ -9,6 +9,7 @@ import sys
 from typing import Any
 
 from bunko import sources
+from bunko.naming import canon_chapter
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, emit_ipc
 from bunko.sources.contracts import SeriesMeta, empty_meta
 
@@ -104,9 +105,9 @@ if __name__ == '__main__':
                 result = {
                     'url': url,
                     'slug': slug,
-                    'chapters': [str(x) for x in sorted(found)],
+                    'chapters': [canon_chapter(x) for x in sorted(found)],
                     **meta(url),
-                    'urls': {str(k): v for k, v in found.items()},
+                    'urls': {canon_chapter(k): v for k, v in found.items()},
                 }
         emit_ipc(RESULT_PREFIX, result)
     except Exception as e:

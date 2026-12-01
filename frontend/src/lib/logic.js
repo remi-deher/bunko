@@ -30,7 +30,7 @@ export function describe(chapters, list) {
 // Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi).
 // `group` : la fiche unifiée ; `stateOf(n)` : état d'un chapitre ; `redo` : refaire les chapitres déjà téléchargés.
 export function buildPlan(group, list, stateOf, { redo, shortOf }) {
-  const order = [group.preferred, ...group.members.map(m => m.url).filter(u => u !== group.preferred)];
+  const order = [group.preferred, ...(group.order || group.members.map(m => m.url)).filter(u => u !== group.preferred)];
   const srcOf = Object.fromEntries(group.members.map(m => [m.url, m.source]));
   const lists = Object.fromEntries(group.members.map(m => [m.url, new Set(m.chapter_list)]));
   const plan = {}, skipped = [];

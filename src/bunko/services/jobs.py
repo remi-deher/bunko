@@ -18,7 +18,7 @@ from bunko.db import connect
 from bunko.download.progress import apply_event
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
-from bunko.naming import num
+from bunko.naming import canon_chapter, num
 from bunko.processes import parse_ipc_line, spawn_process, stop_proc
 from bunko.services.groups import group_detail
 from bunko.services.libraries import root_for_series
@@ -222,12 +222,12 @@ def plan_group_download(
     if prefer is not None and prefer not in lists:
         raise InvalidInputError('Cette source ne fait pas partie du groupe.')
     first = prefer or d['preferred']
-    order = [first] + [u for u in lists if u != first]
+    order = [first] + [u for u in d['order'] if u != first]
     union = set(d['chapters'])
-    redo_set = set(redo)
+    redo_set = {canon_chapter(r) for r in redo}
     plan: dict[str, list[str]] = {}
     skipped: list[dict[str, str]] = []
-    for ch in sorted(set(chapters), key=num):
+    for ch in sorted({canon_chapter(x) for x in chapters}, key=num):
         if ch not in union:
             raise InvalidInputError('Actualisez la liste des chapitres avant de télécharger.')
         st = d['states'][ch]

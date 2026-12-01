@@ -1,6 +1,7 @@
 """Groupes : une même série présente sur plusieurs sources (liaison, pas fusion).
 Chaque fiche garde son URL, ses chapitres, ses fichiers et ses tâches ; le groupe ne fait que les relier."""
 
+import json
 from typing import Any
 
 from bunko import db
@@ -8,7 +9,7 @@ from bunko.contracts import CHAPTER_STATE_RANK, ChapterState, EventType
 from bunko.db import connect
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
-from bunko.naming import clean_title, num
+from bunko.naming import canon_chapter, clean_title, num
 from bunko.services.library import canon, series_details_many, source_name
 
 STATE_RANK = list(CHAPTER_STATE_RANK)
@@ -93,6 +94,27 @@ def set_preferred(gid: int, raw_url: str) -> dict[str, bool]:
     return {'ok': True}
 
 
+def _priority(g, urls: list[str], pref: str) -> list[str]:
+    """Ordre dans lequel les sources sont essayées : la préférée, puis les replis dans l'ordre mémorisé, puis les autres."""
+    try:
+        saved = json.loads(g['priority'] or '[]')
+    except ValueError:
+        saved = []
+    wanted = [pref, *[u for u in saved if isinstance(u, str)], *urls]
+    return [u for u in dict.fromkeys(wanted) if u in urls]
+
+
+def _canonical(m: dict[str, Any]) -> dict[str, Any]:
+    """Copie d'une fiche dont les chapitres sont écrits au libellé canonique (« 12.0 » → « 12 »), pour que deux sources
+    qui écrivent différemment le même numéro s'unifient. Les listes enregistrées avant cette règle sont ainsi tolérées."""
+    return {
+        **m,
+        'chapters': sorted({canon_chapter(ch) for ch in m['chapters']}, key=num),
+        'states': {canon_chapter(ch): st for ch, st in m['states'].items()},
+        'urls': {canon_chapter(ch): u for ch, u in m['urls'].items()},
+    }
+
+
 def group_detail(gid: int) -> dict[str, Any]:
     """Fiche unifiée : même forme que series_detail (chapitres = union, états agrégés, livres de tous les membres)."""
     with connect() as c:
@@ -100,11 +122,12 @@ def group_detail(gid: int) -> dict[str, Any]:
         if not g:
             raise NotFoundError('Groupe introuvable.')
         urls = db.group_member_urls(c, gid, sort=True)
-    members = series_details_many(urls)
+    members = [_canonical(m) for m in series_details_many(urls)]
     if not members:
         raise NotFoundError('Groupe vide.')
     pref = g['preferred'] if g['preferred'] in urls else members[0]['url']
-    members.sort(key=lambda m: m['url'] != pref)  # source préférée en premier
+    order = _priority(g, urls, pref)
+    members.sort(key=lambda m: order.index(m['url']))  # ordre de priorité : préférée, puis replis
     chapters = sorted({ch for m in members for ch in m['chapters']}, key=num)
     states: dict[str, dict[str, Any]] = {}
     by_source: dict[str, dict[str, dict[str, str | None]]] = {}
@@ -132,6 +155,7 @@ def group_detail(gid: int) -> dict[str, Any]:
         'title': clean_title(g['title']) or first['title'],
         'url': first['url'],
         'preferred': pref,
+        'order': order,
         'source': ' + '.join(m['source'] for m in members),
         'cover': next((m['cover'] for m in members if m.get('cover')), None),
         'chapters': chapters,

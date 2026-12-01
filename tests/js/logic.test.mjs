@@ -20,6 +20,16 @@ test('titleKey ignore casse, accents et ponctuation mais distingue les séries',
   assert.equal(titleKey('Solo  Leveling!'), titleKey('solo leveling'));
   assert.equal(titleKey('Épée-Magique'), titleKey('epee magique'));
   assert.notEqual(titleKey('Ma série'), titleKey('Ma série (Remake)'));
+  // mentions de langue ou de format et article initial : ignorés
+  assert.equal(titleKey('Overgeared (VF)'), titleKey('Overgeared'));
+  assert.equal(titleKey('Overgeared [Manga]'), titleKey('overgeared'));
+  assert.equal(titleKey('The Beginning After the End'), titleKey('Beginning After the End'));
+  assert.equal(titleKey('L’Attaque des Titans'), titleKey('Attaque des Titans'));
+  assert.equal(titleKey('Les Carnets de l’apothicaire'), titleKey('Carnets de l’apothicaire'));
+  // jamais de rapprochement flou : sous-titre ou suite = autre série
+  assert.notEqual(titleKey('Solo Leveling'), titleKey('Solo Leveling: Ragnarok'));
+  assert.notEqual(titleKey('Overgeared'), titleKey('Overgeared 2'));
+  assert.equal(titleKey('(VF)'), '');
 });
 
 test('fmtSize et fmtDuration', () => {

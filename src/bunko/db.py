@@ -55,6 +55,7 @@ ADDED_COLUMNS = (
     ('tracked_books', 'lecture', 'TEXT'),
     ('tracked_books', 'destination', 'TEXT'),
     ('series', 'library_id', 'INTEGER'),
+    ('series_groups', 'priority', "TEXT NOT NULL DEFAULT '[]'"),
 )
 
 DEFAULT_LIBRARY_NAME = 'Bibliothèque'
@@ -293,7 +294,15 @@ def delete_group(c, gid):
 
 
 def set_group_preferred(c, gid, url):
-    c.execute('UPDATE series_groups SET preferred=? WHERE id=?', (url, gid))
+    """Choisit la source préférée ; elle passe en tête de l'ordre de priorité, l'ancienne préférée devenant le premier repli."""
+    row = c.execute('SELECT preferred,priority FROM series_groups WHERE id=?', (gid,)).fetchone()
+    old = [row['preferred']] if row and row['preferred'] else []
+    try:
+        prior = [u for u in json.loads(row['priority'] or '[]') if isinstance(u, str)] if row else []
+    except ValueError:
+        prior = []
+    order = [url] + [u for u in [*old, *prior] if u != url]
+    c.execute('UPDATE series_groups SET preferred=?,priority=? WHERE id=?', (url, json.dumps(list(dict.fromkeys(order))), gid))
 
 
 def replace_group_preferred(c, gid, old_url, new_url):
