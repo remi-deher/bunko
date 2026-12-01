@@ -51,7 +51,7 @@ def search(q: str) -> dict[str, Any]:
 
 def serve(source_id: str) -> None:
     """Processus persistant d'une source à navigateur : le navigateur déjà chaud sert plusieurs recherches.
-    Entrée : une ligne JSON {"id","cmd":"search|warm","q"} ; sortie : une ligne RESULT:{"id",...}.
+    Entrée : une ligne JSON {"id","cmd":"search|warm|capture","q"} ; sortie : une ligne RESULT:{"id",...}.
     Se termine seul après IDLE secondes sans demande (le navigateur est alors fermé)."""
     import select
 
@@ -81,6 +81,9 @@ def serve(source_id: str) -> None:
                 if req.get('cmd') == 'warm':
                     owner.warm()
                     out = {'results': []}
+                elif req.get('cmd') == 'capture':
+                    args = json.loads(req['q'])
+                    out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}  # type: ignore[attr-defined]
                 else:
                     out = {'results': owner.search(req['q'])}
             reply(id=rid, **out)

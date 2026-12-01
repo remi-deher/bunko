@@ -65,6 +65,7 @@ class BrowserWorker:
             stop_proc(p)
 
     def call(self, cmd: str, q: str = '', timeout: float = 150) -> list[dict[str, Any]]:
+        """Envoie une commande au navigateur persistant ; `q` est le texte de la recherche, ou des arguments en JSON."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 self._start()

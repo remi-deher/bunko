@@ -4,6 +4,7 @@ import re
 import time
 from decimal import Decimal
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from bunko.sources import register
@@ -121,6 +122,7 @@ class EpsilonSoft(Source):
     order = 1
     needs_browser = True
     failure_cooldown = True
+    can_preview = True  # par capture dans le navigateur (voir `preview_capture`), pas par adresses d'images
 
     def parse_url(self, parsed):
         match = re.fullmatch(r'/serie/([a-zA-Z0-9-]+)/?', parsed.path)
@@ -212,6 +214,13 @@ class EpsilonSoft(Source):
             return _session().capture(page, root / label, progress=progress)
         except Exception as exc:
             raise RuntimeError(f'lecture EpsilonSoft impossible : {exc}') from exc
+
+    def preview_capture(self, page, folder):
+        """Enregistre les planches du chapitre (fichiers déchiffrés) dans `folder` pour l'aperçu ; renvoie leur nombre."""
+        try:
+            return len(_session().capture(page, Path(folder)))
+        except Exception as exc:
+            raise RuntimeError(f'aperçu EpsilonSoft impossible : {exc}') from exc
 
     def chapter_image_urls(self, page, content):
         return epsilon_images(content)
