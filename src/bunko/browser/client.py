@@ -71,9 +71,7 @@ class BrowserWorker:
             self.p.stdin.write(json.dumps(payload) + '\n')
             self.p.stdin.flush()
 
-    def call(
-        self, cmd: str, q: str = '', timeout: float = 150, on_progress: Any = None
-    ) -> list[dict[str, Any]]:
+    def call(self, cmd: str, q: str = '', timeout: float = 150, on_progress: Any = None) -> list[dict[str, Any]]:
         """Envoie une commande au navigateur persistant ; `q` est le texte de la recherche, ou des arguments en JSON.
         `on_progress` reçoit les étapes (`phase`) pendant que la commande tourne."""
         with self.lock:

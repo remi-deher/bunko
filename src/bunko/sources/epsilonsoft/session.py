@@ -24,9 +24,7 @@ class EpsilonSession:
     def _snippet(self):
         try:
             return (
-                self.browser.evaluate(
-                    'return (document.title||"")+" "+(document.body?document.body.innerText.slice(0,400):"")'
-                )
+                self.browser.evaluate('return (document.title||"")+" "+(document.body?document.body.innerText.slice(0,400):"")')
                 or ''
             )
         except Exception:

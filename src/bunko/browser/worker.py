@@ -51,7 +51,9 @@ def search(q: str) -> dict[str, Any]:
     return {'results': results, 'errors': errors, 'sources': list(status.values())}
 
 
-def chapter_listing(owner: Any, url: str, progress_fn: Callable[..., None], stop: Callable[[], bool] | None = None) -> dict[str, Any]:
+def chapter_listing(
+    owner: Any, url: str, progress_fn: Callable[..., None], stop: Callable[[], bool] | None = None
+) -> dict[str, Any]:
     """Liste des chapitres d'une série, dans le navigateur déjà ouvert de cette source."""
     url, slug = sources.series_url_and_slug(url)
     progress_fn(phase='open')
