@@ -111,6 +111,21 @@ def _cached_book_scan(directory: Path) -> tuple[tuple[str, int, float, tuple[tup
     return _scan_book_files(str(directory), st.st_mtime_ns)
 
 
+def book_formats(url: str, stem: str) -> dict[str, Path]:
+    """Retrouve les fichiers du catalogue en conservant leur nom exact."""
+    directory = book_dir(url)
+    for name, _, _, files in _cached_book_scan(directory):
+        if name == stem:
+            formats = {}
+            for filename, fmt, _ in files:
+                path = directory / filename
+                if path.is_file() and not path.is_symlink():
+                    if fmt not in formats or path.suffix == f'.{fmt}':
+                        formats[fmt] = path
+            return formats
+    return {}
+
+
 def chapter_states(
     url: str,
     chapters: list[str],

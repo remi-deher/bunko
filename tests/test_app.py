@@ -190,6 +190,32 @@ class ZReader(unittest.TestCase):
         self.assertEqual(r.headers['content-type'], 'image/png')
         self.assertEqual(self.c.get('/api/reader/page', params={**q, 'i': 3}).status_code, 404)
 
+    def test_book_catalog_names_open_in_reader(self):
+        directory = Path(TMP) / 'Mangas/reader/livres'
+        (directory / 'Tome 1.CBZ').write_bytes((directory / 'chapitre-001.cbz').read_bytes())
+        q = {'url': RURL, 'kind': 'book', 'name': 'Tome 1'}
+        self.assertIn(q['name'], [b['name'] for b in self.c.get('/api/books', params={'url': RURL}).json()])
+        self.assertEqual(self.c.get('/api/reader/info', params=q).json()['pages'], 3)
+        response = self.c.get('/api/reader/page', params={**q, 'i': 0})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['content-type'], 'image/png')
+
+    def test_corrupt_cbz_falls_back_to_pdf(self):
+        from PIL import Image
+
+        directory = Path(TMP) / 'Mangas/reader/livres'
+        (directory / 'secours.cbz').write_bytes(b'archive illisible')
+        Image.new('RGB', (2, 2)).save(directory / 'secours.PDF')
+        q = {'url': RURL, 'kind': 'book', 'name': 'secours'}
+        response = self.c.get('/api/reader/info', params=q)
+        self.assertEqual(response.status_code, 200)
+        info = response.json()
+        self.assertEqual(info['pages'], 0)
+        pdf = self.c.get(info['pdf'])
+        self.assertEqual(pdf.status_code, 200)
+        self.assertEqual(pdf.headers['content-type'], 'application/pdf')
+        self.assertTrue(pdf.headers['content-disposition'].startswith('inline'))
+
     def test_pdf_only_and_states(self):
         d = self.c.get('/api/reader/info', params={'url': RURL, 'kind': 'book', 'name': 'seul'}).json()
         self.assertEqual(d['pages'], 0)

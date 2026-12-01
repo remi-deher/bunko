@@ -13,14 +13,20 @@ export const pageUrl = (req, i, retry = 0) => rq('page', req, retry ? { i, retry
 const rq = (path, req, extra) => `/api/reader/${path}?` + new URLSearchParams({ url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
 
 export async function openReader(req, from) {
+  req = { ...req, url: req.url || current.value?.url };
   opener = from || null;
   const saved = S.settings.mode;
   reader.value = { req, info: null, error: '', page: req.page || 0, mode: saved || 'scroll' };
   try {
     const info = await api(rq('info', req));
     if (reader.value?.req !== req) return;
-    reader.value = { ...reader.value, info, mode: resolveReaderMode(saved, info.rtl) };
-    saveProgress();
+    const bookmark = req.kind === 'book' && req.chapter
+      ? info.bookmarks.find(mark => mark.title === `Chapitre ${req.chapter}`)
+      : null;
+    const start = req.page ?? bookmark?.page ?? 0;
+    const page = Math.max(0, Math.min(info.pages - 1, start));
+    reader.value = { ...reader.value, info, page, mode: resolveReaderMode(S.settings.mode, info.rtl) };
+    if (info.pages || info.pdf) saveProgress();
   } catch (err) {
     if (reader.value?.req === req) reader.value = { ...reader.value, error: 'Lecture impossible : ' + err.message };
   }
@@ -52,17 +58,27 @@ export function setPage(i) {
 }
 export const setMode = mode => { reader.value = { ...reader.value, mode }; };
 
-// Chapitre voisin dans la fiche (pas pour un livre).
+export function chapterReaderRequest(chapter) {
+  const state = stateOf(chapter);
+  if (state.book) return { kind: 'book', name: state.book, chapter, url: state.owner_url };
+  if (state.state === 'telecharge' || state.state === 'incertain') {
+    return { kind: 'images', name: chapter, chapter, url: state.owner_url };
+  }
+  const preview = previewOf(chapter);
+  return preview ? { kind: 'preview', name: chapter, chapter, url: preview.url } : null;
+}
+
 export function neighbour(d) {
   const r = reader.value, cur = current.value;
-  if (!r || !cur || r.req.kind === 'book' || !r.req.chapter) return null;
+  if (!r?.req.chapter || !cur) return null;
   const idx = cur.chapters.indexOf(r.req.chapter);
-  return idx < 0 ? null : cur.chapters[idx + d] || null;
+  const chapter = idx < 0 ? null : cur.chapters[idx + d];
+  return chapter ? chapterReaderRequest(chapter) : null;
 }
+
 export function openNeighbour(d) {
-  const n = neighbour(d), kind = reader.value.req.kind; if (!n) return;
+  const req = neighbour(d);
+  if (!req) return;
   flushProgress();
-  const req = { kind, name: n, chapter: n };
-  if (current.value.group) req.url = kind === 'preview' ? (previewOf(n) || {}).url : stateOf(n).owner_url;
   openReader(req, opener);
 }

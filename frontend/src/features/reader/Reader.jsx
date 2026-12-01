@@ -66,7 +66,7 @@ function PagedView({ r }) {
 
 /** Lecteur plein écran (fenêtre modale native), clavier et balayage tactile. */
 export function Reader() {
-  const r = reader.value, dlg = useRef(null), body = useRef(null), touchX = useRef(null), tick = useRef(false);
+  const r = reader.value, dlg = useRef(null), surface = useRef(null), body = useRef(null), touchX = useRef(null), tick = useRef(false);
   useEffect(() => {
     const d = dlg.current;
     if (r && !d.open) d.showModal();
@@ -74,9 +74,19 @@ export function Reader() {
   }, [!!r]);
   useEffect(() => { if (r?.info) body.current?.focus({ preventScroll: true }); }, [r?.info]);
 
-  const cur = current.value, paged = r?.info?.pages && r.mode !== 'scroll', rtl = r?.mode === 'page-rtl';
+  const cur = current.value, paged = Boolean(r?.info?.pages && r.mode !== 'scroll'), rtl = r?.mode === 'page-rtl';
   const step = d => setPage(r.page + (rtl ? -d : d));
-  const toggleFull = () => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : dlg.current.requestFullscreen?.().catch(() => {});
+  const [fullscreenError, setFullscreenError] = useState('');
+  async function toggleFull() {
+    try {
+      if (document.fullscreenElement === surface.current) await document.exitFullscreen();
+      else await surface.current.requestFullscreen();
+      setFullscreenError('');
+    } catch {
+      setFullscreenError('Le plein écran est indisponible dans ce navigateur.');
+    }
+  }
+  useEffect(() => { if (!r) setFullscreenError(''); }, [!!r]);
 
   function onKey(e) {
     if (!r || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -98,7 +108,7 @@ export function Reader() {
     tick.current = true;
     requestAnimationFrame(() => {
       tick.current = false;
-      const b = body.current; if (!b || !reader.value) return;
+      const b = body.current; if (!b || reader.value?.req !== r.req || reader.value.mode !== 'scroll' || !r.info?.pages) return;
       const top = b.getBoundingClientRect().top; let idx = 0;
       for (const el of b.querySelectorAll('[data-i]')) { idx = Number(el.dataset.i); if (el.getBoundingClientRect().bottom > top + 10) break; }
       if (idx !== reader.value.page) { reader.value = { ...reader.value, page: idx }; saveProgress(); }
@@ -107,30 +117,31 @@ export function Reader() {
 
   const req = r?.req, chap = req?.chapter, prev = r && neighbour(-1), next = r && neighbour(1);
   const bookmarks = r?.info?.bookmarks || [];
-  const activeBookmark = bookmarks.length > 1 ? bookmarks.reduce((acc, m) => m.page <= r.page ? m : acc, bookmarks[0]) : null;
-  const sourceUrl = (chap && cur?.urls && cur.urls[chap]) || r?.info?.source_url;
+  const activeBookmark = bookmarks.find(mark => mark.page === r.page);
+  const sourceUrl = r?.info?.source_url || (chap && cur?.urls?.[chap]);
   const title = req ? req.title || (chap ? `${cur?.title} · chapitre ${chap}` : cur?.title) : '';
   const note = !r ? '' : !r.info && !r.error ? 'Chargement…' : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
     : r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
 
   return (
     <dialog ref={dlg} class="reader" aria-labelledby="reader-title" onClose={closeReader} onKeyDown={onKey}>
-      {r && <>
+      {r && <div ref={surface} class="reader__surface">
         <div class="reader__bar">
           <Button variant="secondary" size="sm" icon="close" onClick={closeReader}>Fermer</Button>
           <div class="reader__titles"><strong id="reader-title">{title}</strong><small>{KIND_LABEL[req.kind]}</small></div>
           <div class="reader__tools">
-            {chap && req.kind !== 'book' && <>
+            {chap && <>
               <Button variant="secondary" size="sm" disabled={!prev} aria-label="Chapitre précédent" onClick={() => openNeighbour(-1)}>‹ Chapitre</Button>
               <Button variant="secondary" size="sm" disabled={!next} aria-label="Chapitre suivant" onClick={() => openNeighbour(1)}>Chapitre ›</Button>
             </>}
-            {activeBookmark && <>
+            {bookmarks.length > 0 && <>
               <label class="sr-only" for="rd-jump">Aller à</label>
-              <Select size="sm" id="rd-jump" class="reader__select" value={String(activeBookmark.page)} onChange={e => {
+              <Select size="sm" id="rd-jump" class="reader__select" value={activeBookmark ? String(activeBookmark.page) : ''} onChange={e => {
+                if (!e.currentTarget.value) return;
                 const p = Number(e.currentTarget.value);
                 setPage(p);
                 if (!paged) requestAnimationFrame(() => body.current?.querySelector(`[data-i="${p}"]`)?.scrollIntoView({ block: 'start', behavior: 'instant' }));
-              }} options={bookmarks.map(m => ({ value: String(m.page), label: m.title }))} />
+              }} options={[{ value: '', label: 'Aller à…' }, ...bookmarks.map(m => ({ value: String(m.page), label: m.title }))]} />
             </>}
             <label class="sr-only" for="rd-mode">Mode de lecture</label>
             <Select size="sm" id="rd-mode" class="reader__select" value={r.mode} options={MODES} onChange={e => { setSetting('mode', e.currentTarget.value); setMode(e.currentTarget.value); }} />
@@ -138,6 +149,7 @@ export function Reader() {
             {sourceUrl && <Button variant="secondary" size="sm" href={sourceUrl} target="_blank" rel="noopener noreferrer" icon="external">Voir sur le site</Button>}
           </div>
         </div>
+        {fullscreenError && <p class="reader__note" role="status">{fullscreenError}</p>}
         {note && <p class="reader__note" role="status">{note}</p>}
         <div ref={body} class={'reader__body' + (paged ? ' reader__body--paged' : ' reader__body--scroll')} tabIndex={0} onScroll={onScroll}
           onTouchStart={e => { touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
@@ -154,7 +166,7 @@ export function Reader() {
           </div>
         )}
         <p class="reader__keys"><kbd>←</kbd> <kbd>→</kbd> pages · <kbd>Espace</kbd> suite · <kbd>N</kbd>/<kbd>P</kbd> chapitre · <kbd>F</kbd> plein écran · <kbd>Échap</kbd> fermer</p>
-      </>}
+      </div>}
     </dialog>
   );
 }

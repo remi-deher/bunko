@@ -4,9 +4,9 @@ import { parseRange } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { num, plural } from '../../lib/util.js';
 import { shortOf } from '../../state/app.js';
-import { openReader } from '../reader/reader.js';
+import { chapterReaderRequest, openReader } from '../reader/reader.js';
 import { chapterCounts } from './SeriesHero.jsx';
-import { addToSelection, curProgress, curReadSet, current, freshList, previewOf, selected, setSelection, stateOf, toggleChapter } from './store.js';
+import { addToSelection, curProgress, curReadSet, current, freshList, selected, setSelection, stateOf, toggleChapter } from './store.js';
 
 export const STATE_LABEL = {
   telecharge: ['Téléchargé', 'done'], 'en-cours': ['En cours', 'run'], 'en-attente': ['En attente', 'wait'],
@@ -22,10 +22,11 @@ function matchesState(n, mode) {
 
 function ChapterRow({ n, checked, prog, read }) {
   const cur = current.value, st = stateOf(n), [label, tone] = STATE_LABEL[st.state] || ['', 'wait'];
-  const local = st.book || st.state === 'telecharge' || st.state === 'incertain', pv = previewOf(n);
+  const req = chapterReaderRequest(n);
+  const local = req?.kind !== 'preview';
   const formats = st.state === 'telecharge' && st.formats && st.formats.length ? ' ' + st.formats.map(f => f.toUpperCase()).join('+') : '';
   const src = cur.group && st.state === 'telecharge' && st.source ? ' · ' + shortOf(st.source) : '';
-  const open = e => openReader(st.book ? { kind: 'book', name: st.book, chapter: n, url: st.owner_url } : local ? { kind: 'images', name: n, chapter: n, url: st.owner_url } : { kind: 'preview', name: n, chapter: n, url: pv ? pv.url : undefined }, e.currentTarget);
+  const open = e => openReader(req, e.currentTarget);
   return (
     <div class={'chap' + (checked ? ' chap--checked' : '')} data-chapter={n}>
       <label class="chap__label">
@@ -39,7 +40,7 @@ function ChapterRow({ n, checked, prog, read }) {
         {st.note && st.state !== 'telecharge' && <small class="sr-only">{st.note}</small>}
       </label>
       <span class="chap__tools">
-        {(local || pv) && <Button size="sm" data-reader aria-label={`${local ? 'Lire' : 'Aperçu du'} chapitre ${n}`} onClick={open}>{local ? 'Lire' : 'Aperçu'}</Button>}
+        {req && <Button size="sm" data-reader aria-label={`${local ? 'Lire' : 'Aperçu du'} chapitre ${n}`} onClick={open}>{local ? 'Lire' : 'Aperçu'}</Button>}
         {cur.urls && cur.urls[n] && <Button variant="secondary" size="sm" iconOnly icon="external" class="chap__site" href={cur.urls[n]} target="_blank" rel="noopener noreferrer"
           title="Ouvrir le chapitre sur le site source" aria-label={`Chapitre ${n} sur le site source`} />}
       </span>
