@@ -37,7 +37,7 @@ def paged_page(names):
 class MangasOrigines(unittest.TestCase):
     def setUp(self):
         self.source = sources.by_id('mangas-origines')
-        self.source._series_cache.clear()  # `discover` mémorise par adresse de série
+        self.source._listings.clear()  # `discover` mémorise par adresse de série
 
     def discover(self, html):
         with patch('bunko.sources.mangas_origines.http.fetch', return_value=(html.encode(), 'text/html')):

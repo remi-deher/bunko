@@ -167,5 +167,5 @@ def canon_with_slug(url: str) -> tuple[str, str]:
 
 
 for _m in pkgutil.iter_modules(__path__):
-    if not _m.name.startswith('_') and _m.name not in ('base', 'contracts'):
+    if not _m.name.startswith('_') and _m.name not in ('base', 'contracts', 'web'):
         importlib.import_module(f'{__name__}.{_m.name}')

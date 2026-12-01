@@ -1,9 +1,9 @@
-"""Mangas Origines : simple HTTP, sans navigateur."""
+"""Mangas Origines : simple HTTP, sans navigateur (lecture des pages et cache : voir `sources.web`)."""
 
 import html
 import json
 import re
-import time
+from collections.abc import Callable
 from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
@@ -13,11 +13,12 @@ from bunko import http
 from bunko.config import library_root, series_override
 
 from . import register
-from .base import Source, safe_cover
-from .contracts import DiscoveryMap, SearchHit, SeriesMeta, VolumeMap, empty_meta
+from .base import safe_cover
+from .contracts import DiscoveryMap, SearchHit, VolumeMap
+from .web import HttpSource, PageMeta, lazy_src
 
 BASE = 'https://mangas-origines.fr'
-IMAGE_PATH = '/wp-content/uploads/WP-manga/data/'
+OG_TITLE_SUFFIX = re.compile(r'\s+Scan FR\b.*$')
 
 
 class Parser(HTMLParser):
@@ -59,7 +60,7 @@ class Parser(HTMLParser):
                 if a.get('alt') and self.alt is None:
                     self.alt = a['alt']
                 if self.cover is None:
-                    self.cover = a.get('data-src') or a.get('data-lazy-src') or a.get('src')
+                    self.cover = lazy_src(a)
 
     def handle_data(self, data):
         if self.href:
@@ -92,50 +93,7 @@ class Parser(HTMLParser):
             self.href = None
 
 
-class MetaParser(HTMLParser):
-    """Couverture et titre d'une page de série : `og:image`, `<h1>` (le plus propre) puis `og:title` sans son suffixe de site."""
-
-    def __init__(self):
-        super().__init__()
-        self.meta = {}
-        self.h1 = []
-        self.in_h1 = False
-        self.seen_h1 = False
-
-    def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        if tag == 'meta' and a.get('property') in ('og:image', 'og:title') and a.get('content'):
-            self.meta.setdefault(a['property'], a['content'])
-        if tag == 'h1' and not self.seen_h1:
-            self.in_h1 = True
-
-    def handle_data(self, data):
-        if self.in_h1:
-            self.h1.append(data)
-
-    def handle_endtag(self, tag):
-        if tag == 'h1' and self.in_h1:
-            self.in_h1 = False
-            self.seen_h1 = True
-
-    def title(self):
-        t = ' '.join(''.join(self.h1).split())
-        if not t:
-            t = re.sub(r'\s+Scan FR\b.*$', '', ' '.join((self.meta.get('og:title') or '').split()))
-        return t[:200] or None
-
-
-def is_chapter_image(url: str) -> bool:
-    parsed = urlparse(url)
-    return bool(
-        parsed.scheme in ('http', 'https')
-        and parsed.hostname == 'mangas-origines.fr'
-        and parsed.path.startswith(IMAGE_PATH)
-        and re.search(r'\.(?:jpe?g|png|webp|gif|avif)$', parsed.path, re.I)
-    )
-
-
-def preloaded_images(text: str) -> list[str]:
+def preloaded_images(text: str, accept: Callable[[str], bool]) -> list[str]:
     """Planches du tableau JavaScript `chapter_preloaded_images`. En lecture « page par page », le HTML n'a qu'une `<img>`
     mais ce tableau donne tout le chapitre ; il est absent ou vide en lecture « liste"."""
     match = re.search(r'chapter_preloaded_images\s*=\s*(\[.*?\])\s*[;,\n]', text, re.S)
@@ -145,13 +103,16 @@ def preloaded_images(text: str) -> list[str]:
         urls = json.loads(match.group(1))
     except ValueError:
         return []
-    return list(dict.fromkeys(u for u in urls if isinstance(u, str) and is_chapter_image(u)))
+    return list(dict.fromkeys(u for u in urls if isinstance(u, str) and accept(u)))
 
 
 class ImageParser(HTMLParser):
-    def __init__(self, page_url):
+    """Planches d'une page de chapitre lues dans les `<img>` ; `accept` dit quelles adresses sont des planches."""
+
+    def __init__(self, page_url: str, accept: Callable[[str], bool]):
         super().__init__(convert_charrefs=True)
         self.page_url = page_url
+        self.accept = accept
         self.images = []
         self.seen = set()
 
@@ -167,7 +128,7 @@ class ImageParser(HTMLParser):
                 if not parts:
                     continue
                 url = urljoin(self.page_url, html.unescape(parts[0]))
-                if is_chapter_image(url):
+                if self.accept(url):
                     if url not in self.seen:
                         self.seen.add(url)
                         self.images.append(url)
@@ -216,7 +177,7 @@ class ChapterParser(HTMLParser):
         return chapters, self.volumes
 
 
-class MangasOrigines(Source):
+class MangasOrigines(HttpSource):
     id = 'mangas-origines'
     name = 'Mangas Origines'
     short = 'MO'
@@ -224,9 +185,8 @@ class MangasOrigines(Source):
     url_hint = 'mangas-origines.fr/oeuvre/...'
     order = 0
     can_preview = True
-
-    def __init__(self):
-        self._series_cache = {}
+    image_path_prefix = '/wp-content/uploads/WP-manga/data/'
+    meta_title_suffix = OG_TITLE_SUFFIX
 
     def parse_url(self, parsed):
         match = re.fullmatch(r'/oeuvre/([a-zA-Z0-9-]+)/?', parsed.path)
@@ -244,13 +204,13 @@ class MangasOrigines(Source):
         canonical = re.search(r'<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)', text)
         parsed = self.parse_url(urlparse(canonical.group(1))) if canonical else None
         if parsed:
-            page = MetaParser()
+            page = PageMeta(None, OG_TITLE_SUFFIX)
             page.feed(text)
             title = page.title()
             if title and q.casefold() in title.casefold():
                 p.links.setdefault(parsed[0], title)
-            if page.meta.get('og:image'):
-                p.covers.setdefault(parsed[0], page.meta['og:image'])
+            if page.cover:
+                p.covers.setdefault(parsed[0], page.cover)
         hits: list[SearchHit] = []
         for u, name in p.links.items():
             if q.casefold() not in name.casefold():
@@ -262,46 +222,17 @@ class MangasOrigines(Source):
             hits.append(hit)
         return hits
 
-    def meta(self, url: str) -> SeriesMeta:
-        try:
-            content, _ = http.fetch(url)
-            p = MetaParser()
-            p.feed(content.decode('utf-8', 'replace'))
-            return {'cover': safe_cover(p.meta.get('og:image'), url), 'title': p.title()}
-        except Exception:
-            return empty_meta()
-
-    def _listing(self, series_url: str, pause: float) -> tuple[DiscoveryMap, VolumeMap]:
-        if series_url not in self._series_cache:
-            content, content_type = http.fetch(series_url)
-            time.sleep(pause)
-            if content_type not in ('text/html', 'application/xhtml+xml'):
-                raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
-            listing = ChapterParser(series_url)
-            listing.feed(content.decode('utf-8', errors='replace'))
-            chapters, volumes = listing.result()
-            if not chapters and not volumes:
-                raise RuntimeError('aucun chapitre ni volume trouvé sur la page de la série')
-            self._series_cache[series_url] = (chapters, volumes)
-        chapters, volumes = self._series_cache[series_url]
-        return chapters.copy(), volumes.copy()
-
-    def discover(self, series_url: str, pause: float = 0, progress=None) -> DiscoveryMap:
-        return self._listing(series_url, pause)[0]  # vide pour une série qui n'a que des volumes
-
-    def discover_volumes(self, series_url: str, pause: float = 0, progress=None) -> VolumeMap:
-        return self._listing(series_url, pause)[1]
+    def parse_listing(self, series_url: str, page: str) -> tuple[DiscoveryMap, VolumeMap]:
+        listing = ChapterParser(series_url)
+        listing.feed(page)
+        return listing.result()
 
     def chapter_image_urls(self, page: str, content: bytes) -> list[str]:
         text = content.decode('utf-8', errors='replace')
-        reader = ImageParser(page)
+        reader = ImageParser(page, self.accepts_image)
         reader.feed(text)
-        preloaded = preloaded_images(text)
+        preloaded = preloaded_images(text, self.accepts_image)
         return preloaded if len(preloaded) > len(reader.images) else reader.images
-
-    def preview_images(self, page: str) -> list[str]:
-        content, _ = http.fetch(page)
-        return self.chapter_image_urls(page, content)
 
     # Disposition : <racine>/<slug>/{images,livres}. Une série peut être redirigée vers d'anciens dossiers
     # avec MANGA_IMAGES_DIR_<SLUG> et MANGA_BOOKS_DIR_<SLUG> (ex. MANGA_IMAGES_DIR_MA_SERIE).

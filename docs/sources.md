@@ -2,9 +2,20 @@
 
 Chaque site est un module de `src/bunko/sources/`.
 
-Chaque site est un module de `src/bunko/sources/` qui hérite de `sources.base.Source` et s'enregistre avec `register(MaSource())` ; il est chargé automatiquement. Il décrit son identité (`id`, `name`, `short`, `hosts`, `slug_prefix`, `url_hint`), ses capacités déclaratives (`needs_browser`, `failure_cooldown`, `can_preview`) et implémente `parse_url`, `search`, `discover`, ainsi que le protocole d'acquisition adapté (`HttpImageSource` avec `chapter_image_urls` pour un site HTTP, ou `CustomChapterDownloader` avec `download_chapter` pour un site à navigateur — voir `src/bunko/sources/contracts.py`). Voir `src/bunko/sources/mangas_origines.py` (HTTP), `src/bunko/sources/sushiscan.py` (HTTP, planches dans un JSON du lecteur), `src/bunko/sources/mangadex.py` (API JSON : `CustomChapterDownloader` sans navigateur, qui réutilise `download_image_urls`) et `src/bunko/sources/epsilonsoft/` (navigateur). Le paquet `sources` ne dépend pas de `download`, et la racine locale des mangas est configurable via `MANGA_LIBRARY_DIR`.
+Chaque site est un module de `src/bunko/sources/` qui hérite de `sources.base.Source` et s'enregistre avec `register(MaSource())` ; il est chargé automatiquement. Il décrit son identité (`id`, `name`, `short`, `hosts`, `slug_prefix`, `url_hint`), ses capacités déclaratives (`needs_browser`, `failure_cooldown`, `can_preview`) et implémente `parse_url`, `search`, `discover`, ainsi que le protocole d'acquisition adapté (`HttpImageSource` avec `chapter_image_urls` pour un site HTTP, ou `CustomChapterDownloader` avec `download_chapter` pour un site à navigateur — voir `src/bunko/sources/contracts.py`). Voir `src/bunko/sources/mangas_origines.py` (HTTP) et `src/bunko/sources/sushiscan.py` (HTTP, planches dans un JSON du lecteur), construites sur `sources.web.HttpSource` (voir plus bas), `src/bunko/sources/mangadex.py` (API JSON : `CustomChapterDownloader` sans navigateur, qui réutilise `download_image_urls`) et `src/bunko/sources/epsilonsoft/` (navigateur). Le paquet `sources` ne dépend pas de `download`, et la racine locale des mangas est configurable via `MANGA_LIBRARY_DIR`.
 
 Groupes à plusieurs sources : `POST /api/groups` accepte 2 fiches ou plus (une par source) ; `POST /api/groups/{id}/members` en ajoute une, `DELETE /api/groups/{id}/members?url=…` en retire une (à deux fiches, on dissocie le groupe). Depuis la fiche unifiée : « Ajouter une fiche… » et « retirer » à côté de chaque source.
+
+### Sources HTML en HTTP simple : `HttpSource`
+
+Pour un site dont les pages sont du HTML lu sans navigateur, hériter de `sources.web.HttpSource` évite de réécrire la lecture des pages. La source ne décrit plus que ce qui est propre au site :
+
+- `parse_url`, `search` (la page de résultats est propre à chaque site) ;
+- `parse_listing(series_url, page)` → `(chapitres, volumes)`, chacun `{numéro: adresse}` (l'un ou l'autre peut être vide) ;
+- `chapter_image_urls(page, content)` : les planches d'une page de chapitre ou de volume ;
+- des réglages déclaratifs : `image_path_prefix` (chemin des planches du site), `meta_h1_class` (classe du `<h1>` qui porte le titre), `meta_title_suffix` (suffixe de site à retirer d'`og:title`), `listing_ttl` (durée du cache de la liste, 60 s).
+
+La base fournit `discover`, `discover_volumes` (une seule lecture de la page pour les deux, mise en cache), `meta` (titre et couverture), `preview_images` et `accepts_image(url)` (HTTPS, domaine d'images de la source, `image_path_prefix`, extension d'image). `sources.web` expose aussi `fetch_page` (lecture d'une page HTML, utilisée aussi par le téléchargement), `lazy_src` (adresse d'une image chargée au défilement), `on_site` et `PageMeta`. Une source qui n'a pas de volumes renvoie simplement `{}` pour eux. Voir `sources/mangas_origines.py` et `sources/sushiscan.py` : il ne leur reste que leur recherche, la lecture de leurs pages de série et de chapitre, et leurs réglages.
 
 ### Images (couvertures et planches)
 
