@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { memo } from 'preact/compat';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, Stack, StatGrid } from '../../components/ui/index.js';
 import { ensureLibrary } from '../../state/app.js';
@@ -19,16 +20,19 @@ function NotificationsControl() {
   return null;
 }
 
-// Historique regroupé par jour.
-function History({ rows }) {
+// Historique regroupé par jour (mémoïsé pour ne pas redessiner pendant les rafales `job.progress`).
+const History = memo(function History({ rows }) {
   const [filter, setFilter] = useState('all');
-  const shown = rows.filter(HISTORY_FILTERS.find(h => h[0] === filter)[2]);
-  const days = [];
-  for (const r of shown) {
-    const label = dayLabel(r.created);
-    if (!days.length || days[days.length - 1].label !== label) days.push({ label, rows: [] });
-    days[days.length - 1].rows.push(r);
-  }
+  const shown = useMemo(() => rows.filter(HISTORY_FILTERS.find(h => h[0] === filter)[2]), [rows, filter]);
+  const days = useMemo(() => {
+    const out = [];
+    for (const r of shown) {
+      const label = dayLabel(r.created);
+      if (!out.length || out[out.length - 1].label !== label) out.push({ label, rows: [] });
+      out[out.length - 1].rows.push(r);
+    }
+    return out;
+  }, [shown]);
   return (
     <Section id="h-hist" title="Historique"
       actions={<FilterChips label="Filtrer l’historique" value={filter} onChange={setFilter}
@@ -42,7 +46,7 @@ function History({ rows }) {
       ))}
     </Section>
   );
-}
+}, (prev, next) => prev.rows.length === next.rows.length && prev.rows.every((r, i) => r === next.rows[i]));
 
 export function JobsPage() {
   useEffect(() => { refreshJobs(true); ensureLibrary(); }, []);

@@ -2,11 +2,14 @@
 
 import json
 import re
+import shutil
+import stat
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 from bunko import db, sources
+from bunko.config import library_root
 from bunko.contracts import (
     ACTIVE_JOB_STATUSES,
     RETRYABLE_JOB_STATUSES,
@@ -22,43 +25,28 @@ from bunko.events import bus
 from bunko.naming import clean_title, legacy_slug_title, num, slug_title
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
-from bunko.services.covers import cache_cover
+from bunko.services.covers import cache_cover, remove_cached_cover
 from bunko.services.libraries import root_for_series
+from bunko.sources import canon, canon_with_slug, source_name, source_of
+
+__all__ = ['canon', 'canon_with_slug', 'source_name', 'source_of']
 
 BOOK_SUFFIXES = ('.cbz', '.pdf')
 
 
-def source_of(url: str):
-    source = sources.for_url(url)
-    if source is None:
-        raise InvalidInputError('Source inconnue pour cette adresse.')
-    return source
+def _row_root(d: dict[str, Any]) -> Path | None:
+    """Extrait le dossier racine de bibliothèque s'il a été joint à la ligne SQLite (`lib_path` / `lib_is_default`)."""
+    has_join = 'lib_path' in d or 'lib_is_default' in d
+    lib_path = d.pop('lib_path', None)
+    lib_is_default = d.pop('lib_is_default', None)
+    if not has_join:
+        return None
+    return library_root() if (lib_is_default or not lib_path) else Path(lib_path)
 
 
-def source_name(url: str) -> str:
-    source = sources.for_url(url)
-    return source.name if source else (urlparse(url).hostname or '?')
-
-
-def canon(url: str) -> str:
-    """Adresse canonique d'une série ; InvalidInputError si elle n'est reconnue par aucune source."""
-    try:
-        return sources.series_url_and_slug(url)[0]
-    except ValueError as e:
-        raise InvalidInputError(str(e))
-
-
-def canon_with_slug(url: str) -> tuple[str, str]:
-    """(adresse canonique, slug) d'une série ; InvalidInputError si invalide."""
-    try:
-        return sources.series_url_and_slug(url)
-    except ValueError as e:
-        raise InvalidInputError(str(e))
-
-
-def book_dir(url: str) -> Path:
+def book_dir(url: str, root: Path | None = None) -> Path:
     _, slug = canon_with_slug(url)
-    return sources.for_slug(slug).books_dir(slug, root_for_series(url))
+    return sources.for_slug(slug).books_dir(slug, root if root is not None else root_for_series(url))
 
 
 def resolve_book_file(url: str, name: str) -> Path:
@@ -72,19 +60,23 @@ def resolve_book_file(url: str, name: str) -> Path:
 
 
 # --- Suivi : stocké dans SQLite, écrit par le moteur de téléchargement ---
-def _load_tracking_data(slug: str | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Charge le suivi depuis SQLite : ({slug: {ch: info}}, {slug: {name: info}})."""
+def _read_tracking(c, slug: str | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     done_by_slug: dict[str, dict[str, Any]] = {}
     books_by_slug: dict[str, dict[str, Any]] = {}
-    with connect() as c:
-        for r in db.list_tracked_chapters(c, slug):
-            done_by_slug.setdefault(r['slug'], {})[r['chapter']] = {'formats': json.loads(r['formats'])}
-        for r in db.list_tracked_books(c, slug):
-            books_by_slug.setdefault(r['slug'], {})[r['name']] = {
-                'chapters': json.loads(r['chapters']),
-                'formats': json.loads(r['formats']),
-            }
+    for r in db.list_tracked_chapters(c, slug):
+        done_by_slug.setdefault(r['slug'], {})[r['chapter']] = {'formats': json.loads(r['formats'])}
+    for r in db.list_tracked_books(c, slug):
+        books_by_slug.setdefault(r['slug'], {})[r['name']] = {
+            'chapters': json.loads(r['chapters']),
+            'formats': json.loads(r['formats']),
+        }
     return done_by_slug, books_by_slug
+
+
+def _load_tracking_data(slug: str | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Charge le suivi depuis SQLite : ({slug: {ch: info}}, {slug: {name: info}})."""
+    with connect() as c:
+        return _read_tracking(c, slug)
 
 
 def tracking(slug: str, data=None) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -93,25 +85,60 @@ def tracking(slug: str, data=None) -> tuple[dict[str, Any], dict[str, Any]]:
     return done_by_slug.get(slug, {}), books_by_slug.get(slug, {})
 
 
-def chapter_states(url: str, chapters: list[str], tracked_data=None) -> dict[str, dict[str, Any]]:
+@lru_cache(maxsize=512)
+def _scan_book_files(dir_str: str, mtime_ns: int) -> tuple[tuple[str, int, float, tuple[tuple[str, str, int], ...]], ...]:
+    """Parcours disque d'un dossier `livres/`, mis en cache selon son `st_mtime_ns`."""
+    del mtime_ns
+    directory = Path(dir_str)
+    groups: dict[str, dict[str, Any]] = {}
+    for p in sorted(directory.iterdir()):
+        if p.is_file() and not p.is_symlink() and p.suffix.lower() in BOOK_SUFFIXES:
+            st = p.stat()
+            g = groups.setdefault(p.stem, {'files': [], 'size': 0, 'modified': st.st_mtime})
+            g['files'].append((p.name, p.suffix[1:].lower(), st.st_size))
+            g['size'] += st.st_size
+            g['modified'] = max(g['modified'], st.st_mtime)
+    return tuple((stem, g['size'], g['modified'], tuple(g['files'])) for stem, g in groups.items())
+
+
+def _cached_book_scan(directory: Path) -> tuple[tuple[str, int, float, tuple[tuple[str, str, int], ...]], ...]:
+    try:
+        st = directory.stat()
+    except OSError:
+        return ()
+    if not stat.S_ISDIR(st.st_mode):
+        return ()
+    return _scan_book_files(str(directory), st.st_mtime_ns)
+
+
+def chapter_states(
+    url: str,
+    chapters: list[str],
+    tracked_data=None,
+    *,
+    root: Path | None = None,
+    jobs_rows: list[Any] | None = None,
+) -> dict[str, dict[str, Any]]:
     """État de chaque chapitre : telecharge | en-cours | en-attente | erreur | interrompu | incertain | aucun.
     Un fichier seul ne suffit pas : il faut une trace de suivi qui le confirme."""
     _, slug = sources.series_url_and_slug(url)
-    directory = book_dir(url)
+    directory = book_dir(url, root=root)
     done, books = tracking(slug, tracked_data)
+    scanned = _cached_book_scan(directory)
+    present_files = {fname for _, _, _, files in scanned for fname, _, _ in files}
+    present = {stem for stem, _, _, _ in scanned}
     covered: dict[str, tuple[bool, list[str], str]] = {}
     states: dict[str, dict[str, Any]] = {}
     for name, b in books.items():
-        files = [directory / f'{name}.{f}' for f in b.get('formats', [])]
-        ok = bool(files) and all(f.is_file() for f in files)
+        fmts = b.get('formats', [])
+        ok = bool(fmts) and all(f'{name}.{f}' in present_files for f in fmts)
         for ch in b.get('chapters', []):
-            covered[str(ch)] = (ok, b.get('formats', []), name)
-    try:
-        present = {p.stem for p in directory.iterdir() if p.is_file() and p.suffix.lower() in BOOK_SUFFIXES}
-    except OSError:
-        present = set()
-    with connect() as c:
-        jobs = [dict(x) for x in db.series_jobs(c, url)]
+            covered[str(ch)] = (ok, fmts, name)
+    if jobs_rows is None:
+        with connect() as c:
+            jobs = [dict(x) for x in db.series_jobs(c, url)]
+    else:
+        jobs = [dict(x) for x in jobs_rows]
     last: dict[str, str] = {}
     for j in jobs:
         for ch in j['selection'].split(','):
@@ -120,7 +147,7 @@ def chapter_states(url: str, chapters: list[str], tracked_data=None) -> dict[str
         label = chapter_label(num(ch))
         if ch in done:
             fmts = done[ch].get('formats', [])
-            ok = all((directory / f'{label}.{f}').is_file() for f in fmts) and bool(fmts)
+            ok = all(f'{label}.{f}' in present_files for f in fmts) and bool(fmts)
             info: dict[str, Any] = {
                 'state': ChapterState.DOWNLOADED if ok else ChapterState.UNCERTAIN,
                 'formats': fmts,
@@ -159,23 +186,22 @@ def chapter_states(url: str, chapters: list[str], tracked_data=None) -> dict[str
     return states
 
 
-def list_books(url: str, tracked_data=None) -> list[dict[str, Any]]:
+def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[dict[str, Any]]:
     """Livres regroupés par nom de base (CBZ et PDF ensemble)."""
-    directory = book_dir(url)
+    directory = book_dir(url, root=root)
     _, slug = sources.series_url_and_slug(url)
-    if not directory.is_dir():
+    scanned = _cached_book_scan(directory)
+    if not scanned:
         return []
     _, tracked = tracking(slug, tracked_data)
-    groups: dict[str, dict[str, Any]] = {}
-    for p in sorted(directory.iterdir()):
-        if p.is_file() and not p.is_symlink() and p.suffix.lower() in BOOK_SUFFIXES:
-            st = p.stat()
-            g = groups.setdefault(p.stem, {'name': p.stem, 'files': [], 'size': 0, 'modified': st.st_mtime})
-            g['files'].append({'name': p.name, 'format': p.suffix[1:].lower(), 'size': st.st_size})
-            g['size'] += st.st_size
-            g['modified'] = max(g['modified'], st.st_mtime)
     out = []
-    for stem, g in groups.items():
+    for stem, size, modified, files in scanned:
+        g: dict[str, Any] = {
+            'name': stem,
+            'files': [{'name': n, 'format': fmt, 'size': s} for n, fmt, s in files],
+            'size': size,
+            'modified': modified,
+        }
         m = re.fullmatch(r'chapitre-(\d+)(?:-(\d+))?', stem)
         if m:
             first = m.group(1).lstrip('0') or '0'
@@ -190,8 +216,10 @@ def list_books(url: str, tracked_data=None) -> list[dict[str, Any]]:
     return out
 
 
-def series_row(row, tracked_data=None, with_books: bool = False) -> dict[str, Any]:
+def series_row(row, tracked_data=None, with_books: bool = False, root: Path | None = None) -> dict[str, Any]:
     d = dict(row)
+    row_root = _row_root(d)
+    effective_root = root if root is not None else row_root
     d['chapters'] = json.loads(d['chapters'])
     d['source'] = source_name(d['url'])
     try:
@@ -200,7 +228,7 @@ def series_row(row, tracked_data=None, with_books: bool = False) -> dict[str, An
         d['urls'] = {}
     cover = d.get('cover') or ''
     d['cover'] = ('/api/covers/' + cover[6:]) if cover.startswith('local:') else (cover or None)
-    books = list_books(d['url'], tracked_data)
+    books = list_books(d['url'], tracked_data, root=effective_root)
     d['book_count'] = len(books)
     d['book_size'] = sum(x['size'] for x in books)
     if with_books:
@@ -210,10 +238,11 @@ def series_row(row, tracked_data=None, with_books: bool = False) -> dict[str, An
 
 def list_series() -> list[dict[str, Any]]:
     """Toutes les séries (sans les adresses de chapitres), avec le titre et la source préférée de leur groupe."""
-    tracked_data = _load_tracking_data()
     with connect() as c:
-        rows = [series_row(x, tracked_data) for x in db.list_series(c)]
+        tracked_data = _read_tracking(c)
+        raw_rows = db.list_series(c)
         groups = db.list_groups(c)
+    rows = [series_row(x, tracked_data) for x in raw_rows]
     for r in rows:
         r.pop('urls', None)
         g = groups.get(r.get('group_id'))
@@ -227,12 +256,15 @@ def series_detail(url: str) -> dict[str, Any]:
     """Fiche d'une série déjà enregistrée, sans interroger la source."""
     u = canon(url)
     with connect() as c:
-        row = db.get_series(c, u)
-    if not row:
-        raise NotFoundError('Série non enregistrée.')
-    tracked_data = _load_tracking_data(row['slug'])
-    d = series_row(row, tracked_data, with_books=True)
-    d['states'] = chapter_states(u, d['chapters'], tracked_data)
+        row = db.get_series_with_library(c, u)
+        if not row:
+            raise NotFoundError('Série non enregistrée.')
+        tracked_data = _read_tracking(c, row['slug'])
+        jobs_rows = [dict(x) for x in db.series_jobs(c, u)]
+    row_dict = dict(row)
+    root = _row_root(row_dict)
+    d = series_row(row_dict, tracked_data, with_books=True, root=root)
+    d['states'] = chapter_states(u, d['chapters'], tracked_data, root=root, jobs_rows=jobs_rows)
     return d
 
 
@@ -240,15 +272,18 @@ def series_details_many(urls: list[str]) -> list[dict[str, Any]]:
     """Fiches complètes de plusieurs séries en mutualisant la lecture SQLite et le suivi."""
     if not urls:
         return []
-    tracked_data = _load_tracking_data()
     with connect() as c:
-        rows = [db.get_series(c, u) for u in urls]
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        if not row:
+        rows_by_url = db.get_series_many_with_library(c, urls)
+        if any(u not in rows_by_url for u in urls):
             raise NotFoundError('Série non enregistrée.')
-        d = series_row(row, tracked_data, with_books=True)
-        d['states'] = chapter_states(d['url'], d['chapters'], tracked_data)
+        tracked_data = _read_tracking(c)
+        jobs_by_url = db.series_jobs_many(c, urls)
+    out: list[dict[str, Any]] = []
+    for u in urls:
+        row_dict = dict(rows_by_url[u])
+        root = _row_root(row_dict)
+        d = series_row(row_dict, tracked_data, with_books=True, root=root)
+        d['states'] = chapter_states(d['url'], d['chapters'], tracked_data, root=root, jobs_rows=jobs_by_url[u])
         out.append(d)
     return out
 
@@ -304,3 +339,54 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
     if added:
         bus.publish(EventType.SERIES_NEW_CHAPTERS, {'url': url, 'title': title, 'chapters': added})
     return added
+
+
+def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
+    """Retire une série de la base (et ses fichiers si `delete_files=True`), hors tâche ou actualisation en cours."""
+    from bunko.services import follow as follow_service
+    from bunko.services import reader as reader_service
+    from bunko.services import refresh as refresh_service
+
+    url, slug = canon_with_slug(raw_url)
+    if refresh_service.is_refreshing(url):
+        raise ConflictError('Une actualisation est en cours pour cette série ; annulez-la d’abord.')
+    with connect() as c:
+        row = db.get_series_with_library(c, url)
+        if not row:
+            raise NotFoundError('Série non enregistrée.')
+        if db.has_active_jobs(c, url):
+            raise ConflictError('Une tâche de téléchargement est active pour cette série ; annulez-la d’abord.')
+        gid = row['group_id']
+        if gid is not None:
+            members = db.group_member_urls(c, gid)
+            if len(members) <= 2:
+                db.clear_group(c, gid)
+                db.delete_group(c, gid)
+            else:
+                db.set_series_group(c, url, None)
+                db.replace_group_preferred(c, gid, url, next(x for x in members if x != url))
+        cover_val = row['cover']
+        row_dict = dict(row)
+        root = _row_root(row_dict)
+        db.delete_series_records(c, url, slug)
+        remove_cover = bool(cover_val and cover_val.startswith('local:') and not db.is_cover_referenced(c, cover_val))
+    follow_service.NOTES.pop(url, None)
+    with refresh_service.rlock:
+        refresh_service.FAILS.pop(url, None)
+    if remove_cover:
+        remove_cached_cover(cover_val)
+    if delete_files:
+        owner = sources.for_slug(slug)
+        reader_service.close_zip_pool()
+        for folder in (owner.books_dir(slug, root), owner.images_dir(slug, root)):
+            if folder.is_dir() and not folder.is_symlink():
+                shutil.rmtree(folder, ignore_errors=True)
+        series_folder = owner.books_dir(slug, root).parent
+        try:
+            if series_folder.is_dir() and not any(series_folder.iterdir()):
+                series_folder.rmdir()
+        except OSError:
+            pass
+        _scan_book_files.cache_clear()
+    bus.publish(EventType.LIBRARY_UPDATED, {'reason': 'series', 'url': url})
+    return {'ok': True}

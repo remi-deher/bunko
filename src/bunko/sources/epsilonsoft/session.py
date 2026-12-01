@@ -162,11 +162,19 @@ class EpsilonSession:
 
 
 _session = None
+_atexit_registered = False
 
 
 def session():
-    global _session
+    global _session, _atexit_registered
+    if _session is not None:
+        alive = getattr(_session.browser, 'is_alive', None)
+        if callable(alive) and not alive():
+            _session.close()
+            _session = None
     if _session is None:
         _session = EpsilonSession()
-        atexit.register(_session.close)
+        if not _atexit_registered:
+            atexit.register(lambda: _session and _session.close())
+            _atexit_registered = True
     return _session

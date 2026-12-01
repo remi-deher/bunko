@@ -1,5 +1,6 @@
 import { libraryFilter } from '../../lib/logic.js';
 import { progressOf, readSet, seenCount } from '../../lib/store.js';
+import { norm } from '../../lib/util.js';
 import { groupLink, seriesLink } from '../../state/router.js';
 
 // Une entrée par série ; les fiches reliées par un groupe sont réunies en une seule entrée.
@@ -14,6 +15,7 @@ export function libEntries(rows, library) {
   for (const e of out) {
     const primary = (e.group && e.rows.find(r => r.url === e.preferred)) || e.rows[0];
     e.primary = primary; e.title = (e.group && e.title) || primary.title;
+    e.normTitle = norm(e.title);
     e.cover = primary.cover || (e.rows.find(r => r.cover) || {}).cover || null;
     e.chapters = new Set(e.rows.flatMap(r => r.chapters)).size;
     e.fresh = e.rows.reduce((n, r) => n + Math.max(0, r.chapters.length - seenCount(r.url, r.chapters.length)), 0);

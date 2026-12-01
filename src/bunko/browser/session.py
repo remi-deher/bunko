@@ -224,6 +224,15 @@ class BrowserSession:
                 return raw, viewport_height
         raise RuntimeError('Page vide ou instable ; aucun livre incomplet créé')
 
+    def is_alive(self) -> bool:
+        """Vérifie que l'affichage Weston et le pilote du navigateur répondent toujours."""
+        if self.driver is None or self.weston is None or self.weston.poll() is not None:
+            return False
+        try:
+            return self.evaluate('1') == 1
+        except Exception:
+            return False
+
     def close(self):
         if self.driver:
             try:

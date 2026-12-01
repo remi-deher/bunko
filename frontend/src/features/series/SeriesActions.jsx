@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Checkbox, ask } from '../../components/ui/index.js';
-import { put } from '../../lib/api.js';
+import { del, put } from '../../lib/api.js';
 import { followLabel } from '../../lib/logic.js';
+import { S, revision } from '../../lib/store.js';
 import { ensureLibrary, invalidateLibrary, libRows, libraries, libraryName, loadLibraries, pending, sources, twinOf } from '../../state/app.js';
-import { groupLink, seriesLink } from '../../state/router.js';
+import { groupLink, navigate, seriesLink } from '../../state/router.js';
 import { addCandidates, addToGroup, linkCandidates, linkSeries, removeMember, unlinkSeries } from './groups.js';
 import { current } from './store.js';
 
@@ -54,6 +55,39 @@ export function useSeriesLibrary(setStatus) {
   return {
     tag: known ? libraryName(d.library_id) : null,
     button: known && !(d.book_count > 0) && <Button variant="outline-dark" onClick={change}>Changer de bibliothèque</Button>,
+  };
+}
+
+/** Retrait d’une fiche de la bibliothèque (et suppression facultative des fichiers sur le disque). */
+export function useDeleteSeries(setStatus) {
+  const d = current.value, [busy, setBusy] = useState(false);
+  async function remove() {
+    if (!d || d.group) return;
+    const r = await ask({
+      title: `Retirer « ${d.title} » ?`,
+      text: 'Cette série et votre progression de lecture seront retirées de Bunko.',
+      checkLabel: 'Supprimer aussi les livres et images téléchargés sur le disque',
+      ok: 'Retirer la série',
+      danger: true,
+    });
+    if (!r.ok) return;
+    setBusy(true); setStatus('');
+    try {
+      const params = new URLSearchParams({ url: d.url, ...(r.checked ? { delete_files: 'true' } : {}) });
+      await del('/api/series?' + params);
+      delete S.progress[d.url]; delete S.read[d.url]; delete S.seen[d.url]; delete S.prefs[d.url];
+      revision.value++;
+      current.value = null;
+      invalidateLibrary(); loadLibraries();
+      navigate('#/bibliotheque');
+    } catch (err) {
+      setStatus(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return {
+    button: d && !d.group && <Button variant="outline-dark" disabled={busy} onClick={remove}>Retirer…</Button>,
   };
 }
 

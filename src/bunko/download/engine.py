@@ -77,16 +77,32 @@ def _print_summary(rows: Sequence[tuple[str, list[str]]], destination: Path, *, 
     print(f'  Livres : {destination}')
 
 
-def run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress=noop) -> int:
+def _download_with_rediscover(label, chapter, found, source, args, progress, state):
+    try:
+        return download_chapter(label, found[chapter], source, args.pause, args.ignore_error, progress)
+    except DOWNLOAD_ERRORS as exc:
+        rediscover = state.get('rediscover')
+        if 'HTTP 404' not in str(exc) or rediscover is None:
+            raise
+        state['rediscover'] = None
+        fresh = rediscover()
+        found.update(fresh)
+        if chapter not in fresh:
+            raise
+        return download_chapter(label, found[chapter], source, args.pause, args.ignore_error, progress)
+
+
+def run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None) -> int:
     failures: list[str] = []
     successes: list[str] = []
     incomplete: list[str] = []
     preserved: list[str] = []
+    state = {'rediscover': rediscover}
     entry = _prepare_entry(library, slug, series_url, args, source, destination)
     for chapter in chapters:
         label = chapter_label(chapter)
         try:
-            images, skipped = download_chapter(label, found[chapter], source, args.pause, args.ignore_error, progress)
+            images, skipped = _download_with_rediscover(label, chapter, found, source, args, progress, state)
             produced, kept = _write_book_formats(
                 label, images, destination, args, unit='images', kept_hint=' (utilisez --remplacer pour le recréer)'
             )
@@ -121,9 +137,10 @@ def run_per_chapter(args, chapters, found, source, destination, slug, series_url
     return 1 if failures or incomplete else 0
 
 
-def run_grouped(args, chapters, found, source, destination, slug, series_url, library, progress=noop) -> int:
+def run_grouped(args, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None) -> int:
     size = args.taille_lot if args.regroupement == 'lots' else len(chapters)
     groups = [chapters[i : i + size] for i in range(0, len(chapters), size)]
+    state = {'rediscover': rediscover}
     entry = _prepare_entry(library, slug, series_url, args, source, destination)
     books = entry.setdefault('books', {})
     created: list[str] = []
@@ -138,8 +155,8 @@ def run_grouped(args, chapters, found, source, destination, slug, series_url, li
         skipped_total = 0
         try:
             for chapter in group:
-                chapter_images, skipped = download_chapter(
-                    chapter_label(chapter), found[chapter], source, args.pause, args.ignore_error, progress
+                chapter_images, skipped = _download_with_rediscover(
+                    chapter_label(chapter), chapter, found, source, args, progress, state
                 )
                 bookmarks.append((len(images), f'Chapitre {chapter}'))
                 images.extend(chapter_images)

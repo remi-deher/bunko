@@ -5,10 +5,11 @@ résolus (liens symboliques compris) avant d'être comparés aux racines.
 """
 
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
-from bunko import db
+from bunko import config, db, sources
 from bunko.config import library_root
 from bunko.contracts import EventType
 from bunko.db import connect
@@ -72,9 +73,19 @@ def _confined(raw: str, roots: list[str]) -> str:
     raise InvalidInputError('Ce dossier est en dehors des racines autorisées.')
 
 
+def _protected_dirs() -> tuple[Path, ...]:
+    return tuple(p.resolve() for p in (config.DATA, config.ROOT, config.SRC, config.WEB))
+
+
 def _is_system(path: Path, roots: list[Path]) -> bool:
-    """Dossier du système (`/etc`, `/usr`…) sous la racine du système de fichiers."""
-    return FS_ROOT in roots and len(path.parts) > 1 and path.parts[1] in SYSTEM_DIRS
+    """Dossier du système (`/etc`, `/usr`…) ou dossier interne de Bunko (`/data`, `/app`)."""
+    if FS_ROOT in roots and len(path.parts) > 1 and path.parts[1] in SYSTEM_DIRS:
+        return True
+    for protected in _protected_dirs():
+        if not any(r == protected or r.is_relative_to(protected) for r in roots):
+            if path == protected or path.is_relative_to(protected):
+                return True
+    return False
 
 
 def _safe_path(raw: str) -> Path:
@@ -82,7 +93,7 @@ def _safe_path(raw: str) -> Path:
     roots = allowed_roots()
     resolved = Path(_confined(raw, [str(r) for r in roots]))
     if _is_system(resolved, roots):
-        raise InvalidInputError('Les dossiers du système ne peuvent pas servir de bibliothèque.')
+        raise InvalidInputError('Les dossiers du système ou de l’application ne peuvent pas servir de bibliothèque.')
     return resolved
 
 
@@ -163,11 +174,23 @@ def _require(c, lid: int):
 
 
 def _prepare_path(c, raw: str, ignore_id: int | None = None) -> str:
-    """Valide un dossier de bibliothèque (autorisé, créable, inscriptible, pas déjà pris) et renvoie son chemin résolu."""
+    """Valide un dossier de bibliothèque (autorisé, créable, inscriptible, ni déjà pris ni imbriqué) et renvoie son chemin résolu."""
     path = _safe_path(raw)
+    roots = allowed_roots()
+    tmp_root = Path(tempfile.gettempdir()).resolve()
+    if path == FS_ROOT or (FS_ROOT in roots and path == tmp_root):
+        raise InvalidInputError('Les dossiers du système ou de l’application ne peuvent pas servir de bibliothèque.')
+    for protected in _protected_dirs():
+        if not any(r == protected or r.is_relative_to(protected) for r in roots) and protected.is_relative_to(path):
+            raise InvalidInputError('Ce dossier englobe les fichiers internes de l’application.')
     for other in db.list_libraries(c):
-        if other['id'] != ignore_id and Path(_view(other)['path']).resolve() == path:
+        if other['id'] == ignore_id:
+            continue
+        other_path = Path(_view(other)['path']).resolve()
+        if other_path == path:
             raise ConflictError('Ce dossier est déjà utilisé par une autre bibliothèque.')
+        if path.is_relative_to(other_path) or other_path.is_relative_to(path):
+            raise ConflictError('Ce dossier chevauche une bibliothèque existante (parent ou sous-dossier).')
     if path.exists() and not path.is_dir():
         raise InvalidInputError('Ce chemin existe mais n’est pas un dossier.')
     try:
@@ -235,12 +258,9 @@ def require_library(lid: int) -> None:
 
 
 def assign_series(url: str, lid: int) -> None:
-    """Rattache une série à une bibliothèque, tant qu'elle n'a aucun fichier (images ou livres) : ses fichiers ne sont
-    jamais déplacés. ConflictError sinon."""
-    from bunko import sources
-    from bunko.services.library import canon
-
-    u = canon(url)
+    """Rattache une série à une bibliothèque, tant qu'elle n'a aucun fichier (images ou livres) ni tâche active :
+    ses fichiers ne sont jamais déplacés. ConflictError sinon."""
+    u = sources.canon(url)
     with connect() as c:
         _require(c, lid)
         series = db.get_series(c, u)
@@ -248,6 +268,8 @@ def assign_series(url: str, lid: int) -> None:
             raise NotFoundError('Série non enregistrée.')
         if series['library_id'] == lid:
             return
+        if db.has_active_jobs(c, u):
+            raise ConflictError('Une tâche de téléchargement est active pour cette série.')
         owner = sources.for_slug(series['slug'])
         root = root_for_series(u)
         for folder in (owner.books_dir(series['slug'], root), owner.images_dir(series['slug'], root)):

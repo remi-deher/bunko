@@ -28,3 +28,11 @@ def lookup(kind: str, arg: str) -> dict[str, Any]:
     if run.result.get('error'):
         raise SourceUnavailableError(run.result['error'])
     return run.result
+
+
+_DEFAULT_LOOKUP = lookup
+
+
+def has_custom_lookup() -> bool:
+    """Vrai lorsqu'un test remplace `lookup` ou définit `MANGA_LOOKUP`."""
+    return LOOKUP is not None or bool(os.environ.get('MANGA_LOOKUP')) or lookup is not _DEFAULT_LOOKUP

@@ -204,6 +204,12 @@ def cancel_refresh(rid: int) -> dict[str, Any]:
     return view
 
 
+def is_refreshing(url: str) -> bool:
+    """Vrai si une actualisation est actuellement en cours pour `url`."""
+    with rlock:
+        return any(v['alive'] and not v['cancelled'] and v['url'] == url for v in REFRESH.values())
+
+
 def stop_all() -> None:
     """Arrête toute actualisation en cours lors de l'extinction du serveur."""
     with rlock:

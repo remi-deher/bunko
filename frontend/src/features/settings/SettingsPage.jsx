@@ -1,14 +1,15 @@
 import { useEffect } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, Icon, Panel, Segmented } from '../../components/ui/index.js';
-import { loadSession, logout, session } from '../../state/session.js';
+import { loadSession, logout, session, sessionError } from '../../state/session.js';
 import { THEMES, THEME_LABEL, applyTheme, theme } from '../../state/theme.js';
 import { setSetting } from '../../lib/store.js';
 import { ChangePassword } from './ChangePassword.jsx';
 import './settings.css';
 
 function SecurityPanel() {
-  const s = session.value;
+  const s = session.value, err = sessionError.value;
+  if (!s && err) return <Panel><Alert>{err}</Alert></Panel>;
   if (!s) return <Panel><p>Chargement…</p></Panel>;
   if (!s.auth) {
     return (

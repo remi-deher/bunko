@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { api } from '../../lib/api.js';
+import { resolveReaderMode } from '../../lib/logic.js';
 import { flushProgress, recordProgress, S } from '../../lib/store.js';
 import { current, previewOf, stateOf } from '../series/store.js';
 
@@ -8,16 +9,17 @@ import { current, previewOf, stateOf } from '../series/store.js';
 export const reader = signal(null);  // { req, info, error, page, mode }
 let opener = null;
 
-export const pageUrl = (req, i) => rq('page', req, { i });
+export const pageUrl = (req, i, retry = 0) => rq('page', req, retry ? { i, retry } : { i });
 const rq = (path, req, extra) => `/api/reader/${path}?` + new URLSearchParams({ url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
 
 export async function openReader(req, from) {
   opener = from || null;
-  reader.value = { req, info: null, error: '', page: req.page || 0, mode: S.settings.mode || 'scroll' };
+  const saved = S.settings.mode;
+  reader.value = { req, info: null, error: '', page: req.page || 0, mode: saved || 'scroll' };
   try {
     const info = await api(rq('info', req));
     if (reader.value?.req !== req) return;
-    reader.value = { ...reader.value, info, mode: info.rtl ? 'page-rtl' : reader.value.mode };
+    reader.value = { ...reader.value, info, mode: resolveReaderMode(saved, info.rtl) };
     saveProgress();
   } catch (err) {
     if (reader.value?.req === req) reader.value = { ...reader.value, error: 'Lecture impossible : ' + err.message };
@@ -59,6 +61,7 @@ export function neighbour(d) {
 }
 export function openNeighbour(d) {
   const n = neighbour(d), kind = reader.value.req.kind; if (!n) return;
+  flushProgress();
   const req = { kind, name: n, chapter: n };
   if (current.value.group) req.url = kind === 'preview' ? (previewOf(n) || {}).url : stateOf(n).owner_url;
   openReader(req, opener);

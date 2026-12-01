@@ -2,8 +2,11 @@
 
 import json
 import re
+import threading
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import OrderedDict
+from contextlib import contextmanager
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -27,7 +30,45 @@ from bunko.errors import (
 from bunko.services.libraries import root_for_series
 from bunko.services.library import book_dir, canon, source_of
 
-PREVIEW: TTLCache[tuple[str, str], list[str]] = TTLCache(ttl=900, maxsize=20)
+PREVIEW: TTLCache[tuple[str, str], tuple[str, list[str]]] = TTLCache(ttl=900, maxsize=20)
+_ZIP_POOL: OrderedDict[tuple[str, int, int], tuple[zipfile.ZipFile, threading.Lock]] = OrderedDict()
+_ZIP_POOL_LOCK = threading.Lock()
+_ZIP_POOL_MAX = 8
+
+
+def close_zip_pool() -> None:
+    """Ferme tous les descripteurs CBZ gardés en cache."""
+    with _ZIP_POOL_LOCK:
+        items = list(_ZIP_POOL.values())
+        _ZIP_POOL.clear()
+    for zf, lock in items:
+        with lock:
+            zf.close()
+
+
+@contextmanager
+def _open_cbz(path: Path, mtime_ns: int, size: int):
+    path_str = str(path)
+    key = (path_str, mtime_ns, size)
+    evicted: list[tuple[zipfile.ZipFile, threading.Lock]] = []
+    with _ZIP_POOL_LOCK:
+        if key in _ZIP_POOL:
+            _ZIP_POOL.move_to_end(key)
+            zf, lock = _ZIP_POOL[key]
+        else:
+            for stale in [k for k in _ZIP_POOL if k[0] == path_str]:
+                evicted.append(_ZIP_POOL.pop(stale))
+            zf = zipfile.ZipFile(path)
+            lock = threading.Lock()
+            _ZIP_POOL[key] = (zf, lock)
+            while len(_ZIP_POOL) > _ZIP_POOL_MAX:
+                _, old = _ZIP_POOL.popitem(last=False)
+                evicted.append(old)
+    for old_zf, old_lock in evicted:
+        with old_lock:
+            old_zf.close()
+    with lock:
+        yield zf
 
 
 def images_dir(url: str) -> Path:
@@ -41,7 +82,7 @@ def natural(name: str) -> list[int | str]:
 
 @lru_cache(maxsize=64)
 def _cbz_info_cached(path_str: str, mtime_ns: int, size: int) -> tuple[tuple[str, ...], bool, tuple[dict[str, Any], ...]]:
-    with zipfile.ZipFile(path_str) as z:
+    with _open_cbz(Path(path_str), mtime_ns, size) as z:
         names = tuple(
             sorted(
                 (i.filename for i in z.infolist() if not i.is_dir() and Path(i.filename).suffix.lower() in IMG_EXT),
@@ -78,21 +119,21 @@ def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
         raise UnsupportedCapabilityError(
             f"L'aperçu n'est pas disponible pour {src.name} : ouvrez le chapitre sur le site source."
         )
+    cached = PREVIEW.get((url, chapter))
+    if cached is not None:
+        return cached
     with connect() as c:
         row = db.get_series(c, url)
     page = (json.loads(row['chapter_urls'] or '{}') if row else {}).get(chapter)
     if not page:
         raise NotFoundError('Adresse du chapitre inconnue : actualisez la liste des chapitres.')
-    cached = PREVIEW.get((url, chapter))
-    if cached is not None:
-        return page, cached
     try:
         images = src.preview_images(page)
     except RuntimeError as e:
         raise SourceUnavailableError(str(e))
     if not images:
         raise SourceUnavailableError('Aucune image trouvée sur la page du chapitre.')
-    PREVIEW.set((url, chapter), images)
+    PREVIEW.set((url, chapter), (page, images))
     return page, images
 
 
@@ -155,24 +196,39 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
     return out
 
 
-def book_page(url: str, name: str, i: int) -> tuple[bytes, str]:
-    """Page `i` d'un CBZ : (octets, extension du fichier image)."""
+def book_page_meta(url: str, name: str, i: int) -> tuple[Path, int, int, str, str]:
+    """Valide l'accès à la page `i` d'un CBZ et renvoie `(chemin, mtime_ns, size, nom_interne, etag)` sans lire l'image."""
     if i < 0:
         raise NotFoundError('Page introuvable.')
     p = book_dir(url) / f'{name}.cbz'
     if p.is_symlink() or not p.is_file():
         raise NotFoundError('Livre introuvable.')
     try:
-        names, _, _ = cbz_info(p)
-        if i >= len(names):
-            raise NotFoundError('Page introuvable.')
-        with zipfile.ZipFile(p) as z:
-            if z.getinfo(names[i]).file_size > 60_000_000:
+        st = p.stat()
+        names, _, _ = _cbz_info_cached(str(p), st.st_mtime_ns, st.st_size)
+    except (zipfile.BadZipFile, OSError):
+        raise CorruptedDataError('Ce fichier CBZ est illisible.')
+    if i >= len(names):
+        raise NotFoundError('Page introuvable.')
+    etag = f'W/"b-{st.st_mtime_ns:x}-{st.st_size:x}-{i}"'
+    return p, st.st_mtime_ns, st.st_size, names[i], etag
+
+
+def read_book_page_bytes(path: Path, mtime_ns: int, size: int, entry_name: str) -> tuple[bytes, str]:
+    try:
+        with _open_cbz(path, mtime_ns, size) as z:
+            if z.getinfo(entry_name).file_size > 60_000_000:
                 raise ResourceTooLargeError('Image trop volumineuse.')
-            data = z.read(names[i])
+            data = z.read(entry_name)
     except (zipfile.BadZipFile, OSError, KeyError):
         raise CorruptedDataError('Ce fichier CBZ est illisible.')
-    return data, Path(names[i]).suffix.lower()
+    return data, Path(entry_name).suffix.lower()
+
+
+def book_page(url: str, name: str, i: int) -> tuple[bytes, str]:
+    """Page `i` d'un CBZ : (octets, extension du fichier image)."""
+    p, mtime_ns, size, entry_name, _ = book_page_meta(url, name, i)
+    return read_book_page_bytes(p, mtime_ns, size, entry_name)
 
 
 def image_page(url: str, name: str, i: int) -> Path:

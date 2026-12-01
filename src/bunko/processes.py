@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -78,21 +79,42 @@ def drain_stream(stream, max_lines: int = 20) -> deque[str]:
     return buf
 
 
-def stop_proc(proc: subprocess.Popen[Any]) -> None:
-    """Arrêt propre (SIGTERM : le navigateur est fermé par le script), puis forcé après 8 s."""
+def stop_proc(proc: subprocess.Popen[Any], grace: float = 8.0) -> None:
+    """Arrêt propre du groupe de processus (SIGTERM : le navigateur est fermé par le script), puis forcé après `grace` s."""
+    group_alive = True
     try:
-        proc.terminate()
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        group_alive = False
     except OSError:
+        group_alive = False
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                return
+    if not group_alive and proc.poll() is not None:
         return
 
     def force() -> None:
-        try:
-            proc.wait(timeout=8)
-        except subprocess.TimeoutExpired:
+        deadline = time.monotonic() + grace
+        if proc.poll() is None:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
+                proc.wait(timeout=grace)
+            except subprocess.TimeoutExpired:
                 pass
+        while group_alive and time.monotonic() < deadline:
+            try:
+                os.killpg(proc.pid, 0)
+            except ProcessLookupError:
+                return
+            except OSError:
+                break
+            time.sleep(min(0.05, max(0.01, deadline - time.monotonic())))
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
 
     threading.Thread(target=force, daemon=True).start()
 

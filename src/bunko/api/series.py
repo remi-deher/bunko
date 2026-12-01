@@ -55,3 +55,8 @@ def set_library(body: SeriesLibraryIn):
 @router.put('/follow', response_model=FollowSeriesOut)
 def set_follow(body: FollowIn):
     return follow.set_follow(body)
+
+
+@router.delete('', response_model=AckOut)
+def remove_series(url: str, delete_files: bool = False):
+    return library.delete_series(url, delete_files=delete_files)

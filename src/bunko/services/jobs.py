@@ -5,7 +5,6 @@ import logging
 import os
 import queue
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -87,7 +86,22 @@ def _run(job: int) -> None:
         with connect() as c:
             current = db.job_status(c, job)
         if current == JobStatus.CANCELLED:
-            os.killpg(p.pid, signal.SIGTERM)
+            stop_proc(p)
+    idle_timeout = float(os.environ.get('BUNKO_JOB_IDLE_TIMEOUT', '600'))
+    last_activity = time.monotonic()
+    timed_out = False
+    done_event = threading.Event()
+
+    def _watchdog() -> None:
+        nonlocal timed_out
+        step = min(1.0, max(0.05, idle_timeout / 4))
+        while not done_event.wait(step):
+            if time.monotonic() - last_activity >= idle_timeout:
+                timed_out = True
+                stop_proc(p)
+                return
+
+    threading.Thread(target=_watchdog, daemon=True).start()
     lines: list[str] = []
     progress: dict[str, Any] = {}
     last_sse = 0.0
@@ -96,6 +110,7 @@ def _run(job: int) -> None:
     try:
         assert p.stdout is not None
         for raw in p.stdout:
+            last_activity = time.monotonic()
             line = raw.rstrip()
             is_chapter = False
             kind, ev = parse_ipc_line(line)
@@ -116,15 +131,19 @@ def _run(job: int) -> None:
                 last_db_flush = now
                 dirty = False
     finally:
+        done_event.set()
         if p.stdout:
             p.stdout.close()
     code = p.wait()
+    if timed_out:
+        lines = (lines + [f'Délai d’inactivité dépassé ({int(idle_timeout)} s sans activité).'])[-40:]
+        dirty = True
     completed_ok = False
     with connect() as c:
         if dirty:
             db.set_job_log(c, job, '\n'.join(lines), progress)
         if db.job_status(c, job) != JobStatus.CANCELLED:
-            final_status = JobStatus.DONE if code == 0 else JobStatus.ERROR
+            final_status = JobStatus.DONE if code == 0 and not timed_out else JobStatus.ERROR
             db.set_job_status(c, job, final_status)
             completed_ok = final_status == JobStatus.DONE
     _emit_job(job)
@@ -287,8 +306,9 @@ def cancel_job(job: int) -> dict[str, JobStatus]:
         if not db.cancel_job(c, job):
             raise NotFoundError('Tâche non active.')
     with LOCK:
-        if job in PROCESSES:
-            os.killpg(PROCESSES[job].pid, signal.SIGTERM)
+        proc = PROCESSES.get(job)
+    if proc is not None:
+        stop_proc(proc)
     _emit_job(job)
     return {'status': JobStatus.CANCELLED}
 
@@ -302,7 +322,9 @@ def retry_job(job: int) -> dict[str, int]:
             raise NotFoundError('Tâche introuvable.')
         if row['status'] not in RETRYABLE_JOB_STATUSES:
             raise ConflictError('Cette tâche ne peut pas être relancée.')
-        new = db.insert_job(c, row['url'], row['selection'], row['format'], row['lecture'], row['grouping'], row['size'])
+        new = db.insert_job(
+            c, row['url'], row['selection'], row['format'], row['lecture'], row['grouping'], row['size'], row['batch']
+        )
     _emit_job(new)
     QUEUE.put(new)
     return {'id': new}

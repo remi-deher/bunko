@@ -23,7 +23,8 @@
 .side-btn:hover { background: var(--night-3); }
 .side-btn--quiet { background: transparent; color: var(--night-muted); }
 .sidebar__status { margin-top: var(--space-2); display: flex; align-items: center; gap: var(--space-2); color: #d8e3d9; font-size: var(--text-sm); }
-.sidebar__dot { width: 8px; height: 8px; border-radius: 50%; background: #b8df74; }
+.sidebar__dot { width: 8px; height: 8px; border-radius: 50%; background: #b8df74; transition: background var(--dur-fast); }
+.sidebar__dot--off { background: var(--night-muted); }
 .sidebar__sources { color: var(--night-muted); font-size: 11px; font-weight: var(--weight-semibold); letter-spacing: .04em; }
 
 /* Mobile : barre de navigation en bas de l’écran */

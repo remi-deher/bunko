@@ -4,11 +4,11 @@ import './Page.css';
 
 // Au premier affichage, le focus reste en haut de la page ; ensuite, il va au titre de chaque nouvelle page (lecteurs d’écran).
 let firstPage = true;
-export function useRouteFocus(ref, key) {
+export function useRouteFocus(ref, key, preserveScroll = false) {
   useEffect(() => {
     if (firstPage) { firstPage = false; return; }
     ref.current?.focus({ preventScroll: true });
-    scrollTo(0, 0);
+    if (!preserveScroll) scrollTo(0, 0);
   }, [key]);
 }
 
@@ -16,9 +16,9 @@ export function useRouteFocus(ref, key) {
  * Page : en-tête (surtitre, titre, description, actions à droite) puis contenu en sections espacées régulièrement.
  * docTitle : titre de l’onglet.
  */
-export function Page({ eyebrow, title, description, actions, docTitle, children }) {
+export function Page({ eyebrow, title, description, actions, docTitle, preserveScroll = false, children }) {
   const h1 = useRef(null);
-  useRouteFocus(h1, title);
+  useRouteFocus(h1, title, preserveScroll);
   useEffect(() => { if (docTitle) pageTitle.value = docTitle; }, [docTitle]);
   return (
     <div class="page">

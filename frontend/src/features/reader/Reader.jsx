@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button, Select } from '../../components/ui/index.js';
 import { setSetting } from '../../lib/store.js';
 import { current } from '../series/store.js';
@@ -7,30 +7,61 @@ import './reader.css';
 
 const KIND_LABEL = { book: 'Livre téléchargé', images: 'Images enregistrées', preview: 'Aperçu en ligne (non téléchargé)' };
 const MODES = [{ value: 'scroll', label: 'Défilement vertical' }, { value: 'page', label: 'Page par page' }, { value: 'page-rtl', label: 'Page par page, droite à gauche' }];
+const SCROLL_WINDOW = 8;
+
+function ReaderImage({ req, index, total, className, loading = 'lazy', onRatio }) {
+  const [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
+  useEffect(() => { setFailed(false); setAttempt(0); }, [req, index]);
+  if (failed) {
+    return (
+      <div data-i={index} class="reader__missing" role="alert">
+        <span>Page {index + 1} : image indisponible.</span>
+        <Button variant="secondary" size="sm" onClick={() => { setFailed(false); setAttempt(a => a + 1); }}>Réessayer</Button>
+      </div>
+    );
+  }
+  return (
+    <img key={attempt} data-i={index} src={pageUrl(req, index, attempt)} alt={`Page ${index + 1} sur ${total}`}
+      class={className} loading={loading} decoding="async"
+      onLoad={e => {
+        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+        if (w > 0 && h > 0 && onRatio) onRatio(index, `${w} / ${h}`);
+      }}
+      onError={() => setFailed(true)} />
+  );
+}
 
 function ScrollPages({ r, bodyRef }) {
-  const { info, req } = r, target = useRef(r.page);
-  // Ouverture : on se place sur la page mémorisée une fois les images précédentes chargées.
-  useEffect(() => {
-    const body = bodyRef.current; body.scrollTop = 0;
-    if (target.current > 0) {
-      const imgs = [...body.querySelectorAll('img')].slice(0, target.current + 1);
-      Promise.all(imgs.map(img => img.complete ? null : new Promise(res => { img.onload = img.onerror = res; }))).then(() => {
-        body.querySelector(`[data-i="${target.current}"]`)?.scrollIntoView();
-      });
+  const { info, req, page } = r, initialPage = useRef(r.page), ratios = useRef(new Map());
+  useLayoutEffect(() => {
+    ratios.current = new Map();
+    initialPage.current = r.page;
+    const body = bodyRef.current;
+    if (!body) return;
+    if (initialPage.current > 0) {
+      body.querySelector(`[data-i="${initialPage.current}"]`)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    } else {
+      body.scrollTop = 0;
     }
   }, [req]);
-  return Array.from({ length: info.pages }, (_, i) => (
-    <img key={i} data-i={i} src={pageUrl(req, i)} alt={`Page ${i + 1} sur ${info.pages}`} loading={i <= target.current + 1 ? 'eager' : 'lazy'}
-      onError={e => { e.currentTarget.replaceWith(Object.assign(document.createElement('p'), { className: 'reader__missing', textContent: `Page ${i + 1} : image indisponible.` })); }} />
-  ));
+  const rememberRatio = (idx, ratio) => { ratios.current.set(idx, ratio); };
+  return Array.from({ length: info.pages }, (_, i) => {
+    const dist = Math.abs(i - page);
+    if (dist > SCROLL_WINDOW) {
+      return <div key={i} data-i={i} class="reader__slot" style={{ aspectRatio: ratios.current.get(i) || '2 / 3' }} />;
+    }
+    return <ReaderImage key={i} req={req} index={i} total={info.pages} loading={dist <= 2 ? 'eager' : 'lazy'} onRatio={rememberRatio} />;
+  });
 }
 
 function PagedView({ r }) {
   const { info, req, page } = r;
-  useEffect(() => { if (page + 1 < info.pages) new Image().src = pageUrl(req, page + 1); }, [page, req]);
-  return <img key={page} src={pageUrl(req, page)} alt={`Page ${page + 1} sur ${info.pages}`} class="reader__page"
-    onError={e => { e.currentTarget.replaceWith(Object.assign(document.createElement('p'), { className: 'reader__missing', textContent: 'Image indisponible.' })); }} />;
+  useEffect(() => {
+    for (const next of [page + 1, page + 2, page - 1]) {
+      if (next >= 0 && next < info.pages) new Image().src = pageUrl(req, next);
+    }
+  }, [page, req, info.pages]);
+  return <ReaderImage key={page} req={req} index={page} total={info.pages} className="reader__page" loading="eager" />;
 }
 
 /** Lecteur plein écran (fenêtre modale native), clavier et balayage tactile. */
@@ -69,12 +100,14 @@ export function Reader() {
       tick.current = false;
       const b = body.current; if (!b || !reader.value) return;
       const top = b.getBoundingClientRect().top; let idx = 0;
-      for (const img of b.querySelectorAll('img[data-i]')) { idx = Number(img.dataset.i); if (img.getBoundingClientRect().bottom > top + 10) break; }
+      for (const el of b.querySelectorAll('[data-i]')) { idx = Number(el.dataset.i); if (el.getBoundingClientRect().bottom > top + 10) break; }
       if (idx !== reader.value.page) { reader.value = { ...reader.value, page: idx }; saveProgress(); }
     });
   }
 
   const req = r?.req, chap = req?.chapter, prev = r && neighbour(-1), next = r && neighbour(1);
+  const bookmarks = r?.info?.bookmarks || [];
+  const activeBookmark = bookmarks.length > 1 ? bookmarks.reduce((acc, m) => m.page <= r.page ? m : acc, bookmarks[0]) : null;
   const sourceUrl = (chap && cur?.urls && cur.urls[chap]) || r?.info?.source_url;
   const title = req ? req.title || (chap ? `${cur?.title} · chapitre ${chap}` : cur?.title) : '';
   const note = !r ? '' : !r.info && !r.error ? 'Chargement…' : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
@@ -91,12 +124,13 @@ export function Reader() {
               <Button variant="secondary" size="sm" disabled={!prev} aria-label="Chapitre précédent" onClick={() => openNeighbour(-1)}>‹ Chapitre</Button>
               <Button variant="secondary" size="sm" disabled={!next} aria-label="Chapitre suivant" onClick={() => openNeighbour(1)}>Chapitre ›</Button>
             </>}
-            {r.info?.bookmarks?.length > 1 && <>
+            {activeBookmark && <>
               <label class="sr-only" for="rd-jump">Aller à</label>
-              <Select size="sm" id="rd-jump" class="reader__select" onChange={e => {
+              <Select size="sm" id="rd-jump" class="reader__select" value={String(activeBookmark.page)} onChange={e => {
                 const p = Number(e.currentTarget.value);
-                if (paged) setPage(p); else body.current.querySelector(`[data-i="${p}"]`)?.scrollIntoView();
-              }} options={r.info.bookmarks.map(m => ({ value: String(m.page), label: m.title }))} />
+                setPage(p);
+                if (!paged) requestAnimationFrame(() => body.current?.querySelector(`[data-i="${p}"]`)?.scrollIntoView({ block: 'start', behavior: 'instant' }));
+              }} options={bookmarks.map(m => ({ value: String(m.page), label: m.title }))} />
             </>}
             <label class="sr-only" for="rd-mode">Mode de lecture</label>
             <Select size="sm" id="rd-mode" class="reader__select" value={r.mode} options={MODES} onChange={e => { setSetting('mode', e.currentTarget.value); setMode(e.currentTarget.value); }} />
@@ -114,9 +148,9 @@ export function Reader() {
         </div>
         {paged && (
           <div class={'reader__pager' + (rtl ? ' reader__pager--rtl' : '')}>
-            <Button variant="secondary" size="sm" disabled={r.page === 0} onClick={() => setPage(r.page - 1)}>‹ Page précédente</Button>
+            <Button variant="secondary" size="sm" disabled={r.page === 0} onClick={() => setPage(r.page - 1)}>{rtl ? 'Page précédente ›' : '‹ Page précédente'}</Button>
             <span role="status">Page {r.page + 1} / {r.info.pages}</span>
-            <Button variant="secondary" size="sm" disabled={r.page === r.info.pages - 1} onClick={() => setPage(r.page + 1)}>Page suivante ›</Button>
+            <Button variant="secondary" size="sm" disabled={r.page === r.info.pages - 1} onClick={() => setPage(r.page + 1)}>{rtl ? '‹ Page suivante' : 'Page suivante ›'}</Button>
           </div>
         )}
         <p class="reader__keys"><kbd>←</kbd> <kbd>→</kbd> pages · <kbd>Espace</kbd> suite · <kbd>N</kbd>/<kbd>P</kbd> chapitre · <kbd>F</kbd> plein écran · <kbd>Échap</kbd> fermer</p>

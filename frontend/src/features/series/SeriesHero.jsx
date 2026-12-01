@@ -4,7 +4,7 @@ import { Button, Cover, ProgressBar, StatGrid, StatusText, Tag } from '../../com
 import { revision } from '../../lib/store.js';
 import { fmtDate } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
-import { GroupActions, GroupMembers, useFollow, useSeriesLibrary } from './SeriesActions.jsx';
+import { GroupActions, GroupMembers, useDeleteSeries, useFollow, useSeriesLibrary } from './SeriesActions.jsx';
 import { current, curProgress, curReadSet, stateOf } from './store.js';
 import { useRefresh } from './useRefresh.js';
 
@@ -28,7 +28,7 @@ export function SeriesHero() {
   useRouteFocus(h1, d.group ? 'g' + d.id : d.url);
   revision.value;  // progression de lecture
   const prog = curProgress(), rs = curReadSet(), total = d.chapters.length, read = d.chapters.filter(n => rs[n]).length;
-  const follow = useFollow(), lib = useSeriesLibrary(setStatus), refresh = useRefresh(), counts = chapterCounts(d);
+  const follow = useFollow(), lib = useSeriesLibrary(setStatus), delSeries = useDeleteSeries(setStatus), refresh = useRefresh(), counts = chapterCounts(d);
   return (
     <section class="hero" aria-labelledby="serie-title">
       <Cover title={d.title} src={d.cover} size="xl" />
@@ -60,6 +60,7 @@ export function SeriesHero() {
             {refresh.retryIn > 0 ? `Réessayer (dans ${refresh.retryIn} s)` : 'Réessayer'}</Button>}
           <GroupActions />
           <Button variant="outline-dark" href={d.url} target="_blank" rel="noopener noreferrer" icon="external">Voir sur le site</Button>
+          {delSeries.button}
         </div>
         <div class="hero__notes">
           <StatusText live={false}>{follow.status}</StatusText>
