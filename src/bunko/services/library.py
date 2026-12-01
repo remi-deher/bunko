@@ -26,6 +26,7 @@ from bunko.download.selection import chapter_label
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.naming import clean_title, legacy_slug_title, num, slug_title, volume_key
+from bunko.services import covers as covers_service
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover, remove_cached_cover
@@ -263,7 +264,9 @@ def series_row(row, tracked_data=None, with_books: bool = False, root: Path | No
     except ValueError:
         d['urls'] = {}
     cover = d.get('cover') or ''
-    d['cover'] = ('/api/covers/' + cover[6:]) if cover.startswith('local:') else (cover or None)
+    d['cover'] = (
+        ('/api/covers/' + cover[6:]) if cover.startswith('local:') else (covers_service.proxy_url(cover) if cover else None)
+    )
     books = list_books(d['url'], tracked_data, root=effective_root)
     d['book_count'] = len(books)
     d['book_size'] = sum(x['size'] for x in books)

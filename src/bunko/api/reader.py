@@ -37,6 +37,14 @@ def cover_file(name: str):
     return FileResponse(p, media_type=MIME[p.suffix.lower()], headers={'Cache-Control': 'private, max-age=86400'})
 
 
+@router.get('/cover/{key}')
+def remote_cover(key: str):
+    """Couverture d'un site de lecture, récupérée et mise en cache par le serveur (les sites refusent souvent qu'une page
+    d'une autre origine, sans Referer, charge leurs images). La clé vient de `covers.proxy_url` : le serveur ne télécharge
+    que des couvertures qu'une source lui a elle-même fournies, jamais une adresse choisie par la requête."""
+    return FileResponse(covers.remote_cover(key), media_type='image/webp', headers={'Cache-Control': 'private, max-age=86400'})
+
+
 @router.get('/reader/info', response_model=ReaderInfoOut)
 def reader_info(url: str, kind: str, name: str):
     return reader.reader_info(url, kind, name)

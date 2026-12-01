@@ -4,20 +4,35 @@ import hashlib
 import io
 import logging
 import re
+import threading
+import time
+from collections import OrderedDict
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from bunko import http
-from bunko.config import COVERS
+from bunko import sources
+from bunko.config import COVERS, DATA
 from bunko.download.images import atomic_target, image_extension
-from bunko.errors import NotFoundError
+from bunko.errors import NotFoundError, SourceUnavailableError
+from bunko.image_fetch import fetch_image
 
 log = logging.getLogger(__name__)
 
 COVER_NAME_RE = re.compile(r'[0-9a-f]{12}(?:-[0-9a-f]{4}|[0-9a-f]{4})\.(?:jpg|png|webp|gif|avif)')
 MAX_COVER_BYTES = 8_000_000
 THUMB_SIZE = (480, 720)
+
+# Couvertures distantes servies par le proxy (résultats de recherche, séries dont la copie locale a échoué).
+REMOTE = DATA / 'cover-cache'
+REMOTE_TTL = 14 * 86400  # secondes
+REMOTE_MAX_FILES = 600
+FAILURE_TTL = 300  # une couverture qui vient d'échouer n'est pas redemandée pendant 5 minutes
+_failures: dict[str, float] = {}
+COVER_KEY_RE = re.compile(r'[0-9a-f]{32}')
+KNOWN_MAX = 4000  # couvertures fournies par les sources et encore récupérables (les plus anciennes partent d'abord)
+_known: OrderedDict[str, str] = OrderedDict()
+_known_lock = threading.Lock()
 
 
 def _encode_thumbnail(data: bytes) -> bytes:
@@ -36,7 +51,7 @@ def cache_cover(url: str, cover: str | None) -> str | None:
     if not cover:
         return None
     try:
-        data, _ = http.fetch(cover, referer=url, retries=1, max_bytes=MAX_COVER_BYTES)
+        data = fetch_image(cover, url, retries=1, max_bytes=MAX_COVER_BYTES)
         ext = image_extension(data)
         if not ext or len(data) > MAX_COVER_BYTES:
             raise ValueError('image de couverture invalide')
@@ -75,3 +90,67 @@ def resolve_cover_file(name: str) -> Path:
     if p.is_symlink() or not p.is_file():
         raise NotFoundError('Couverture introuvable.')
     return p
+
+
+def proxy_url(url: str | None) -> str | None:
+    """Adresse à donner à l'interface pour une couverture distante : `/api/cover/<clé>`. La clé désigne une couverture qu'une
+    source vient elle-même de fournir ; la requête ne contient donc jamais d'adresse à télécharger. Une adresse qu'aucune
+    source ne sert (ou déjà locale) est rendue telle quelle."""
+    if not url or url.startswith('/') or sources.for_image_url(url) is None:
+        return url
+    key = hashlib.sha256(url.encode()).hexdigest()[:32]
+    with _known_lock:
+        _known[key] = url
+        _known.move_to_end(key)
+        while len(_known) > KNOWN_MAX:
+            _known.popitem(last=False)
+    return f'/api/cover/{key}'
+
+
+def _fresh_copy(key: str) -> Path | None:
+    """Copie en cache encore fraîche de la clé. Le chemin est retrouvé en parcourant le dossier : il vient du disque, jamais
+    de la requête (la clé ne sert qu'à comparer)."""
+    now = time.time()
+    for path in REMOTE.glob('*.webp'):
+        if path.stem == key and path.is_file() and not path.is_symlink() and now - path.stat().st_mtime < REMOTE_TTL:
+            return path
+    return None
+
+
+def remote_cover(key: str) -> Path:
+    """Miniature WebP d'une couverture distante désignée par sa clé, récupérée par le serveur avec les en-têtes que la
+    source impose, et gardée 14 jours. Une copie encore fraîche est servie même après un redémarrage."""
+    if not COVER_KEY_RE.fullmatch(key):
+        raise NotFoundError('Couverture introuvable.')
+    cached = _fresh_copy(key)
+    if cached is not None:
+        return cached
+    with _known_lock:
+        url = _known.get(key)  # l'adresse vient de la mémoire du serveur : la requête ne la contrôle pas
+    if url is None:
+        raise NotFoundError('Couverture introuvable.')
+    now = time.time()
+    if now - _failures.get(url, 0) < FAILURE_TTL:
+        raise SourceUnavailableError('Couverture indisponible.')
+    try:
+        data = fetch_image(url, retries=1, max_bytes=MAX_COVER_BYTES)
+        if not image_extension(data):
+            raise ValueError('image de couverture invalide')
+        thumb = _encode_thumbnail(data)
+    except Exception as exc:
+        _failures[url] = now
+        log.warning('Couverture distante indisponible (%s) : %s', url, exc)
+        raise SourceUnavailableError('Couverture indisponible.') from exc
+    _failures.pop(url, None)
+    REMOTE.mkdir(exist_ok=True)
+    path = REMOTE / (hashlib.sha256(url.encode()).hexdigest()[:32] + '.webp')  # nom calculé sur l'adresse du serveur
+    atomic_target(path, lambda temp: temp.write_bytes(thumb))
+    _prune_remote()
+    return path
+
+
+def _prune_remote() -> None:
+    """Garde au plus REMOTE_MAX_FILES copies : les plus anciennes partent d'abord."""
+    files = [p for p in REMOTE.glob('*.webp') if p.is_file() and not p.is_symlink()]
+    for old in sorted(files, key=lambda p: p.stat().st_mtime)[: max(0, len(files) - REMOTE_MAX_FILES)]:
+        old.unlink(missing_ok=True)

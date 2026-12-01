@@ -30,6 +30,10 @@ class Source:
     slug_prefix: str = ''  # préfixe des slugs de cette source ('' = source historique, sans préfixe)
     order: int = 100  # ordre d'affichage et de reconnaissance des URL
 
+    # --- Images (couvertures et planches) : ce que la source impose pour qu'on les récupère ---
+    image_hosts: tuple[str, ...] = ()  # domaines (sous-domaines compris) qui servent ses images ; à défaut, `hosts`
+    user_agent: str | None = None  # User-Agent imposé par le site (None : celui du projet)
+
     # --- Capacités déclaratives exposées à l'interface ---
     needs_browser: bool = False  # navigateur nécessaire : worker persistant, préchauffe
     failure_cooldown: bool = False  # délai imposé après des échecs d'actualisation
@@ -58,6 +62,17 @@ class Source:
 
     def close(self) -> None:
         """Libère les ressources."""
+
+    # --- Images ---
+    def serves_image(self, url: str) -> bool:
+        """Vrai si l'adresse appartient à un domaine d'images de cette source (ou à l'un de ses sous-domaines)."""
+        host = (urlparse(url).hostname or '').lower()
+        return any(host == d or host.endswith('.' + d) for d in self.image_hosts or self.hosts)
+
+    def image_referer(self, url: str, page: str | None = None) -> str | None:
+        """Referer à envoyer pour récupérer une image : la page qui la contient, à défaut l'accueil du site (beaucoup de
+        sites refusent une image demandée sans Referer)."""
+        return page or (f'https://{self.hosts[0]}/' if self.hosts else None)
 
     # --- Dossiers locaux (basés sur la racine configurable `config.library_root()`) ---
     def local_slug(self, slug: str) -> str:

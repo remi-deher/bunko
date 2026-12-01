@@ -134,6 +134,7 @@ class ContractsAndEnums(unittest.TestCase):
             ('/api/events', 'get'),
             ('/api/books/download', 'get'),
             ('/api/covers/{name}', 'get'),
+            ('/api/cover/{key}', 'get'),
             ('/api/reader/page', 'get'),
         }
         for path, methods in schema['paths'].items():

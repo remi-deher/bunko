@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from bunko import db, http, sources
+from bunko import db, sources
 from bunko.cache import TTLCache
 from bunko.config import DATA
 from bunko.contracts import NUM_RE, ReadKind
@@ -32,6 +32,7 @@ from bunko.errors import (
     SourceUnavailableError,
     UnsupportedCapabilityError,
 )
+from bunko.image_fetch import fetch_image
 from bunko.services.libraries import root_for_series
 from bunko.services.library import book_formats, canon, source_of
 
@@ -324,7 +325,7 @@ def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
             raise NotFoundError('Aperçu expiré : rouvrez le chapitre.')
     else:
         try:
-            data, _ = http.fetch(imgs[i], referer=page)
+            data = fetch_image(imgs[i], page)
         except RuntimeError as e:
             raise SourceUnavailableError(str(e))
     ext = image_extension(data)
