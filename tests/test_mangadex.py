@@ -37,9 +37,9 @@ class Api:
     def __init__(self, routes):
         self.routes, self.calls = routes, []
 
-    def __call__(self, url, referer=None, retries=3, max_bytes=0, user_agent=None):
+    def __call__(self, url, referer=None, retries=3, max_bytes=0):
         parsed = urlparse(url)
-        self.calls.append((parsed.path, parse_qs(parsed.query), user_agent))
+        self.calls.append((parsed.path, parse_qs(parsed.query)))
         body = self.routes[parsed.path]
         return json.dumps(body(parse_qs(parsed.query)) if callable(body) else body).encode(), 'application/json'
 
@@ -98,7 +98,6 @@ class MangaDexSource(unittest.TestCase):
         self.assertEqual(hits[0]['url'], 'https://mangadex.org/title/ade0306c-f4b6-4890-9edb-1ddf04df2039')
         self.assertTrue(hits[0]['cover'].endswith('/c.jpg.256.jpg'))
         self.assertEqual(api.calls[0][1]['availableTranslatedLanguage[]'], ['fr'])
-        self.assertTrue(all(call[2] == mangadex.USER_AGENT for call in api.calls))
 
     def test_discover_skips_external_empty_scheduled_and_extra_chapters(self):
         future = (datetime.now(UTC) + timedelta(days=5)).isoformat()
@@ -140,6 +139,14 @@ class MangaDexSource(unittest.TestCase):
         self.assertEqual(urls, ['https://cdn.example/data/abc/1.png', 'https://cdn.example/data/abc/2.png'])
         with self.assertRaises(RuntimeError):
             self.source.preview_images('https://mangadex.org/title/' + MANGA)
+
+    def test_user_agent_is_honest_for_mangadex_hosts_only(self):
+        from bunko import http
+
+        for url in ('https://api.mangadex.org/manga', 'https://uploads.mangadex.org/covers/x.jpg', 'https://mangadex.org/'):
+            self.assertEqual(http.user_agent_for(url), 'Bunko/1.0')
+        for url in ('https://sushiscan.net/', 'https://evilmangadex.org/', 'https://mangadex.org.evil.example/'):
+            self.assertEqual(http.user_agent_for(url), http.HEADERS['User-Agent'])
 
     def test_blocked_api_gives_readable_error(self):
         with patch('bunko.sources.mangadex.http.fetch', return_value=(b'<html>challenge</html>', 'text/html')):
