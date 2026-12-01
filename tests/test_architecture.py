@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import types
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -25,6 +24,7 @@ from bunko.config import SRC
 from bunko.download import chapters as dl_chapters
 from bunko import http
 from bunko.download import engine
+from bunko.download.options import DownloadOptions
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, parse_ipc_line, run_json_worker
 from bunko.sources.base import Source
 from bunko.sources.contracts import CapturePreviewSource, ChapterImagesSource, CustomChapterDownloader
@@ -145,17 +145,7 @@ class EngineFactorization(unittest.TestCase):
         self.tmp.cleanup()
 
     def _args(self, **overrides):
-        defaults = {
-            'lecture': 'webtoon',
-            'format': 'cbz',
-            'regroupement': 'chapitre',
-            'taille_lot': None,
-            'pause': 0,
-            'remplacer': False,
-            'ignore_error': False,
-        }
-        defaults.update(overrides)
-        return types.SimpleNamespace(**defaults)
+        return DownloadOptions(**{'format': 'cbz', 'pause': 0, **overrides})
 
     def test_format_merge_and_preserve_existing_in_per_chapter(self):
         png = _png_bytes()
@@ -231,7 +221,7 @@ class EngineFactorization(unittest.TestCase):
             ):
                 self.assertEqual(
                     engine.run_grouped(
-                        self._args(regroupement='ensemble', format='cbz'),
+                        self._args(grouping='ensemble', format='cbz'),
                         [Decimal(1)],
                         found,
                         self.images,
@@ -248,7 +238,7 @@ class EngineFactorization(unittest.TestCase):
                 f.unlink()
             with patch.object(http, 'fetch', side_effect=partial_fetch):
                 code = engine.run_grouped(
-                    self._args(regroupement='ensemble', format='cbz', remplacer=True, ignore_error=True),
+                    self._args(grouping='ensemble', format='cbz', replace=True, ignore_error=True),
                     [Decimal(1)],
                     found,
                     self.images,

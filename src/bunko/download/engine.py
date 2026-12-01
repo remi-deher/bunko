@@ -7,9 +7,11 @@ from typing import Any
 
 from PIL import Image
 
+from bunko.contracts.enums import Grouping
 from bunko.download.books import make_cbz, make_pdf
 from bunko.download.chapters import download_chapter
 from bunko.download.images import atomic_target
+from bunko.download.options import DownloadOptions
 from bunko.download.progress import noop
 from bunko.download.selection import chapter_label, grouped_name
 from bunko.download.tracking import save_library
@@ -19,13 +21,15 @@ BOOK_WRITERS = (('cbz', make_cbz), ('pdf', make_pdf))
 DOWNLOAD_ERRORS = (RuntimeError, OSError, ValueError, Image.DecompressionBombError)
 
 
-def _prepare_entry(library: dict[str, Any], slug: str, series_url: str, args, source: Path, destination: Path) -> dict[str, Any]:
+def _prepare_entry(
+    library: dict[str, Any], slug: str, series_url: str, opts: DownloadOptions, source: Path, destination: Path
+) -> dict[str, Any]:
     entry = library.setdefault(slug, {'url': series_url, 'completed': {}})
     entry.update(
         {
             'url': series_url,
-            'lecture': args.lecture,
-            'format': args.format,
+            'lecture': str(opts.lecture),
+            'format': str(opts.format),
             'source': str(source),
             'destination': str(destination),
         }
@@ -38,7 +42,7 @@ def _write_book_formats(
     stem: str,
     images: list[Path],
     destination: Path,
-    args,
+    opts: DownloadOptions,
     bookmarks: list[tuple[int, str]] | None = None,
     *,
     unit: str = 'images',
@@ -48,23 +52,23 @@ def _write_book_formats(
     produced: list[str] = []
     kept: list[str] = []
     for fmt, writer in BOOK_WRITERS:
-        if args.format not in (fmt, 'les-deux'):
+        if fmt not in opts.formats:
             continue
         target = destination / f'{stem}.{fmt}'
-        if target.exists() and not args.remplacer:
+        if target.exists() and not opts.replace:
             print(f'  {target.name} : existe déjà, conservé{kept_hint}', flush=True)
             kept.append(target.name)
             continue
         print(f'  {target.name} : création ({len(images)} {unit})...', flush=True)
-        atomic_target(target, lambda temp, w=writer: w(temp, images, args.lecture, bookmarks))
+        atomic_target(target, lambda temp, w=writer: w(temp, images, opts.lecture, bookmarks))
         if unit == 'images':
             print(f'  {target.name} : créé.', flush=True)
         produced.append(fmt)
     return produced, kept
 
 
-def _merge_formats(previous: dict[str, Any], produced: list[str], args, destination: Path) -> list[str]:
-    if previous.get('lecture') == args.lecture and previous.get('destination') == str(destination):
+def _merge_formats(previous: dict[str, Any], produced: list[str], opts: DownloadOptions, destination: Path) -> list[str]:
+    if previous.get('lecture') == opts.lecture and previous.get('destination') == str(destination):
         return sorted(set(produced) | set(previous.get('formats', [])))
     return produced
 
@@ -78,9 +82,9 @@ def _print_summary(rows: Sequence[tuple[str, list[str]]], destination: Path, *, 
     print(f'  Livres : {destination}')
 
 
-def _download_with_rediscover(label, chapter, found, source, args, progress, state):
+def _download_with_rediscover(label, chapter, found, source, opts, progress, state):
     try:
-        return download_chapter(label, found[chapter], source, args.pause, args.ignore_error, progress)
+        return download_chapter(label, found[chapter], source, opts.pause, opts.ignore_error, progress)
     except DOWNLOAD_ERRORS as exc:
         rediscover = state.get('rediscover')
         if 'HTTP 404' not in str(exc) or rediscover is None:
@@ -90,32 +94,34 @@ def _download_with_rediscover(label, chapter, found, source, args, progress, sta
         found.update(fresh)
         if chapter not in fresh:
             raise
-        return download_chapter(label, found[chapter], source, args.pause, args.ignore_error, progress)
+        return download_chapter(label, found[chapter], source, opts.pause, opts.ignore_error, progress)
 
 
-def run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None) -> int:
+def run_per_chapter(
+    opts: DownloadOptions, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None
+) -> int:
     failures: list[str] = []
     successes: list[str] = []
     incomplete: list[str] = []
     preserved: list[str] = []
     state = {'rediscover': rediscover}
-    entry = _prepare_entry(library, slug, series_url, args, source, destination)
+    entry = _prepare_entry(library, slug, series_url, opts, source, destination)
     for chapter in chapters:
         label = chapter_label(chapter)
         try:
-            images, skipped = _download_with_rediscover(label, chapter, found, source, args, progress, state)
+            images, skipped = _download_with_rediscover(label, chapter, found, source, opts, progress, state)
             produced, kept = _write_book_formats(
-                label, images, destination, args, unit='images', kept_hint=' (utilisez --remplacer pour le recréer)'
+                label, images, destination, opts, unit='images', kept_hint=' (utilisez --remplacer pour le recréer)'
             )
             if skipped:
                 incomplete.append(str(chapter))
             else:
                 (preserved if kept else successes).append(str(chapter))
-                merged = _merge_formats(entry['completed'].get(str(chapter), {}), produced, args, destination)
+                merged = _merge_formats(entry['completed'].get(str(chapter), {}), produced, opts, destination)
                 if merged:
                     entry['completed'][str(chapter)] = {
                         'formats': merged,
-                        'lecture': args.lecture,
+                        'lecture': str(opts.lecture),
                         'destination': str(destination),
                     }
             save_library(library)
@@ -138,11 +144,13 @@ def run_per_chapter(args, chapters, found, source, destination, slug, series_url
     return 1 if failures or incomplete else 0
 
 
-def run_grouped(args, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None) -> int:
-    size = args.taille_lot if args.regroupement == 'lots' else len(chapters)
+def run_grouped(
+    opts: DownloadOptions, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None
+) -> int:
+    size = opts.batch_size if opts.grouping == Grouping.BATCHES else len(chapters)
     groups = [chapters[i : i + size] for i in range(0, len(chapters), size)]
     state = {'rediscover': rediscover}
-    entry = _prepare_entry(library, slug, series_url, args, source, destination)
+    entry = _prepare_entry(library, slug, series_url, opts, source, destination)
     books = entry.setdefault('books', {})
     created: list[str] = []
     incomplete: list[str] = []
@@ -157,12 +165,12 @@ def run_grouped(args, chapters, found, source, destination, slug, series_url, li
         try:
             for chapter in group:
                 chapter_images, skipped = _download_with_rediscover(
-                    chapter_label(chapter), chapter, found, source, args, progress, state
+                    chapter_label(chapter), chapter, found, source, opts, progress, state
                 )
                 bookmarks.append((len(images), unit_title(chapter)))
                 images.extend(chapter_images)
                 skipped_total += skipped
-            produced, kept_files = _write_book_formats(name, images, destination, args, bookmarks, unit='pages')
+            produced, kept_files = _write_book_formats(name, images, destination, opts, bookmarks, unit='pages')
             kept.extend(kept_files)
             created.extend(f'{name}.{fmt}' for fmt in produced)
             if skipped_total:
@@ -179,8 +187,8 @@ def run_grouped(args, chapters, found, source, destination, slug, series_url, li
             elif produced:
                 books[name] = {
                     'chapters': list(map(str, group)),
-                    'formats': _merge_formats(books.get(name, {}), produced, args, destination),
-                    'lecture': args.lecture,
+                    'formats': _merge_formats(books.get(name, {}), produced, opts, destination),
+                    'lecture': str(opts.lecture),
                     'destination': str(destination),
                 }
             save_library(library)

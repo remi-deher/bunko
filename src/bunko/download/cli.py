@@ -7,13 +7,16 @@ from decimal import Decimal
 from pathlib import Path
 
 from bunko import sources
+from bunko.contracts.enums import Format, Grouping, Lecture
 from bunko.download.engine import run_grouped, run_per_chapter
+from bunko.download.options import DEFAULT_PAUSE, DownloadOptions
 from bunko.download.progress import emit_json, noop
 from bunko.download.selection import explicit_selection_numbers, parse_selection
 from bunko.download.tracking import load_cached_chapter_urls, load_library
 
 
-def main(argv=None):
+def build_parser() -> argparse.ArgumentParser:
+    """Arguments de `python -m bunko.download` (les options du téléchargement : voir `DownloadOptions.to_argv`)."""
     parser = argparse.ArgumentParser(description='Télécharge des séries et crée des livres par chapitre ou regroupés.')
     parser.add_argument('serie', help='URL de la série')
     parser.add_argument('--debut', type=int, help='premier chapitre inclus')
@@ -22,23 +25,21 @@ def main(argv=None):
     parser.add_argument('--selection', help='chapitres et plages, par exemple : 1-10,12,14.5')
     parser.add_argument('--dossier', type=Path, help='dossier des images (par défaut, propre à la série)')
     parser.add_argument('--destination', type=Path, help='dossier des livres (par défaut, propre à la série)')
-    parser.add_argument(
-        '--format', choices=('cbz', 'pdf', 'les-deux'), default='les-deux', help='formats à créer (défaut : les-deux)'
-    )
+    parser.add_argument('--format', choices=tuple(Format), default=Format.BOTH, help='formats à créer (défaut : les-deux)')
     parser.add_argument(
         '--regroupement',
-        choices=('chapitre', 'ensemble', 'lots'),
-        default='chapitre',
+        choices=tuple(Grouping),
+        default=Grouping.CHAPTER,
         help='un fichier par chapitre, un seul livre, ou des livres par lots',
     )
     parser.add_argument('--taille-lot', type=int, help='nombre de chapitres par livre avec --regroupement lots')
     parser.add_argument(
         '--lecture',
-        choices=('webtoon', 'manga'),
-        default='webtoon',
+        choices=tuple(Lecture),
+        default=Lecture.WEBTOON,
         help='webtoon : défilement vertical ; manga : pages, sens droite vers gauche (défaut : webtoon)',
     )
-    parser.add_argument('--pause', type=float, default=0.5, help='secondes entre les requêtes réussies (défaut : 0,5)')
+    parser.add_argument('--pause', type=float, default=DEFAULT_PAUSE, help='secondes entre les requêtes réussies (défaut : 0,5)')
     parser.add_argument('--remplacer', action='store_true', help='recréer les livres existants')
     parser.add_argument(
         '--ignore-error',
@@ -51,11 +52,16 @@ def main(argv=None):
     parser.add_argument(
         '--rafraichir', action='store_true', help='forcer la redécouverte de la série même si les adresses sont en cache'
     )
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
-    if args.regroupement == 'lots' and (args.taille_lot is None or args.taille_lot < 1):
-        parser.error('--regroupement lots nécessite --taille-lot supérieur à zéro')
-    if args.regroupement != 'lots' and args.taille_lot is not None:
-        parser.error('--taille-lot nécessite --regroupement lots')
+    try:
+        options = DownloadOptions.from_cli(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     try:
         series_url, slug = sources.series_url_and_slug(args.serie)
     except ValueError as exc:
@@ -70,11 +76,10 @@ def main(argv=None):
         or args.debut is not None
         and args.fin is not None
         and args.fin < args.debut
-        or args.pause < 0
         or args.chapitres
         and any(n < 0 for n in args.chapitres)
     ):
-        parser.error('la plage doit être positive et ordonnée ; la pause doit être positive ou nulle')
+        parser.error('la plage doit être positive et ordonnée')
     owner = sources.for_slug(slug)
     source = args.dossier or owner.images_dir(slug)
     destination = args.destination or owner.books_dir(slug)
@@ -88,7 +93,7 @@ def main(argv=None):
     try:
         cached = load_cached_chapter_urls(series_url) if explicit_needed else {}
         used_cache = bool(explicit_needed and cached and all(ch in cached for ch in explicit_needed))
-        found = cached if used_cache else sources.discover(series_url, args.pause)
+        found = cached if used_cache else sources.discover(series_url, options.pause)
         library = load_library(slug)
     except (RuntimeError, OSError, ValueError) as exc:
         print(f'Erreur lors de la découverte ou de la lecture de la bibliothèque : {exc}', file=sys.stderr)
@@ -115,12 +120,12 @@ def main(argv=None):
     if not chapters:
         print('Aucun chapitre trouvé dans la plage demandée.', file=sys.stderr)
         return 1
-    print(f'Images : {source}\nLivres : {destination}\nLecture : {args.lecture}', flush=True)
+    print(f'Images : {source}\nLivres : {destination}\nLecture : {options.lecture}', flush=True)
     progress = emit_json if args.progress_json else noop
-    rediscover = (lambda: sources.discover(series_url, args.pause)) if used_cache else None
-    if args.regroupement != 'chapitre':
-        return run_grouped(args, sorted(chapters), found, source, destination, slug, series_url, library, progress, rediscover)
-    return run_per_chapter(args, chapters, found, source, destination, slug, series_url, library, progress, rediscover)
+    rediscover = (lambda: sources.discover(series_url, options.pause)) if used_cache else None
+    if options.grouping != Grouping.CHAPTER:
+        return run_grouped(options, sorted(chapters), found, source, destination, slug, series_url, library, progress, rediscover)
+    return run_per_chapter(options, chapters, found, source, destination, slug, series_url, library, progress, rediscover)
 
 
 def run():

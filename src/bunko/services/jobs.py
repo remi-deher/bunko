@@ -16,6 +16,7 @@ from bunko.browser import pool
 from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, GroupPlanIn, JobIn, JobStatus
 from bunko.contracts.limits import BATCH_SIZE
 from bunko.db import connect
+from bunko.download.options import DownloadOptions
 from bunko.download.progress import apply_event
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
@@ -60,6 +61,17 @@ def _folder_args(url: str) -> list[str]:
     return ['--dossier', str(paths.images), '--destination', str(paths.books)]
 
 
+def job_options(row) -> DownloadOptions:
+    """Options du téléchargeur pour une tâche enregistrée (la taille de lot ne vaut que pour le regroupement « lots »)."""
+    return DownloadOptions(
+        format=row['format'],
+        lecture=row['lecture'],
+        grouping=row['grouping'],
+        batch_size=row['size'] if row['grouping'] == Grouping.BATCHES else None,
+        replace=bool(row['replace']),
+    )
+
+
 def _run(job: int) -> None:
     with connect() as c:
         row = db.get_job(c, job)
@@ -75,19 +87,10 @@ def _run(job: int) -> None:
         row['url'],
         '--selection',
         row['selection'],
-        '--format',
-        row['format'],
-        '--lecture',
-        row['lecture'],
-        '--regroupement',
-        row['grouping'],
+        *job_options(row).to_argv(),
         '--progress-json',
+        *_folder_args(row['url']),
     ]
-    if row['size']:
-        args += ['--taille-lot', str(row['size'])]
-    if row['replace']:
-        args.append('--remplacer')
-    args += _folder_args(row['url'])
     p = spawn_process(args, merge_stderr=True)
     with LOCK:
         PROCESSES[job] = p
