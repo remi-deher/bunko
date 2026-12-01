@@ -18,9 +18,21 @@ class FakeBrowser:
         buffer = io.BytesIO()
         Image.new('RGB', (8, 12), 'red').save(buffer, 'PNG')
         self.image = buffer.getvalue()
+        other = io.BytesIO()
+        Image.new('RGB', (8, 12), 'blue').save(other, 'PNG')
+        self.other = other.getvalue()
+        self.decoded = [self.image, self.other]
+        self.collects = 0
 
     def navigate(self, url, **kwargs):
         self.url = url
+
+    def arm_decoded_images(self):
+        self.armed = True
+
+    def collect_decoded_images(self, limit=None):
+        self.collects += 1
+        return self.decoded[:limit] if limit else list(self.decoded)
 
     def close(self):
         self.closed = True
@@ -50,11 +62,26 @@ class TestEpsilonSource(unittest.TestCase):
             files, missing = adapter.capture('https://epsilonsoft.to/chapter', Path(folder))
             self.assertEqual([p.name for p in files], ['001.png', '002.png'])
             self.assertEqual(missing, 0)
-            self.assertEqual(len(adapter.browser.captures), 2)
+            self.assertTrue(adapter.browser.armed)
+            self.assertEqual(adapter.browser.captures, [])
             adapter.capture('https://epsilonsoft.to/chapter', Path(folder))
-            self.assertEqual(len(adapter.browser.captures), 2)
+            self.assertEqual(adapter.browser.collects, 2)
+            self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ['001.png', '002.png'])
             adapter.close()
             self.assertTrue(adapter.browser.closed)
+
+    def test_capture_falls_back_to_the_canvas_when_no_file_is_decoded(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(source, 'BrowserSession', FakeBrowser),
+            patch.object(source.time, 'sleep'),
+        ):
+            adapter = source.EpsilonSession()
+            adapter.browser.decoded = []
+            files, missing = adapter.capture('https://epsilonsoft.to/chapter', Path(folder))
+            self.assertEqual([p.name for p in files], ['001.png', '002.png'])
+            self.assertEqual(missing, 0)
+            self.assertEqual(len(adapter.browser.captures), 2)
 
     def test_discovery_waits_for_transient_security_check(self):
         adapter = source.EpsilonSession.__new__(source.EpsilonSession)

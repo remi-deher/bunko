@@ -44,6 +44,10 @@ class Driver:
 
 
 class TestBrowserSession(unittest.TestCase):
+    def test_unique_payloads_keep_order_and_drop_exact_copies(self):
+        images = [b'a', b'b', b'a', b'b', b'c']
+        self.assertEqual(browser.unique_payloads(images), [b'a', b'b', b'c'])
+
     def test_fallback_restores_environment_and_cleans_up(self):
         old = {'WAYLAND_DISPLAY': 'original', 'DISPLAY': ':42', 'BUNKO_BROWSER_PROFILE': 'off'}
         fake = types.ModuleType('botasaurus_driver')

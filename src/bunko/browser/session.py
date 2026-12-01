@@ -2,6 +2,8 @@
 
 import base64
 import fcntl
+import hashlib
+import json
 import math
 import os
 import secrets
@@ -65,6 +67,94 @@ def _use_wayland_display() -> None:
 
 
 MAX_VIEWPORT = 16000  # au-delà, une seule capture n'est plus fiable : on capture par tranches
+
+# Le lecteur déchiffre chaque planche puis appelle createImageBitmap sur le fichier obtenu.
+# Le canevas est ensuite marqué comme « tainted » : toDataURL et getImageData sont refusés.
+# On lit donc le blob passé à createImageBitmap, dans la page et dans le worker qui déchiffre.
+_WORKER_IMAGE_HOOK = r"""
+;globalThis.__bunkoWorkerHook||(globalThis.__bunkoWorkerHook=1,(()=>{
+  const orig=globalThis.createImageBitmap;
+  if(!orig)return;
+  const channel=new BroadcastChannel('bunko-pages');
+  globalThis.createImageBitmap=async function(source,...args){
+    try{
+      if(source instanceof Blob&&source.size>4096){
+        const head=new Uint8Array(await source.slice(0,12).arrayBuffer());
+        const jpeg=head[0]===255&&head[1]===216&&head[2]===255;
+        const png=head[0]===137&&head[1]===80&&head[2]===78&&head[3]===71;
+        const webp=head[0]===82&&head[1]===73&&head[2]===70&&head[3]===70&&head[8]===87&&head[9]===69&&head[10]===66&&head[11]===80;
+        if(jpeg||png||webp){
+          channel.postMessage({bytes:await source.arrayBuffer()});
+        }
+      }
+    }catch(err){}
+    return orig.call(this,source,...args);
+  };
+})());
+"""
+
+_DECODED_IMAGE_HOOK = r"""
+if(!window.__bunkoInstalled){
+  window.__bunkoInstalled=true;
+  window.__bunkoBlobs=[];
+  const channel=new BroadcastChannel('bunko-pages');
+  channel.onmessage=(ev)=>{
+    const bytes=ev.data&&ev.data.bytes;
+    if(bytes)window.__bunkoBlobs.push(new Blob([bytes]));
+  };
+  const nativeBitmap=window.createImageBitmap.bind(window);
+  async function stash(source){
+    if(!(source instanceof Blob)||source.size<=4096)return;
+    const head=new Uint8Array(await source.slice(0,12).arrayBuffer());
+    const jpeg=head[0]===255&&head[1]===216&&head[2]===255;
+    const png=head[0]===137&&head[1]===80&&head[2]===78&&head[3]===71;
+    const webp=head[0]===82&&head[1]===73&&head[2]===70&&head[3]===70&&head[8]===87&&head[9]===69&&head[10]===66&&head[11]===80;
+    if(!(jpeg||png||webp))return;
+    window.__bunkoBlobs.push(new Blob([await source.arrayBuffer()]));
+  }
+  window.createImageBitmap=async function(source,...args){
+    await stash(source);
+    return nativeBitmap(source,...args);
+  };
+  const NativeBlob=window.Blob;
+  const workerHook=__WORKER__;
+  function PatchedBlob(parts,options){
+    let next=parts;
+    try{
+      const type=(options&&options.type)||'';
+      const list=parts?Array.from(parts):[];
+      const text=list.map(part=>typeof part==='string'?part:'').join('\n');
+      if(/javascript/.test(type)&&text.includes('createImageBitmap')&&!text.includes('__bunkoWorkerHook')){
+        next=list.concat([workerHook]);
+      }
+    }catch(err){}
+    return new NativeBlob(next,options);
+  }
+  PatchedBlob.prototype=NativeBlob.prototype;
+  window.Blob=PatchedBlob;
+  window.__bunkoTake=(index)=>new Promise((resolve,reject)=>{
+    const blob=window.__bunkoBlobs[index];
+    if(!blob)return reject(new Error('missing'));
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.onerror=()=>reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+""".replace('__WORKER__', json.dumps(_WORKER_IMAGE_HOOK))
+
+
+def unique_payloads(images):
+    """Conserve l'ordre et retire les doublons exacts (le lecteur déchiffre parfois deux fois)."""
+    seen = set()
+    result = []
+    for image in images:
+        digest = hashlib.sha256(image).digest()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        result.append(image)
+    return result
 PROFILE_LOCKS = ('SingletonLock', 'SingletonCookie', 'SingletonSocket')
 
 
@@ -181,6 +271,66 @@ class BrowserSession:
         self.driver.run_cdp_command(
             self.cdp.emulation.set_device_metrics_override(width=width, height=height, device_scale_factor=1, mobile=False)
         )
+
+    def arm_decoded_images(self):
+        """À appeler avant la navigation : les prochains documents exposent les images passées à createImageBitmap.
+
+        Botasaurus envoie `Page.enable` sans objet `params`, ce que Chrome refuse. Sans ce domaine, le script
+        n'est pas rejoué sur la navigation suivante."""
+        if getattr(self, '_decoded_armed', False):
+            return
+        from botasaurus_driver import cdp
+
+        def enable_page():
+            yield {'method': 'Page.enable', 'params': {}}
+
+        self.driver.run_cdp_command(enable_page())
+        self.driver.run_cdp_command(cdp.page.add_script_to_evaluate_on_new_document(_DECODED_IMAGE_HOOK))
+        self._decoded_armed = True
+
+    def collect_decoded_images(self, limit=None, timeout=180):
+        """Fait défiler le document et retourne les images déchiffrées, dans l'ordre de lecture."""
+        deadline = time.monotonic() + timeout
+        previous = None
+        stable = 0
+        while time.monotonic() < deadline:
+            state = self.evaluate(
+                'return {hooked:!!window.__bunkoInstalled,count:(window.__bunkoBlobs||[]).length,'
+                'top:(document.scrollingElement||document.documentElement).scrollTop,'
+                'height:(document.scrollingElement||document.documentElement).scrollHeight,view:innerHeight}'
+            ) or {}
+            if not state.get('hooked'):
+                return []
+            count = state.get('count') or 0
+            at_bottom = state.get('top', 0) + state.get('view', 0) + 2 >= state.get('height', 0)
+            if count != previous:
+                previous = count
+                stable = 0
+                time.sleep(1)
+                continue
+            stable += 1
+            # Rester en place tant que de nouvelles planches arrivent : elles sont déchiffrées dans l'ordre du document.
+            if limit and count >= limit and stable >= 2:
+                break
+            if at_bottom and stable >= 3:
+                break
+            if stable >= 2 and not at_bottom:
+                self.evaluate(
+                    'const root=document.scrollingElement||document.documentElement;'
+                    'root.scrollTop=Math.min(root.scrollTop+Math.round(innerHeight*0.8), root.scrollHeight)'
+                )
+                stable = 0
+            time.sleep(1)
+        count = self.evaluate('return (window.__bunkoBlobs||[]).length') or 0
+        if limit:
+            count = min(count, limit)
+        images = []
+        for index in range(count):
+            encoded = self.evaluate(f'return window.__bunkoTake({index})')
+            if not encoded:
+                raise RuntimeError(f'image déchiffrée {index + 1} illisible')
+            images.append(base64.b64decode(encoded))
+        return unique_payloads(images)
 
     def hide_fixed_overlays(self):
         self.evaluate(
