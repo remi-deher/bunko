@@ -107,19 +107,29 @@ def proxy_url(url: str | None) -> str | None:
     return f'/api/cover/{key}'
 
 
+def _fresh_copy(key: str) -> Path | None:
+    """Copie en cache encore fraîche de la clé. Le chemin est retrouvé en parcourant le dossier : il vient du disque, jamais
+    de la requête (la clé ne sert qu'à comparer)."""
+    now = time.time()
+    for path in REMOTE.glob('*.webp'):
+        if path.stem == key and path.is_file() and not path.is_symlink() and now - path.stat().st_mtime < REMOTE_TTL:
+            return path
+    return None
+
+
 def remote_cover(key: str) -> Path:
     """Miniature WebP d'une couverture distante désignée par sa clé, récupérée par le serveur avec les en-têtes que la
     source impose, et gardée 14 jours. Une copie encore fraîche est servie même après un redémarrage."""
     if not COVER_KEY_RE.fullmatch(key):
         raise NotFoundError('Couverture introuvable.')
-    path = REMOTE / f'{key}.webp'
-    now = time.time()
-    if path.is_file() and not path.is_symlink() and now - path.stat().st_mtime < REMOTE_TTL:
-        return path
+    cached = _fresh_copy(key)
+    if cached is not None:
+        return cached
     with _known_lock:
-        url = _known.get(key)
+        url = _known.get(key)  # l'adresse vient de la mémoire du serveur : la requête ne la contrôle pas
     if url is None:
         raise NotFoundError('Couverture introuvable.')
+    now = time.time()
     if now - _failures.get(url, 0) < FAILURE_TTL:
         raise SourceUnavailableError('Couverture indisponible.')
     try:
@@ -133,6 +143,7 @@ def remote_cover(key: str) -> Path:
         raise SourceUnavailableError('Couverture indisponible.') from exc
     _failures.pop(url, None)
     REMOTE.mkdir(exist_ok=True)
+    path = REMOTE / (hashlib.sha256(url.encode()).hexdigest()[:32] + '.webp')  # nom calculé sur l'adresse du serveur
     atomic_target(path, lambda temp: temp.write_bytes(thumb))
     _prune_remote()
     return path

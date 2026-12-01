@@ -2,6 +2,7 @@
 
 import json
 import os
+import queue
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,10 @@ class RecreateBooks(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         db.init()
+        # Le démarrage de l'application (autre test) lance un thread qui vide la file globale : il volerait nos tâches.
+        queue_patch = patch.object(jobs, 'QUEUE', queue.Queue())
+        queue_patch.start()
+        self.addCleanup(queue_patch.stop)
         library._scan_book_files.cache_clear()
         with db.connect() as c:
             db.save_chapters(c, URL, 'demo', 'Demo', ['1', '2', '3', '4'], None, None)
