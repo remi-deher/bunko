@@ -100,7 +100,7 @@ class SushiScanSource(unittest.TestCase):
             self.assertEqual(self.source.meta('https://sushiscan.net/catalogue/berserk/'), {'cover': None, 'title': None})
 
     def test_discover_and_discover_volumes_split_the_list(self):
-        self.source._listing_cache = None
+        self.source._listings.clear()
         with patch('bunko.sources.sushiscan.http.fetch', return_value=(SERIES_PAGE.encode(), 'text/html')) as fetch:
             chapters = self.source.discover('https://sushiscan.net/catalogue/berserk/')
             volumes = self.source.discover_volumes('https://sushiscan.net/catalogue/berserk/')
@@ -129,7 +129,7 @@ class SushiScanSource(unittest.TestCase):
             + '</ul>'
         )
         for page in (twice, twice_volume):
-            self.source._listing_cache = None
+            self.source._listings.clear()
             with patch('bunko.sources.sushiscan.http.fetch', return_value=(page.encode(), 'text/html')):
                 with self.assertRaises(RuntimeError):
                     self.source.discover('https://sushiscan.net/catalogue/berserk/')
@@ -141,7 +141,7 @@ class SushiScanSource(unittest.TestCase):
             + li('Volume 2', 'https://sushiscan.net/a-volume-2/')
             + '</ul>'
         )
-        self.source._listing_cache = None
+        self.source._listings.clear()
         with patch('bunko.sources.sushiscan.http.fetch', return_value=(page.encode(), 'text/html')):
             self.assertEqual(self.source.discover('https://sushiscan.net/catalogue/a/'), {})
             self.assertEqual(
@@ -149,7 +149,7 @@ class SushiScanSource(unittest.TestCase):
             )
 
     def test_page_without_chapter_nor_volume_is_an_error(self):
-        self.source._listing_cache = None
+        self.source._listings.clear()
         with patch('bunko.sources.sushiscan.http.fetch', return_value=(b'<p>rien</p>', 'text/html')):
             with self.assertRaises(RuntimeError):
                 self.source.discover('https://sushiscan.net/catalogue/a/')

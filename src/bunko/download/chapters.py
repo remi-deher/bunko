@@ -3,12 +3,13 @@
 import time
 from pathlib import Path
 
-from bunko import http, sources
+from bunko import sources
 from bunko.download.pages import save_pages
 from bunko.download.progress import noop
 from bunko.download.selection import label_number
 from bunko.image_fetch import fetch_image
 from bunko.sources.contracts import CustomChapterDownloader, HttpImageSource, ProgressCallback
+from bunko.sources.web import fetch_page
 
 
 def download_chapter(
@@ -42,10 +43,7 @@ def download_http_chapter(
     progress: ProgressCallback | None = noop,
 ) -> tuple[list[Path], int]:
     """Téléchargement générique des sources HTTP : la source fournit les adresses d'images de la page."""
-    content, content_type = http.fetch(page)
-    time.sleep(pause)
-    if content_type not in ('text/html', 'application/xhtml+xml'):
-        raise RuntimeError(f'la page reçue ne semble pas être du HTML ({content_type})')
+    content = fetch_page(page, pause)
     image_urls = owner.chapter_image_urls(page, content)
     if not image_urls:
         raise RuntimeError('aucune image trouvée : structure du site différente ou accès bloqué')
