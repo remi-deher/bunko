@@ -14,7 +14,7 @@ from typing import Any
 from bunko import sources
 from bunko.naming import canon_chapter
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, emit_ipc
-from bunko.sources.contracts import SeriesMeta, empty_meta
+from bunko.sources.contracts import CapturePreviewSource, SeriesMeta, StopCallback, empty_meta
 
 # Sortie réelle : pendant la recherche, stdout est redirigé pour que les sources ne polluent pas le protocole.
 _out = sys.stdout
@@ -52,13 +52,12 @@ def search(q: str) -> dict[str, Any]:
     return {'results': results, 'errors': errors, 'sources': list(status.values())}
 
 
-def chapter_listing(
-    owner: Any, url: str, progress_fn: Callable[..., None], stop: Callable[[], bool] | None = None
-) -> dict[str, Any]:
-    """Liste des chapitres d'une série, dans le navigateur déjà ouvert de cette source."""
+def chapter_listing(url: str, progress_fn: Callable[..., None], stop: StopCallback | None = None) -> dict[str, Any]:
+    """Liste des chapitres (et volumes) d'une série, avec son titre et sa couverture : réponse de la commande `chapters`,
+    en processus ponctuel comme dans le navigateur déjà ouvert d'une source."""
     url, slug = sources.series_url_and_slug(url)
     progress_fn(phase='open')
-    found = owner.discover(url, progress=progress_fn, stop=stop)
+    found = sources.discover(url, progress=progress_fn, stop=stop)
     progress_fn(phase='finish')
     return {
         'url': url,
@@ -115,11 +114,13 @@ def serve(source_id: str) -> None:
                     owner.warm()
                 elif cmd == 'capture':
                     args = json.loads(req['q'])
-                    out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}  # type: ignore[attr-defined]
+                    if not isinstance(owner, CapturePreviewSource):
+                        raise RuntimeError('cette source ne capture pas d’aperçu')
+                    out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}
                 elif cmd == 'image':
                     out = {'results': [save_image(owner, req['q'])]}
                 elif cmd == 'chapters':
-                    out = {'results': [chapter_listing(owner, req['q'], step, stopped)]}
+                    out = {'results': [chapter_listing(req['q'], step, stopped)]}
                 else:
                     out = {'results': owner.search(req['q'])}
         except Exception as e:
@@ -167,17 +168,7 @@ if __name__ == '__main__':
             if sys.argv[1] == 'search':
                 result = search(sys.argv[2])
             else:
-                url, slug = sources.series_url_and_slug(sys.argv[2])
-                progress(phase='open')
-                found = sources.discover(url, progress=progress)
-                progress(phase='finish')
-                result = {
-                    'url': url,
-                    'slug': slug,
-                    'chapters': [canon_chapter(x) for x in sorted(found)],
-                    **meta(url),
-                    'urls': {canon_chapter(k): v for k, v in found.items()},
-                }
+                result = chapter_listing(sys.argv[2], progress)
         emit_ipc(RESULT_PREFIX, result)
     except Exception as e:
         emit_ipc(RESULT_PREFIX, {'error': str(e)})

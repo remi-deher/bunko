@@ -137,7 +137,6 @@ class SushiScan(HttpSource):
     url_hint = 'sushiscan.net/catalogue/...'
     slug_prefix = 'sushiscan:'
     order = 3
-    can_preview = True
     meta_h1_class = 'entry-title'
 
     def parse_url(self, parsed):

@@ -557,7 +557,7 @@ class ZGroupsN(unittest.TestCase):
             def search(self, q):
                 return []
 
-            def discover(self, u, pause=0, progress=None):
+            def discover(self, u, pause=0, progress=None, stop=None):
                 return {}
 
         sources.register(Demo())

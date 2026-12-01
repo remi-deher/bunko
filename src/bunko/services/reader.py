@@ -35,6 +35,7 @@ from bunko.errors import (
 from bunko.image_fetch import fetch_image
 from bunko.services.libraries import root_for_series
 from bunko.services.library import book_formats, canon, source_of
+from bunko.sources.contracts import CapturePreviewSource
 
 logger = logging.getLogger(__name__)
 
@@ -191,11 +192,11 @@ def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
     page = (json.loads(row['chapter_urls'] or '{}') if row else {}).get(chapter)
     if not page:
         raise NotFoundError('Adresse du chapitre inconnue : actualisez la liste des chapitres.')
-    if hasattr(src, 'preview_capture'):
+    if isinstance(src, CapturePreviewSource):
         images = _capture_preview(src, url, chapter, page)
     else:
         try:
-            images = src.preview_images(page)
+            images = src.chapter_images(page)
         except RuntimeError as e:
             raise SourceUnavailableError(str(e))
     if not images:
@@ -318,7 +319,7 @@ def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     page, imgs = preview_pages(url, name)
     if i >= len(imgs):
         raise NotFoundError('Page introuvable.')
-    if hasattr(source_of(url), 'preview_capture'):  # fichier capturé, pas une adresse
+    if isinstance(source_of(url), CapturePreviewSource):  # fichier capturé, pas une adresse
         try:
             data = Path(imgs[i]).read_bytes()
         except OSError:

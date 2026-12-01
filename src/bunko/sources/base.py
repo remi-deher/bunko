@@ -9,7 +9,16 @@ from pathlib import Path
 from urllib.parse import ParseResult, urljoin, urlparse
 
 from bunko.config import library_root
-from bunko.sources.contracts import DiscoveryMap, ProgressCallback, SearchHit, SeriesMeta, empty_meta
+from bunko.sources.contracts import (
+    CapturePreviewSource,
+    ChapterImagesSource,
+    DiscoveryMap,
+    ProgressCallback,
+    SearchHit,
+    SeriesMeta,
+    StopCallback,
+    empty_meta,
+)
 
 
 def safe_cover(url: str | None, base: str) -> str | None:
@@ -34,10 +43,14 @@ class Source:
     image_hosts: tuple[str, ...] = ()  # domaines (sous-domaines compris) qui servent ses images ; à défaut, `hosts`
     user_agent: str | None = None  # User-Agent imposé par le site (None : celui du projet)
 
-    # --- Capacités déclaratives exposées à l'interface ---
-    needs_browser: bool = False  # navigateur nécessaire : worker persistant, préchauffe
+    # --- Comportement déclaré (les autres capacités sont les protocoles de `sources.contracts` qu'elle implémente) ---
+    needs_browser: bool = False  # navigateur nécessaire : worker persistant, préchauffe (`warm`)
     failure_cooldown: bool = False  # délai imposé après des échecs d'actualisation
-    can_preview: bool = False  # aperçu d'un chapitre non téléchargé
+
+    @property
+    def can_preview(self) -> bool:
+        """Aperçu d'un chapitre non téléchargé : par ses adresses d'images ou par capture dans le navigateur."""
+        return isinstance(self, ChapterImagesSource | CapturePreviewSource)
 
     # --- Contrat principal ---
     def parse_url(self, parsed: ParseResult) -> tuple[str, str] | None:
@@ -48,8 +61,14 @@ class Source:
         """→ [{'url', 'title', 'source'}] (le champ 'source' vaut `self.name`)."""
         raise NotImplementedError
 
-    def discover(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
-        """→ {Decimal(numéro): url du chapitre}."""
+    def discover(
+        self,
+        series_url: str,
+        pause: float = 0,
+        progress: ProgressCallback | None = None,
+        stop: StopCallback | None = None,
+    ) -> DiscoveryMap:
+        """→ {Decimal(numéro): url du chapitre}. `stop()` vrai : interrompre une découverte longue (RuntimeError)."""
         raise NotImplementedError
 
     # --- Métadonnées et cycle de vie optionnels ---

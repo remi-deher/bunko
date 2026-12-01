@@ -2,8 +2,8 @@
 
 Une source de ce type hérite de `HttpSource` et ne décrit plus que ce qui est propre au site : la reconnaissance de ses
 URL, sa recherche, la lecture de la page d'une série (`parse_listing`) et celle d'une page de chapitre
-(`chapter_image_urls`). Lecture des pages, cache de la liste des chapitres, titre et couverture d'une série, aperçu d'un
-chapitre et règle des URL d'images sont fournis ici."""
+(`chapter_image_urls`). Lecture des pages, cache de la liste des chapitres, titre et couverture d'une série, liste des
+planches d'un chapitre (`ChapterImagesSource`, pour le téléchargement et l'aperçu) et règle des URL d'images sont fournis ici."""
 
 import re
 import time
@@ -14,7 +14,7 @@ from bunko import http
 from bunko.cache import TTLCache
 
 from .base import Source, safe_cover
-from .contracts import DiscoveryMap, ProgressCallback, SeriesMeta, VolumeMap, empty_meta
+from .contracts import DiscoveryMap, ProgressCallback, SeriesMeta, StopCallback, VolumeMap, empty_meta
 
 HTML_TYPES = ('text/html', 'application/xhtml+xml')
 IMAGE_EXT = re.compile(r'\.(?:jpe?g|png|webp|gif|avif)$', re.I)
@@ -112,7 +112,13 @@ class HttpSource(Source):
             self._listings.set(series_url, cached)
         return dict(cached[0]), dict(cached[1])
 
-    def discover(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
+    def discover(
+        self,
+        series_url: str,
+        pause: float = 0,
+        progress: ProgressCallback | None = None,
+        stop: StopCallback | None = None,
+    ) -> DiscoveryMap:
         return self.listing(series_url, pause)[0]  # vide pour une série qui n'a que des volumes
 
     def discover_volumes(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> VolumeMap:
@@ -126,8 +132,8 @@ class HttpSource(Source):
         except Exception:
             return empty_meta()
 
-    def preview_images(self, page: str) -> list[str]:
-        return self.chapter_image_urls(page, fetch_page(page))
+    def chapter_images(self, page: str, pause: float = 0) -> list[str]:
+        return self.chapter_image_urls(page, fetch_page(page, pause))
 
     def accepts_image(self, url: str) -> bool:
         """Règle des adresses de planches : HTTPS, domaine d'images de la source, chemin du site, extension d'image."""

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import NotRequired, Protocol, TypedDict, runtime_checkable
 
 ProgressCallback = Callable[..., None]
+StopCallback = Callable[[], bool]  # vrai : interrompre (actualisation annulée)
 DiscoveryMap = dict[Decimal, str]
 VolumeMap = dict[Decimal, str]  # numéro de volume (tome) → adresse de sa page de lecture
 
@@ -28,10 +29,14 @@ def empty_meta() -> SeriesMeta:
 
 
 @runtime_checkable
-class HttpImageSource(Protocol):
-    """Source dont un chapitre est une page HTML listant directement ses adresses d'images."""
+class ChapterImagesSource(Protocol):
+    """Source qui donne les adresses des planches d'un chapitre (ou d'un volume), dans l'ordre de lecture. Le téléchargement
+    et l'aperçu récupèrent eux-mêmes les images (`bunko.image_fetch.fetch_image`, avec le Referer `page`).
 
-    def chapter_image_urls(self, page: str, content: bytes) -> list[str]: ...
+    `pause` : secondes d'attente après la ou les requêtes faites pour lire la liste (politesse envers le site). Voir
+    `sources.web.HttpSource` (page HTML) et `sources.mangadex` (API JSON)."""
+
+    def chapter_images(self, page: str, pause: float = 0) -> list[str]: ...
 
 
 @runtime_checkable
@@ -40,7 +45,7 @@ class VolumeCapableSource(Protocol):
 
     La source n'expose que les numéros réels de ses volumes : c'est l'application (`sources.discover`) qui les range
     parmi les chapitres sous une clé qui ne peut pas heurter un numéro de chapitre. Une page de volume est une page de
-    lecture comme celle d'un chapitre : elle se télécharge par le même protocole (`HttpImageSource`,
+    lecture comme celle d'un chapitre : elle se télécharge par le même protocole (`ChapterImagesSource`,
     `CustomChapterDownloader`). `Source.discover` d'une telle source renvoie les seuls chapitres, éventuellement aucun si
     la série n'a que des volumes ; elle ne lève une erreur que si la série n'a ni chapitre ni volume."""
 
@@ -58,7 +63,8 @@ class BrowserImageSource(Protocol):
 
 @runtime_checkable
 class CustomChapterDownloader(Protocol):
-    """Source qui pilote elle-même l'acquisition des pages d'un chapitre (ex. capture navigateur)."""
+    """Source qui pilote elle-même l'acquisition des pages d'un chapitre (capture dans un navigateur). Prioritaire sur
+    `ChapterImagesSource` ; à réserver aux sites dont les images ne s'obtiennent pas par leur adresse."""
 
     def download_chapter(
         self,
@@ -72,14 +78,8 @@ class CustomChapterDownloader(Protocol):
 
 
 @runtime_checkable
-class PreviewCapableSource(Protocol):
-    """Source capable de fournir les adresses d'images d'un chapitre non téléchargé pour l'aperçu."""
+class CapturePreviewSource(Protocol):
+    """Source dont l'aperçu d'un chapitre se capture dans son navigateur (pas d'adresses d'images utilisables) : les planches
+    sont enregistrées dans `folder` ; renvoie leur nombre."""
 
-    def preview_images(self, page: str) -> list[str]: ...
-
-
-@runtime_checkable
-class BrowserBackedSource(Protocol):
-    """Source nécessitant un navigateur hors écran préchauffable."""
-
-    def warm(self, timeout: float = 45) -> None: ...
+    def preview_capture(self, page: str, folder: Path) -> int: ...

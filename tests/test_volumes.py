@@ -29,7 +29,7 @@ class FakeSource(Source):
     def __init__(self, chapters, volumes):
         self.chapters, self.volumes = chapters, volumes
 
-    def discover(self, series_url, pause=0, progress=None):
+    def discover(self, series_url, pause=0, progress=None, stop=None):
         return self.chapters
 
     def discover_volumes(self, series_url, pause=0, progress=None):
@@ -39,7 +39,7 @@ class FakeSource(Source):
 class PlainSource(Source):
     id, name, hosts = 'fake-plain', 'Plain', ('plain.example',)
 
-    def discover(self, series_url, pause=0, progress=None):
+    def discover(self, series_url, pause=0, progress=None, stop=None):
         return {Decimal(1): 'https://plain.example/1'}
 
 

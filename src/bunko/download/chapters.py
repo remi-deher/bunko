@@ -8,8 +8,7 @@ from bunko.download.pages import save_pages
 from bunko.download.progress import noop
 from bunko.download.selection import label_number
 from bunko.image_fetch import fetch_image
-from bunko.sources.contracts import CustomChapterDownloader, HttpImageSource, ProgressCallback
-from bunko.sources.web import fetch_page
+from bunko.sources.contracts import ChapterImagesSource, CustomChapterDownloader, ProgressCallback
 
 
 def download_chapter(
@@ -28,13 +27,13 @@ def download_chapter(
         raise RuntimeError(f'aucune source ne gère cette adresse : {page}')
     if isinstance(owner, CustomChapterDownloader):
         return owner.download_chapter(label, page, source, pause, ignore_error, progress)
-    if isinstance(owner, HttpImageSource):
-        return download_http_chapter(owner, label, page, source, pause, ignore_error, progress)
+    if isinstance(owner, ChapterImagesSource):
+        return download_listed_chapter(owner, label, page, source, pause, ignore_error, progress)
     raise NotImplementedError(f'la source {owner.id} ne prend pas en charge le téléchargement de chapitres')
 
 
-def download_http_chapter(
-    owner: HttpImageSource,
+def download_listed_chapter(
+    owner: ChapterImagesSource,
     label: str,
     page: str,
     source: Path,
@@ -42,9 +41,8 @@ def download_http_chapter(
     ignore_error: bool = False,
     progress: ProgressCallback | None = noop,
 ) -> tuple[list[Path], int]:
-    """Téléchargement générique des sources HTTP : la source fournit les adresses d'images de la page."""
-    content = fetch_page(page, pause)
-    image_urls = owner.chapter_image_urls(page, content)
+    """Téléchargement générique : la source donne les adresses des planches (`ChapterImagesSource`), récupérées ici."""
+    image_urls = owner.chapter_images(page, pause)
     if not image_urls:
         raise RuntimeError('aucune image trouvée : structure du site différente ou accès bloqué')
     return download_image_urls(source / label, image_urls, page, pause, ignore_error, progress)

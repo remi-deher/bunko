@@ -184,7 +184,6 @@ class MangasOrigines(HttpSource):
     hosts = ('mangas-origines.fr',)
     url_hint = 'mangas-origines.fr/oeuvre/...'
     order = 0
-    can_preview = True
     image_path_prefix = '/wp-content/uploads/WP-manga/data/'
     meta_title_suffix = OG_TITLE_SUFFIX
 

@@ -15,7 +15,7 @@ os.environ.setdefault('MANGA_DATA', tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from bunko import sources
-from bunko.sources.contracts import HttpImageSource, PreviewCapableSource
+from bunko.sources.contracts import ChapterImagesSource
 
 CARD = """<div class="bs"><div class="bsx"><a href="{url}" title="{title}"><div class="limit">
 <span class="typename {kind}">{kind}</span><img src="{cover}" alt="{title}"/></div></a></div></div>"""
@@ -65,8 +65,8 @@ class SushiScanSource(unittest.TestCase):
 
     def test_registered_with_expected_capabilities(self):
         self.assertIsNotNone(self.source)
-        self.assertIsInstance(self.source, HttpImageSource)
-        self.assertIsInstance(self.source, PreviewCapableSource)
+        self.assertIsInstance(self.source, ChapterImagesSource)
+        self.assertTrue(self.source.can_preview)
         self.assertIs(sources.for_url('https://sushiscan.net/catalogue/berserk/'), self.source)
         self.assertIs(sources.for_slug('sushiscan:berserk'), self.source)
         self.assertEqual(self.source.images_dir('sushiscan:berserk').parts[-3:], ('sushiscan', 'berserk', 'images'))
