@@ -132,8 +132,8 @@ class EpsilonSoft(Source):
         url = BASE + '/library'
         if query is not None:
             url += '?' + urlencode({'search': query})
+        session.browser.navigate(url, timeout=max(timeout, 60), cloudflare=True)
         end = time.monotonic() + timeout
-        session.browser.navigate(url, timeout=timeout)
         while True:
             try:
                 state = session.browser.evaluate(LIBRARY_STATE) or {}

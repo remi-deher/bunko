@@ -35,7 +35,7 @@ class EpsilonSearch(unittest.TestCase):
         ]
         with patch('bunko.sources.epsilonsoft.time.sleep'):
             self.assertEqual(self.source.search('Da Wul'), [{'url': series, 'title': title, 'source': 'EpsilonSoft'}])
-        self.browser.navigate.assert_called_once_with(self.url, timeout=30)
+        self.browser.navigate.assert_called_once_with(self.url, timeout=60, cloudflare=True)
 
     def test_explicit_empty_is_a_success(self):
         self.browser.evaluate.return_value = self.state(empty=True)

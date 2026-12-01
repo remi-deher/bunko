@@ -83,7 +83,8 @@ services:
     image: ghcr.io/remi-deher/bunko:latest   # ou :slim (sans navigateur)
     init: true
     restart: unless-stopped
-    shm_size: 1gb                             # nécessaire à Chromium (EpsilonSoft)
+    shm_size: 1gb                             # nécessaire à Chrome (EpsilonSoft)
+    security_opt: ["seccomp:unconfined"]      # bac à sable de Chrome
     ports: ["127.0.0.1:8000:8000"]
     environment:
       PUID: "1000"                            # uid de l'utilisateur propriétaire des fichiers (`id -u`)
@@ -106,13 +107,13 @@ L'interface est disponible sur http://127.0.0.1:8000.
 
 | Image | Contenu | Taille | Sources |
 | --- | --- | --- | --- |
-| `latest`, `x.y.z` | Chromium et Weston inclus | environ 1,8 Go | Mangas Origines, EpsilonSoft |
+| `latest`, `x.y.z` | Google Chrome et Weston inclus | environ 1,8 Go | Mangas Origines, EpsilonSoft |
 | `slim`, `x.y.z-slim` | sans navigateur | environ 250 Mo | Mangas Origines |
 
 <details>
 <summary><b>Installation depuis les sources</b></summary>
 
-Prérequis : Python 3.12 ou plus récent. EpsilonSoft nécessite en outre Chromium (ou Chrome) et Weston, utilisés hors écran.
+Prérequis : Python 3.12 ou plus récent. EpsilonSoft nécessite en outre Chrome (ou Chromium) et Weston, utilisés hors écran.
 
 ```bash
 git clone https://github.com/remi-deher/bunko.git && cd bunko
@@ -141,7 +142,7 @@ flowchart LR
     SVC --> DB[("SQLite<br/>db.py")]
     SVC --> SRC["sources/<br/>un module par site"]
     SVC --> DL["download/<br/>moteur CBZ / PDF"]
-    SRC --> BR["browser/<br/>Chromium hors écran"]
+    SRC --> BR["browser/<br/>Chrome hors écran"]
 ```
 
 Les dépendances sont orientées dans un seul sens : `api → services → db / sources / download`. Toutes les requêtes SQL sont regroupées dans `db.py`. Les services lèvent des erreurs métier typées, que la couche API traduit en codes HTTP. Chaque site est un module indépendant. Voir [Architecture](docs/architecture.md).
