@@ -12,7 +12,7 @@ from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
 
-from bunko.contracts import enums, limits
+from bunko.contracts import enums, limits, settings
 from bunko.contracts.requests import JobIn
 from bunko.naming import VOLUME_BASE
 
@@ -81,7 +81,9 @@ def render() -> str:
             'RETRYABLE_JOB_STATUSES', list(enums.RETRYABLE_JOB_STATUSES), 'Tâches que « Reprendre » ou « Réessayer » relance.'
         ),
         _const('CHAPTER_STATE_RANK', list(enums.CHAPTER_STATE_RANK), 'États de chapitre, du meilleur au moins bon.'),
-        _const('SETTINGS', {k: list(v) for k, v in enums.ALLOWED_SETTINGS.items()}, 'Réglages de l’interface et leurs valeurs.'),
+        _const(
+            'SETTINGS', {k: list(v) for k, v in settings.ALLOWED_SETTINGS.items()}, 'Réglages de l’interface et leurs valeurs.'
+        ),
         _const('LIMITS', {k: asdict(v) for k, v in LIMITS.items()}, 'Bornes des formulaires (validées aussi par le serveur).'),
         _const('JOB_DEFAULTS', {**defaults, 'size': limits.BATCH_SIZE.default}, 'Options par défaut d’un téléchargement.'),
         _const('VOLUME_BASE', int(VOLUME_BASE), 'Clé d’un volume parmi les chapitres : VOLUME_BASE + numéro (bunko.naming).'),

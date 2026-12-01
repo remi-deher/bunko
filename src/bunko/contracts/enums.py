@@ -89,12 +89,3 @@ class EventType(StrEnum):
     LIBRARY_UPDATED = 'library.updated'
     SERIES_NEW_CHAPTERS = 'series.new_chapters'
     FOLLOW_NOTE = 'follow.note'
-
-
-ALLOWED_SETTINGS: dict[str, tuple[str, ...]] = {
-    'theme': ('auto', 'light', 'dark'),
-    'sort': ('recent', 'az', 'unread', 'chapters'),
-    'mode': ('scroll', 'page', 'page-rtl'),
-    'view': ('grid', 'list', 'compact'),
-    'library': ('all',),  # ou l'identifiant d'une bibliothèque existante : validé par `save_setting`
-}

@@ -5,7 +5,7 @@ Organisation du code et dépendances entre les couches.
 ```
 src/bunko/
 ├─ config.py  db.py   naming.py  errors.py  processes.py  cache.py  http.py  events.py
-├─ contracts/  StrEnum métier, bornes partagées (limits.py), contrats Pydantic d'entrée/sortie + événements SSE (exposés dans /openapi.json) ; export.py génère frontend/src/lib/contracts.js
+├─ contracts/  StrEnum métier, bornes partagées (limits.py), registre des réglages (settings.py : défaut, valeurs permises, conversion ; lu et écrit par services/settings.py), contrats Pydantic d'entrée/sortie + événements SSE (exposés dans /openapi.json) ; export.py génère frontend/src/lib/contracts.js
 ├─ api/        routeurs FastAPI minces (events, series, search, follow, jobs, groups, reader, state) ; app.py assemble l'application
 ├─ services/   logique métier sans FastAPI (library, libraries, refresh, follow, jobs, groups, reader, search, state, covers, lookup)
 ├─ download/   moteur de téléchargement (python -m bunko.download), livres CBZ/PDF, suivi, progression

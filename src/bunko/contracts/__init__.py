@@ -2,7 +2,6 @@
 
 from bunko.contracts.enums import (
     ACTIVE_JOB_STATUSES,
-    ALLOWED_SETTINGS,
     CHAPTER_STATE_RANK,
     RETRYABLE_JOB_STATUSES,
     BookKind,
@@ -86,6 +85,7 @@ from bunko.contracts.responses import (
     StateImportOut,
     StateOut,
 )
+from bunko.contracts.settings import ALLOWED_SETTINGS
 
 __all__ = [
     'AuthSessionOut',

@@ -14,12 +14,14 @@ from typing import Any
 
 from bunko import db
 from bunko.contracts import EventType, FollowIn, FollowSettingsIn, JobIn, RefreshStatus
-from bunko.contracts.limits import FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS
+from bunko.contracts.limits import FOLLOW_MAX_CHAPTERS
+from bunko.contracts.settings import parse_quiet
 from bunko.db import connect
 from bunko.errors import ConflictError, CooldownError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.services import jobs as jobs_service
 from bunko.services import refresh as refresh_service
+from bunko.services import settings as settings_service
 from bunko.services.library import canon
 
 log = logging.getLogger(__name__)
@@ -30,10 +32,7 @@ SPACING = 120.0  # pause entre deux séries : le navigateur hors écran est lour
 POLL = 1.0
 MAX_FAILURES = 3  # échecs consécutifs avant d'abandonner jusqu'au prochain cycle
 BACKOFF = 300.0  # premier délai de réessai après un échec, doublé à chaque échec
-MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS = float(FOLLOW_INTERVAL_HOURS.min), float(FOLLOW_INTERVAL_HOURS.max)
-DEFAULT_INTERVAL_HOURS = float(FOLLOW_INTERVAL_HOURS.default)
 DEFAULT_MAX_CHAPTERS = FOLLOW_MAX_CHAPTERS.default  # au-delà, rien n'est téléchargé tout seul (liste republiée…)
-MIN_MAX_CHAPTERS, MAX_MAX_CHAPTERS = FOLLOW_MAX_CHAPTERS.min, FOLLOW_MAX_CHAPTERS.max
 ALERT_AFTER_CYCLES = 2  # cycles de vérification abandonnés de suite avant d'alerter
 NOTES: dict[str, str] = {}  # dernière issue du téléchargement automatique, par série
 
@@ -46,17 +45,6 @@ class FollowConfig:
     max_chapters: int = DEFAULT_MAX_CHAPTERS  # plafond du téléchargement automatique, par actualisation
 
 
-def parse_quiet(value: str | None) -> tuple[int, int] | None:
-    """« 23-7 » → (23, 7) ; toute valeur absente ou invalide désactive les heures calmes."""
-    try:
-        start, end = (int(x) for x in (value or '').split('-'))
-    except ValueError:
-        return None
-    if not (0 <= start <= 23 and 0 <= end <= 23) or start == end:
-        return None
-    return start, end
-
-
 def in_quiet(hour: int, quiet: tuple[int, int] | None) -> bool:
     if quiet is None:
         return False
@@ -65,22 +53,12 @@ def in_quiet(hour: int, quiet: tuple[int, int] | None) -> bool:
 
 
 def load_config() -> FollowConfig:
-    with connect() as c:
-        settings = {r['key']: r['value'] for r in db.list_settings(c)}
-    try:
-        hours = float(settings.get('follow_interval', DEFAULT_INTERVAL_HOURS))
-    except ValueError:
-        hours = DEFAULT_INTERVAL_HOURS
-    hours = min(max(hours, MIN_INTERVAL_HOURS), MAX_INTERVAL_HOURS)
-    try:
-        cap = int(settings.get('follow_max_chapters', DEFAULT_MAX_CHAPTERS))
-    except ValueError:
-        cap = DEFAULT_MAX_CHAPTERS
+    values = settings_service.load_all()  # défauts, bornes et valeurs illisibles : voir contracts.settings
     return FollowConfig(
-        enabled=settings.get('follow_enabled', '1') != '0',
-        interval=hours * 3600,
-        quiet=parse_quiet(settings.get('follow_quiet')),
-        max_chapters=min(max(cap, MIN_MAX_CHAPTERS), MAX_MAX_CHAPTERS),
+        enabled=values['follow_enabled'],
+        interval=values['follow_interval'] * 3600,
+        quiet=parse_quiet(values['follow_quiet']),
+        max_chapters=values['follow_max_chapters'],
     )
 
 
@@ -285,14 +263,14 @@ def update_settings(b: FollowSettingsIn) -> dict[str, Any]:
     if b.quiet is not None and b.quiet != '' and parse_quiet(b.quiet) is None:
         raise InvalidInputError('Heures calmes invalides : utilisez « 23-7 » (heures de 0 à 23, début différent de la fin).')
     with connect() as c:
-        if b.enabled is not None:
-            db.save_setting(c, 'follow_enabled', '1' if b.enabled else '0')
-        if b.interval_hours is not None:
-            db.save_setting(c, 'follow_interval', f'{b.interval_hours:g}')
-        if b.quiet is not None:
-            db.save_setting(c, 'follow_quiet', b.quiet)
-        if b.max_chapters is not None:
-            db.save_setting(c, 'follow_max_chapters', str(b.max_chapters))
+        for key, value in (
+            ('follow_enabled', b.enabled),
+            ('follow_interval', b.interval_hours),
+            ('follow_quiet', b.quiet),
+            ('follow_max_chapters', b.max_chapters),
+        ):
+            if value is not None:  # mise à jour partielle : un champ absent reste inchangé
+                settings_service.save(c, key, value)
     if b.enabled:
         scheduler.wake.set()
     return get_settings()
