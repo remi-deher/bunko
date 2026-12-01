@@ -518,7 +518,7 @@ class BrowserSession:
         if self.driver is None or self.weston is None or self.weston.poll() is not None:
             return False
         try:
-            return self.evaluate('1') == 1
+            return self.evaluate('return 1') == 1  # `run_js` veut un `return` : sans lui il renvoie None, jamais 1
         except Exception:
             return False
 
