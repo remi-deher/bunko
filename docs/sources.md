@@ -14,6 +14,8 @@ Ses autres capacités sont les protocoles de `src/bunko/sources/contracts.py` qu
 
 Voir `src/bunko/sources/mangas_origines.py` (HTTP) et `src/bunko/sources/sushiscan.py` (HTTP, planches dans un JSON du lecteur), construites sur `sources.web.HttpSource` (voir plus bas), `src/bunko/sources/mangadex.py` (API JSON : `chapter_images` lit l'API `at-home`) et `src/bunko/sources/epsilonsoft/` (navigateur : `CustomChapterDownloader` et `CapturePreviewSource`). Le paquet `sources` ne dépend pas de `download`, et la racine locale des mangas est configurable via `MANGA_LIBRARY_DIR`.
 
+**Erreurs.** `http.fetch` lève `http.FetchError` et ses cas `AccessDenied` (HTTP 403 : le téléchargement s'arrête au lieu d'essayer les chapitres suivants, et une image refusée n'est jamais ignorée) et `RemoteNotFound` (HTTP 404 : une nouvelle découverte est tentée une fois). Une source qui lit ses pages autrement (navigateur, API) lève les mêmes exceptions pour obtenir le même traitement ; elles héritent de `RuntimeError`, et `http.caused_by` les retrouve même enveloppées (`raise … from …`). Aucune décision ne se prend sur le texte d'un message.
+
 Groupes à plusieurs sources : `POST /api/groups` accepte 2 fiches ou plus (une par source) ; `POST /api/groups/{id}/members` en ajoute une, `DELETE /api/groups/{id}/members?url=…` en retire une (à deux fiches, on dissocie le groupe). Depuis la fiche unifiée : « Ajouter une fiche… » et « retirer » à côté de chaque source.
 
 ### Sources HTML en HTTP simple : `HttpSource`

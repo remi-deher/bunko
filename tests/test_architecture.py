@@ -192,7 +192,7 @@ class EngineFactorization(unittest.TestCase):
         with (
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(io.StringIO()),
-            patch.object(http, 'fetch', side_effect=RuntimeError('accès refusé (HTTP 403)')),
+            patch.object(http, 'fetch', side_effect=http.AccessDenied('accès refusé (HTTP 403)')),
             patch('bunko.download.engine.save_library'),
         ):
             code = engine.run_per_chapter(

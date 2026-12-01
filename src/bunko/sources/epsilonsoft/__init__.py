@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from bunko.http import AccessDenied, FetchError, RemoteNotFound
 from bunko.sources import register
 from bunko.sources.base import Source, safe_cover
 from bunko.sources.contracts import empty_meta
@@ -200,8 +201,10 @@ class EpsilonSoft(Source):
             time.sleep(0.05)
         if result.get('error'):
             raise RuntimeError(f'image EpsilonSoft illisible : {result["error"]}')
-        if result.get('status') != 200:
-            raise RuntimeError(f'image EpsilonSoft refusée (HTTP {result.get("status")})')
+        status = result.get('status')
+        if status != 200:
+            error = AccessDenied if status == 403 else RemoteNotFound if status == 404 else FetchError
+            raise error(f'image EpsilonSoft refusée (HTTP {status})')
         if result.get('size', 0) > max_bytes:
             raise RuntimeError('image EpsilonSoft trop volumineuse')
         return base64.b64decode(result.get('b64', ''))

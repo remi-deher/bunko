@@ -15,6 +15,7 @@ from bunko.download.options import DownloadOptions
 from bunko.download.progress import noop
 from bunko.download.selection import chapter_label, grouped_name
 from bunko.download.tracking import save_library
+from bunko.http import AccessDenied, RemoteNotFound, caused_by
 from bunko.naming import unit_title
 
 BOOK_WRITERS = (('cbz', make_cbz), ('pdf', make_pdf))
@@ -87,7 +88,7 @@ def _download_with_rediscover(label, chapter, found, source, opts, progress, sta
         return download_chapter(label, found[chapter], source, opts.pause, opts.ignore_error, progress)
     except DOWNLOAD_ERRORS as exc:
         rediscover = state.get('rediscover')
-        if 'HTTP 404' not in str(exc) or rediscover is None:
+        if not caused_by(exc, RemoteNotFound) or rediscover is None:  # adresse périmée : une redécouverte, une fois
             raise
         state['rediscover'] = None
         fresh = rediscover()
@@ -128,7 +129,7 @@ def run_per_chapter(
         except DOWNLOAD_ERRORS as exc:
             print(f'  Erreur {label} : {exc}', file=sys.stderr, flush=True)
             failures.append(str(chapter))
-            if 'HTTP 403' in str(exc):
+            if caused_by(exc, AccessDenied):  # le site refuse : inutile d'essayer les suivants
                 break
     attempted = len(successes) + len(incomplete) + len(preserved) + len(failures)
     _print_summary(
@@ -195,7 +196,7 @@ def run_grouped(
         except DOWNLOAD_ERRORS as exc:
             print(f'  Erreur {name} : {exc}', file=sys.stderr, flush=True)
             failures.append(f'{name} : {exc}')
-            if 'HTTP 403' in str(exc):
+            if caused_by(exc, AccessDenied):  # le site refuse : inutile d'essayer les suivants
                 break
     _print_summary(
         (

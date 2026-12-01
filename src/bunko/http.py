@@ -7,6 +7,31 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+
+class FetchError(RuntimeError):
+    """Échec d'une requête vers un site, avec un message lisible. Hérite de RuntimeError : les appelants qui attrapent
+    RuntimeError continuent de le faire ; ceux qui doivent distinguer un cas testent le type (voir `caused_by`)."""
+
+
+class AccessDenied(FetchError):
+    """Accès refusé par le site (HTTP 403, souvent Cloudflare) : inutile d'insister sur les chapitres suivants."""
+
+
+class RemoteNotFound(FetchError):
+    """Page ou image introuvable (HTTP 404) : l'adresse a pu changer, une nouvelle découverte peut la retrouver."""
+
+
+def caused_by(exc: BaseException | None, kind: type[BaseException]) -> bool:
+    """Vrai si `exc` ou l'une des exceptions qu'elle enveloppe (`raise … from …`) est du type `kind`."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, kind):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 HEADERS = {'User-Agent': 'Mozilla/5.0 (compatible; Bunko/1.0)', 'Accept': '*/*'}
 DEFAULT_MAX_BYTES = 50_000_000
 
@@ -35,7 +60,7 @@ class _SafeRedirectHandler(HTTPRedirectHandler):
 def fetch(
     url: str, referer: str | None = None, retries: int = 3, max_bytes: int = DEFAULT_MAX_BYTES, user_agent: str | None = None
 ) -> tuple[bytes, str]:
-    """(octets, type de contenu) ; RuntimeError avec un message lisible en cas d'échec."""
+    """(octets, type de contenu) ; FetchError (AccessDenied, RemoteNotFound) avec un message lisible en cas d'échec."""
     headers = {**HEADERS, 'User-Agent': user_agent} if user_agent else dict(HEADERS)
     if referer:
         headers['Referer'] = referer
@@ -52,21 +77,21 @@ def fetch(
                     raise ValueError(f'réponse trop volumineuse (> {max_bytes} octets)')
                 return data, response.headers.get_content_type()
         except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
+            raise FetchError(str(exc)) from exc
         except HTTPError as exc:
             if exc.code == 403:
-                raise RuntimeError(
+                raise AccessDenied(
                     'accès refusé (HTTP 403), éventuellement par Cloudflare ; ouvrir le site dans un navigateur pour vérifier son accessibilité'
                 ) from exc
             if exc.code == 404:
-                raise RuntimeError('page ou image introuvable (HTTP 404)') from exc
+                raise RemoteNotFound('page ou image introuvable (HTTP 404)') from exc
             if exc.code != 429 and exc.code < 500:
-                raise RuntimeError(f'erreur HTTP {exc.code}') from exc
+                raise FetchError(f'erreur HTTP {exc.code}') from exc
             error: Exception = exc
         except (URLError, TimeoutError, OSError) as exc:
             if isinstance(exc, URLError) and isinstance(exc.reason, ValueError):
-                raise RuntimeError(str(exc.reason)) from exc
+                raise FetchError(str(exc.reason)) from exc
             error = exc
         if attempt + 1 < retries:
             time.sleep(2 ** (attempt + 1))
-    raise RuntimeError(f'échec après {retries} tentatives : {error}')
+    raise FetchError(f'échec après {retries} tentatives : {error}')
