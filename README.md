@@ -29,7 +29,7 @@ Recherche, téléchargement, lecture et suivi des nouveaux chapitres.
 
 Bunko centralise la recherche, le téléchargement et la lecture de mangas dans une application web unique, hébergée sur votre propre machine. Les données (base SQLite, couvertures, livres) restent locales ; aucun compte externe n'est requis.
 
-Sources prises en charge : Mangas Origines et EpsilonSoft. D'autres sites peuvent être ajoutés sous la forme de modules (voir [Ajouter une source](docs/sources.md)).
+Sources prises en charge : Mangas Origines, EpsilonSoft, MangaDex (chapitres français hébergés par le site) et Sushi-Scan (chapitres, sans les volumes). D'autres sites peuvent être ajoutés sous la forme de modules (voir [Ajouter une source](docs/sources.md)).
 
 ## Fonctionnalités
 
@@ -108,8 +108,8 @@ L'interface est disponible sur http://127.0.0.1:8000.
 
 | Image | Contenu | Taille | Sources |
 | --- | --- | --- | --- |
-| `latest`, `x.y.z` | Google Chrome et Weston inclus | environ 1,8 Go | Mangas Origines, EpsilonSoft |
-| `slim`, `x.y.z-slim` | sans navigateur | environ 250 Mo | Mangas Origines |
+| `latest`, `x.y.z` | Google Chrome et Weston inclus | environ 1,8 Go | Mangas Origines, EpsilonSoft, MangaDex, Sushi-Scan |
+| `slim`, `x.y.z-slim` | sans navigateur | environ 250 Mo | Mangas Origines, MangaDex, Sushi-Scan |
 
 <details>
 <summary><b>Installation depuis les sources</b></summary>

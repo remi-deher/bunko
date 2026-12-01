@@ -10,6 +10,8 @@ Une bibliothèque est un nom associé à un dossier du serveur. Chaque série ap
 | --- | --- |
 | Mangas Origines | `<dossier de la bibliothèque>/<série>/{images,livres}` |
 | EpsilonSoft | `<dossier de la bibliothèque>/epsilonsoft/<série>/{images,livres}` |
+| MangaDex | `<dossier de la bibliothèque>/mangadex/<identifiant MangaDex>/{images,livres}` |
+| Sushi-Scan | `<dossier de la bibliothèque>/sushiscan/<série>/{images,livres}` |
 
 Une bibliothèque par défaut, nommée « Bibliothèque », existe toujours. Son dossier est `MANGA_LIBRARY_DIR` (`./library` depuis les sources, `/library` dans Docker) ; il ne se change que par cette variable. Les séries déjà enregistrées y sont rattachées automatiquement à la mise à jour : rien ne change tant que vous n'ajoutez pas d'autre bibliothèque.
 

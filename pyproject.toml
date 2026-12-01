@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bunko"
-description = "Bibliothèque locale de mangas (Mangas Origines, EpsilonSoft)"
+description = "Bibliothèque locale de mangas (Mangas Origines, EpsilonSoft, MangaDex, Sushi-Scan)"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dynamic = ["version", "dependencies", "optional-dependencies"]

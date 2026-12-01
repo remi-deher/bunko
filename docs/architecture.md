@@ -10,7 +10,7 @@ src/bunko/
 ├─ services/   logique métier sans FastAPI (library, libraries, refresh, follow, jobs, groups, reader, search, state, covers, lookup)
 ├─ download/   moteur de téléchargement (python -m bunko.download), livres CBZ/PDF, suivi, progression
 ├─ browser/    session Botasaurus, worker de recherche (sous-processus) et son client
-└─ sources/    contrat découplé (base.py, contracts.py) et un module par site (Mangas Origines, EpsilonSoft)
+└─ sources/    contrat découplé (base.py, contracts.py) et un module par site (Mangas Origines, EpsilonSoft, MangaDex, Sushi-Scan)
 frontend/      interface Preact construite par Vite (sources dans src/, résultat dans dist/, servi par FastAPI)
 ├─ index.html  login.html  setup.html   points d'entrée (application, connexion, assistant de premier lancement)
 └─ src/

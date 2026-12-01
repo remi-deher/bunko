@@ -32,9 +32,13 @@ class _SafeRedirectHandler(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url: str, referer: str | None = None, retries: int = 3, max_bytes: int = DEFAULT_MAX_BYTES) -> tuple[bytes, str]:
+def fetch(
+    url: str, referer: str | None = None, retries: int = 3, max_bytes: int = DEFAULT_MAX_BYTES, user_agent: str | None = None
+) -> tuple[bytes, str]:
     """(octets, type de contenu) ; RuntimeError avec un message lisible en cas d'échec."""
     headers = dict(HEADERS)
+    if user_agent:
+        headers['User-Agent'] = user_agent
     if referer:
         headers['Referer'] = referer
     opener = build_opener(_SafeRedirectHandler)
