@@ -3,11 +3,11 @@ import { Button, Checkbox, Input, OptionList, Panel, Segmented, StatusText } fro
 import { api, post } from '../../lib/api.js';
 import { ChapterState, Grouping, JOB_DEFAULTS, LIMITS } from '../../lib/contracts.js';
 import { FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, LECTURE_OPTIONS, isToCheck, validBatchSize as validSize } from '../../lib/labels.js';
-import { buildPlan, describe, planText, unitNoun } from '../../lib/logic.js';
+import { describe, planText, unitNoun } from '../../lib/logic.js';
 import { S, savePrefs } from '../../lib/store.js';
 import { plural } from '../../lib/util.js';
-import { shortOf } from '../../state/app.js';
 import { current, detailPath, notifyJobsChanged, reloadCurrent, sameSeries, selected, showSeries, stateOf } from './store.js';
+import { useGroupPlan } from './useGroupPlan.js';
 
 const DEFAULTS = JOB_DEFAULTS, BATCH = LIMITS.batchSize;
 
@@ -46,7 +46,7 @@ function summarize(cur, form, list, gp) {
   const done = list.filter(c => stateOf(c).state === ChapterState.DOWNLOADED).length;
   const check = list.filter(c => isToCheck(stateOf(c).state)).length;
   const bits = [];
-  if (done && !gp) bits.push(`${plural(done, `${noun[0]} sélectionné est déjà téléchargé`, `${noun[1]} sélectionnés sont déjà téléchargés`)} : les fichiers existants seront conservés, pas recréés.`);
+  if (done && !cur.group) bits.push(`${plural(done, `${noun[0]} sélectionné est déjà téléchargé`, `${noun[1]} sélectionnés sont déjà téléchargés`)} : les fichiers existants seront conservés, pas recréés.`);
   if (check) bits.push(`${plural(check, `${noun[0]} est`, `${noun[1]} sont`)} à vérifier (erreur, interruption ou état incertain).`);
   return { m, text: `${cur.title} · ${describe(cur.chapters, list)} · ${form.lecture} · ${fmt} · ${group}`, warn: bits.join(' ') };
 }
@@ -64,9 +64,12 @@ export function DownloadPanel() {
     savePrefs(cur.url, { lecture: next.lecture, format: next.format, grouping: next.grouping, size: validSize(size) ? size : DEFAULTS.size });
     setNote('Réglages mémorisés pour la prochaine fois.');
   };
-  const gp = cur.group ? buildPlan(cur, list, stateOf, { redo, shortOf }) : null;
+  // Fiche unifiée : répartition entre les sources, calculée par le serveur (null pendant le calcul).
+  const downloaded = list.filter(c => stateOf(c).state === ChapterState.DOWNLOADED);
+  const redoList = cur.group && redo ? downloaded : [];
+  const answer = useGroupPlan(cur, list, redoList), gp = answer && !answer.error ? answer : null;
   const sum = summarize(cur, form, list, gp);
-  const redoVisible = gp && list.some(c => stateOf(c).state === ChapterState.DOWNLOADED);
+  const redoVisible = cur.group && downloaded.length > 0;
 
   async function choosePreferred(url) {
     if (!cur.group || url === cur.preferred) return;
@@ -79,7 +82,7 @@ export function DownloadPanel() {
 
   // Fiche unifiée : chapitres encore absents de toutes les sources, pris sur la source préférée avec repli sur l'autre.
   const missing = cur.group ? cur.chapters.filter(c => stateOf(c).state === ChapterState.NONE) : [];
-  const missingPlan = missing.length ? buildPlan(cur, missing, stateOf, { redo: false, shortOf }) : null;
+  const missingAnswer = useGroupPlan(cur, missing), missingPlan = missingAnswer && !missingAnswer.error ? missingAnswer : null;
 
   const submit = e => { e.preventDefault(); return launch(list); };
   async function launch(list) {
@@ -90,7 +93,7 @@ export function DownloadPanel() {
     try {
       const base = { chapters: list, format: form.format, lecture: form.lecture, grouping: form.grouping, size: form.grouping === Grouping.BATCHES ? size : null };
       const body = cur.group
-        ? { ...base, group: cur.id, prefer: cur.preferred, redo: redo ? list.filter(c => stateOf(c).state === ChapterState.DOWNLOADED) : [] }
+        ? { ...base, group: cur.id, prefer: cur.preferred, redo: redoList }
         : { ...base, url: cur.url };
       const r = await post('/api/jobs', body), ids = r.ids || [r.id];
       let msg = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}). ` : `Tâche n°${r.id} ajoutée. `;
@@ -111,12 +114,12 @@ export function DownloadPanel() {
             options={members.map(m => ({ value: m.url, label: m.source, title: plural(m.chapters, 'chapitre', 'chapitres') }))} />
         </Fieldset>
       )}
-      {missingPlan && (
+      {missing.length > 0 && (
         <div class="dl__missing">
           <Button variant="secondary" block disabled={busy} onClick={() => launch(missing)}>
             Télécharger les {plural(missing.length, 'chapitre manquant', 'chapitres manquants')}
           </Button>
-          <small class="dl__hint">{planText(missingPlan)}. Réglages ci-dessous.</small>
+          <small class="dl__hint">{missingPlan ? `${planText(missingPlan)}. ` : ''}Réglages ci-dessous.</small>
         </div>
       )}
       <Fieldset legend="Sens de lecture" hint="Webtoon : défilement vertical · Manga : pages, de droite à gauche">
@@ -138,7 +141,9 @@ export function DownloadPanel() {
       <div class="dl__summary" aria-live="polite">
         <strong>Résumé</strong>
         <p>{sum.text}</p>
-        {gp && list.length > 0 && <p class="dl__plan">{planText(gp)}</p>}
+        {cur.group && list.length > 0 && (answer?.error
+          ? <p class="dl__warn">Répartition indisponible : {answer.error}</p>
+          : <p class="dl__plan">{gp ? planText(gp) : 'Calcul de la répartition entre les sources…'}</p>)}
         {sum.warn && <p class="dl__warn">{sum.warn}</p>}
       </div>
       <div class="dl__launch">

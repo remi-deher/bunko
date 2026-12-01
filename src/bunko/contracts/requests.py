@@ -47,6 +47,15 @@ class JobIn(BaseModel):
     replace: bool = False  # recréer les livres existants des chapitres demandés (série seule, pas un groupe)
 
 
+class GroupPlanIn(BaseModel):
+    """Répartition prévue d'un téléchargement de groupe, calculée sans créer de tâche (mêmes champs que `JobIn`)."""
+
+    group: int
+    chapters: list[str] = Field(default_factory=list, max_length=1000)
+    prefer: str | None = None
+    redo: list[str] = Field(default_factory=list, max_length=1000)
+
+
 class GroupIn(BaseModel):
     urls: list[str] = Field(min_length=2, max_length=20)
     title: str | None = Field(default=None, max_length=200)

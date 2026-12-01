@@ -266,6 +266,14 @@ class GroupJobsCreatedOut(JobCreatedOut):
     skipped: list[SkippedChapterOut]
 
 
+class GroupPlanOut(BaseModel):
+    """Chapitres par fiche (`plan`, dans l'ordre `order` : préférée puis replis) et chapitres ignorés, avec la raison."""
+
+    plan: dict[str, list[str]]
+    order: list[str]
+    skipped: list[SkippedChapterOut]
+
+
 class JobStatusOut(BaseModel):
     status: JobStatus
 

@@ -6,13 +6,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TMP = tempfile.mkdtemp()
 os.environ.setdefault('BUNKO_AUTH', 'off')
 os.environ.setdefault('MANGA_DATA', str(Path(TMP) / 'data'))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
+from fastapi.testclient import TestClient
+
 from bunko import db
+from bunko.api.app import create_app
 from bunko.errors import InvalidInputError
 from bunko.naming import canon_chapter
 from bunko.services import groups, jobs
@@ -167,6 +171,104 @@ class Migration(unittest.TestCase):
         self.assertIn('priority', cols)
         self.assertIn('read_from', cols)
         self.assertEqual(c.execute('PRAGMA user_version').fetchone()[0], db.SCHEMA_VERSION)
+
+
+MO, EPS = 'https://mangas-origines.fr/oeuvre/x/', 'https://epsilonsoft.to/serie/x'
+
+
+def fake_group(states=None, preferred=MO, lists=(['1', '2', '3'], ['3', '4'])):
+    """Fiche unifiée minimale, de la forme de `groups.group_detail`, pour les règles de répartition."""
+    members = [
+        {'url': MO, 'source': 'Mangas Origines', 'chapter_list': lists[0]},
+        {'url': EPS, 'source': 'EpsilonSoft', 'chapter_list': lists[1]},
+    ]
+    chapters = sorted({ch for m in members for ch in m['chapter_list']}, key=float)
+    none = {'state': 'aucun', 'per_source': {}}
+    return {
+        'preferred': preferred,
+        'order': [preferred] + [u for u in (MO, EPS) if u != preferred],
+        'members': members,
+        'chapters': chapters,
+        'states': {ch: (states or {}).get(ch, none) for ch in chapters},
+    }
+
+
+class GroupPlanRules(unittest.TestCase):
+    """Règles de répartition, autrefois recopiées par l'interface (qui affiche désormais la réponse de /api/jobs/plan)."""
+
+    def plan(self, chapters, states=None, redo=(), **kw):
+        with patch.object(jobs, 'group_detail', return_value=fake_group(states, **kw)):
+            return jobs.group_plan(1, chapters, None, list(redo))
+
+    def test_preferred_source_first_then_fallback(self):
+        p = self.plan(['1', '3', '4'])
+        self.assertEqual(p['plan'], {MO: ['1', '3'], EPS: ['4']})
+        self.assertEqual(p['order'], [MO, EPS])
+        self.assertEqual(p['skipped'], [])
+
+    def test_chosen_preferred_source_leads(self):
+        p = self.plan(['3'], preferred=EPS)
+        self.assertEqual(p['order'], [EPS, MO])
+        self.assertEqual(p['plan'], {EPS: ['3']})
+
+    def test_active_and_downloaded_chapters_are_skipped(self):
+        done = {'state': 'telecharge', 'source': 'Mangas Origines', 'per_source': {'Mangas Origines': 'telecharge'}}
+        p = self.plan(['1', '2', '3', '4'], {'1': {'state': 'en-cours'}, '2': {'state': 'en-attente'}, '3': done})
+        self.assertEqual(p['plan'], {EPS: ['4']})
+        self.assertEqual(
+            p['skipped'],
+            [
+                {'chapter': '1', 'reason': 'déjà dans une tâche active'},
+                {'chapter': '2', 'reason': 'déjà dans une tâche active'},
+                {'chapter': '3', 'reason': 'déjà téléchargé (Mangas Origines)'},
+            ],
+        )
+
+    def test_redo_takes_a_source_that_does_not_have_it_yet(self):
+        done = {'state': 'telecharge', 'source': 'Mangas Origines', 'per_source': {'Mangas Origines': 'telecharge'}}
+        p = self.plan(['2', '3'], {'2': done, '3': done}, redo=['2', '3'])
+        self.assertEqual(p['plan'], {EPS: ['3']}, '3 existe aussi sur EpsilonSoft')
+        self.assertEqual(p['skipped'], [{'chapter': '2', 'reason': 'déjà téléchargé, aucune autre source'}])
+
+    def test_an_error_diverts_to_the_next_source_an_interruption_does_not(self):
+        def per(mo, eps):
+            return {'state': 'erreur', 'per_source': {'Mangas Origines': mo, 'EpsilonSoft': eps}}
+
+        states = {
+            '1': per('aucun', 'erreur'),
+            '2': {'state': 'interrompu', 'per_source': {'Mangas Origines': 'interrompu', 'EpsilonSoft': 'aucun'}},
+            '3': per('erreur', 'aucun'),
+            '4': per('erreur', 'erreur'),
+        }
+        both = (['1', '2', '3', '4'], ['1', '2', '3', '4'])
+        self.assertEqual(self.plan(['1', '2', '3', '4'], states, lists=both)['plan'], {MO: ['1', '2', '4'], EPS: ['3']})
+
+
+class GroupPlanRoute(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.client = TestClient(create_app())
+
+    def test_plan_is_returned_without_creating_any_job(self):
+        a, b = 'https://mangas-origines.fr/oeuvre/ap-a/', 'https://epsilonsoft.to/serie/ap-b'
+        with db.connect() as c:
+            db.save_chapters(c, a, 'ap-a', 'Aperçu', ['1', '2'], None, None)
+            db.save_chapters(c, b, 'epsilonsoft:ap-b', 'Aperçu', ['1', '2', '3'], None, None)
+            gid = db.create_group(c, 'Aperçu', a)
+            db.assign_group(c, gid, [a, b])
+            before = len(db.list_jobs(c))
+        r = self.client.post('/api/jobs/plan', json={'group': gid, 'chapters': ['3', '1', '2']})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), {'plan': {a: ['1', '2'], b: ['3']}, 'order': [a, b], 'skipped': []})
+        with db.connect() as c:
+            self.assertEqual(len(db.list_jobs(c)), before)
+        r = self.client.post('/api/jobs/plan', json={'group': gid, 'chapters': ['3'], 'prefer': b})
+        self.assertEqual(r.json()['plan'], {b: ['3']})
+
+    def test_invalid_requests_are_refused(self):
+        self.assertEqual(self.client.post('/api/jobs/plan', json={'group': 999999, 'chapters': ['1']}).status_code, 404)
+        self.assertEqual(self.client.post('/api/jobs/plan', json={'group': 1, 'chapters': ['abc']}).status_code, 400)
 
 
 if __name__ == '__main__':

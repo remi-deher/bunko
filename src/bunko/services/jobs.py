@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from bunko import db, sources
-from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, JobIn, JobStatus
+from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, GroupPlanIn, JobIn, JobStatus
 from bunko.contracts.limits import BATCH_SIZE
 from bunko.db import connect
 from bunko.download.progress import apply_event
@@ -200,8 +200,7 @@ def create_job(b: JobIn) -> dict[str, Any]:
     """Crée une tâche pour une série, ou (si `b.group`) une tâche par source d'un groupe."""
     if b.grouping == Grouping.BATCHES and (b.size is None or not BATCH_SIZE.min <= b.size <= BATCH_SIZE.max):
         raise InvalidInputError('Options invalides.')
-    if any(not re.fullmatch(NUM_RE, x) for x in b.chapters + b.redo):
-        raise InvalidInputError('Numéro de chapitre invalide.')
+    _check_numbers(b.chapters + b.redo)
     if b.group is not None:
         if b.replace:
             raise InvalidInputError('Recréer un livre se demande depuis la fiche d’une source, pas depuis un groupe.')
@@ -227,6 +226,11 @@ def create_job(b: JobIn) -> dict[str, Any]:
     _emit_job(job)
     QUEUE.put(job)
     return {'id': job}
+
+
+def _check_numbers(chapters: list[str]) -> None:
+    if any(not re.fullmatch(NUM_RE, x) for x in chapters):
+        raise InvalidInputError('Numéro de chapitre invalide.')
 
 
 def plan_group_download(
@@ -270,38 +274,45 @@ def plan_group_download(
     return plan, skipped, order
 
 
+def group_plan(gid: int, chapters: list[str], prefer: str | None, redo: list[str]) -> dict[str, Any]:
+    """Répartition d'un téléchargement de groupe : `plan` (fiche → chapitres triés, dans l'ordre de priorité), `order` et
+    `skipped`. La même fonction sert à l'aperçu (`preview_group_plan`) et à la création des tâches (`add_group_jobs`)."""
+    plan, skipped, order = plan_group_download(gid, chapters, canon(prefer) if prefer else None, redo)
+    return {'plan': {u: sorted(plan[u], key=num) for u in order if u in plan}, 'order': order, 'skipped': skipped}
+
+
+def preview_group_plan(b: GroupPlanIn) -> dict[str, Any]:
+    """Répartition qu'aurait `create_job` pour ce groupe, sans créer de tâche."""
+    _check_numbers(b.chapters + b.redo)
+    return group_plan(b.group, b.chapters, b.prefer, b.redo)
+
+
 def add_group_jobs(b: JobIn) -> dict[str, Any]:
     assert b.group is not None
-    plan, skipped, order = plan_group_download(b.group, b.chapters, canon(b.prefer) if b.prefer else None, b.redo)
+    result = group_plan(b.group, b.chapters, b.prefer, b.redo)
+    plan = result['plan']
     if not plan:
         raise ConflictError('Rien à télécharger : les chapitres sélectionnés sont déjà téléchargés ou dans une tâche active.')
     batch = os.urandom(4).hex()
     ids: list[int] = []
     with connect() as c:
-        for u in order:  # un job par source ; les jobs d'un même lot partagent `batch`
-            if u in plan:
-                ids.append(
-                    db.insert_job(
-                        c,
-                        u,
-                        ','.join(sorted(plan[u], key=num)),
-                        b.format,
-                        b.lecture,
-                        b.grouping,
-                        b.size if b.grouping == Grouping.BATCHES else None,
-                        batch,
-                    )
+        for u, chapters in plan.items():  # un job par source, dans l'ordre de priorité ; un même lot partage `batch`
+            ids.append(
+                db.insert_job(
+                    c,
+                    u,
+                    ','.join(chapters),
+                    b.format,
+                    b.lecture,
+                    b.grouping,
+                    b.size if b.grouping == Grouping.BATCHES else None,
+                    batch,
                 )
+            )
     for i in ids:
         _emit_job(i)
         QUEUE.put(i)
-    return {
-        'id': ids[0],
-        'ids': ids,
-        'batch': batch,
-        'plan': {u: sorted(plan[u], key=num) for u in order if u in plan},
-        'skipped': skipped,
-    }
+    return {'id': ids[0], 'ids': ids, 'batch': batch, 'plan': plan, 'skipped': result['skipped']}
 
 
 def job_view(row) -> dict[str, Any]:

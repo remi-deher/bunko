@@ -1,6 +1,5 @@
 // Logique pure de l'interface (sans DOM ni état global) : testée par tests/js/logic.test.mjs.
-import { BookKind, ChapterState, Format, VOLUME_BASE } from './contracts.js';
-import { isQueued } from './labels.js';
+import { BookKind, Format, VOLUME_BASE } from './contracts.js';
 import { num, plural } from './util.js';
 
 // Plages : "1-20", "1-5, 8, 12.5" (« – » accepté) → [[début, fin], …]
@@ -60,34 +59,12 @@ export function describe(chapters, list) {
   return [part(volumes, 'volume', 'volumes'), part(plain, 'chapitre', 'chapitres')].filter(Boolean).join(' et ');
 }
 
-// Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi,
-// y compris le passage à la source suivante après une erreur).
-// `group` : la fiche unifiée ; `stateOf(n)` : état d'un chapitre ; `redo` : refaire les chapitres déjà téléchargés.
-export function buildPlan(group, list, stateOf, { redo, shortOf }) {
-  const order = [group.preferred, ...(group.order || group.members.map(m => m.url)).filter(u => u !== group.preferred)];
-  const srcOf = Object.fromEntries(group.members.map(m => [m.url, m.source]));
-  const lists = Object.fromEntries(group.members.map(m => [m.url, new Set(m.chapter_list)]));
-  const plan = {}, skipped = [];
-  for (const ch of list) {
-    const st = stateOf(ch);
-    if (isQueued(st.state)) { skipped.push([ch, 'déjà dans une tâche active']); continue; }
-    let cands = order.filter(u => lists[u].has(ch));
-    if (st.state === ChapterState.DOWNLOADED) {
-      if (!redo) { skipped.push([ch, `déjà téléchargé (${shortOf(st.source)})`]); continue; }
-      cands = cands.filter(u => (st.per_source || {})[srcOf[u]] !== ChapterState.DOWNLOADED);
-      if (!cands.length) { skipped.push([ch, 'déjà téléchargé, aucune autre source']); continue; }
-    }
-    // Dernière tâche en erreur sur une source : on passe à la suivante ; si toutes ont échoué, on repart de la première.
-    const failed = u => (st.per_source || {})[srcOf[u]] === ChapterState.ERROR, pick = cands.find(u => !failed(u)) || cands[0];
-    (plan[pick] = plan[pick] || []).push(ch);
-  }
-  return { plan, skipped, order, srcOf };
-}
-
+// Fiche unifiée : texte de la répartition calculée par le serveur (`POST /api/jobs/plan`, voir useGroupPlan).
+// `gp` : { plan: {url: chapitres}, order, skipped: [{ chapter, reason }], srcOf: {url: source} }.
 export function planText(gp) {
   const bits = [];
   for (const u of gp.order) if (gp.plan[u]) bits.push(`${plural(gp.plan[u].length, 'chapitre', 'chapitres')} depuis ${gp.srcOf[u]}${u !== gp.order[0] ? ' (repli)' : ''}`);
-  if (gp.skipped.length) bits.push(`${plural(gp.skipped.length, 'chapitre ignoré', 'chapitres ignorés')} (${[...new Set(gp.skipped.map(x => x[1]))].join(' ; ')})`);
+  if (gp.skipped.length) bits.push(`${plural(gp.skipped.length, 'chapitre ignoré', 'chapitres ignorés')} (${[...new Set(gp.skipped.map(x => x.reason))].join(' ; ')})`);
   return bits.join(' · ') || 'Rien à télécharger.';
 }
 

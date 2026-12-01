@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  VOLUME_BASE, activeLibraryId, buildPlan, chapterName, chapterNumber, describe, isVolume, lowerName, matchesNumber, splitUnits, unitNoun, folderName, followLabel, followSummary,
+  VOLUME_BASE, activeLibraryId, chapterName, chapterNumber, describe, isVolume, lowerName, matchesNumber, splitUnits, unitNoun, folderName, followLabel, followSummary,
   groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
   quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, singlePageBooks, splitQuiet,
 } from '../../frontend/src/lib/logic.js';
@@ -68,75 +68,17 @@ test('describe regroupe les chapitres consécutifs selon l’ordre de la fiche',
   assert.equal(describe(ten, ['1', '3', '5', '7', '9']), 'chapitres 1, 3, 5, 7 … (5 plages)');
 });
 
-// --- Fiche unifiée : mêmes règles que services/jobs.plan_group_download côté serveur ---
+// --- Fiche unifiée : texte de la répartition renvoyée par POST /api/jobs/plan (règles testées côté serveur) ---
 const MO = 'https://mangas-origines.fr/oeuvre/x/';
 const EPS = 'https://epsilonsoft.to/serie/x';
-const group = {
-  preferred: MO,
-  members: [
-    { url: MO, source: 'Mangas Origines', chapter_list: ['1', '2', '3'] },
-    { url: EPS, source: 'EpsilonSoft', chapter_list: ['3', '4'] },
-  ],
-};
-const shortOf = (name) => ({ 'Mangas Origines': 'MO', EpsilonSoft: 'EPS' })[name] || name;
-const plan = (list, states = {}, redo = false, g = group) =>
-  buildPlan(g, list, (n) => states[n] || { state: 'aucun' }, { redo, shortOf });
-
-test('buildPlan prend chaque chapitre sur la source préférée, avec repli sur l’autre', () => {
-  const p = plan(['1', '3', '4']);
-  assert.deepEqual(p.plan, { [MO]: ['1', '3'], [EPS]: ['4'] });
-  assert.deepEqual(p.order, [MO, EPS]);
-  assert.deepEqual(p.skipped, []);
-  assert.equal(p.srcOf[EPS], 'EpsilonSoft');
-});
-
-test('buildPlan suit la source préférée choisie', () => {
-  const p = plan(['3'], {}, false, { ...group, preferred: EPS });
-  assert.deepEqual(p.order, [EPS, MO]);
-  assert.deepEqual(p.plan, { [EPS]: ['3'] });
-});
-
-test('buildPlan ignore les chapitres actifs et déjà téléchargés', () => {
-  const states = {
-    1: { state: 'en-cours' },
-    2: { state: 'en-attente' },
-    3: { state: 'telecharge', source: 'Mangas Origines', per_source: { 'Mangas Origines': 'telecharge' } },
-  };
-  const p = plan(['1', '2', '3', '4'], states);
-  assert.deepEqual(p.plan, { [EPS]: ['4'] });
-  assert.deepEqual(p.skipped, [
-    ['1', 'déjà dans une tâche active'],
-    ['2', 'déjà dans une tâche active'],
-    ['3', 'déjà téléchargé (MO)'],
-  ]);
-});
-
-test('buildPlan avec « refaire » choisit une source qui ne l’a pas encore', () => {
-  const states = {
-    3: { state: 'telecharge', source: 'Mangas Origines', per_source: { 'Mangas Origines': 'telecharge' } },
-    2: { state: 'telecharge', source: 'Mangas Origines', per_source: { 'Mangas Origines': 'telecharge' } },
-  };
-  const p = plan(['2', '3'], states, true);
-  assert.deepEqual(p.plan, { [EPS]: ['3'] }, '3 existe aussi sur EpsilonSoft');
-  assert.deepEqual(p.skipped, [['2', 'déjà téléchargé, aucune autre source']]);
-});
-
-test('buildPlan passe à la source suivante après une erreur, et repart de la première si toutes ont échoué', () => {
-  const both = { ...group, members: [{ ...group.members[0], chapter_list: ['1', '2', '3', '4'] }, { ...group.members[1], chapter_list: ['1', '2', '3', '4'] }] };
-  const per = (mo, eps) => ({ state: 'erreur', per_source: { 'Mangas Origines': mo, EpsilonSoft: eps } });
-  const states = {
-    1: per('aucun', 'erreur'), // erreur sur la source suivante seulement : la préférée reste prise
-    2: { state: 'interrompu', per_source: { 'Mangas Origines': 'interrompu', EpsilonSoft: 'aucun' } }, // interrompu n'est pas une erreur
-    3: per('erreur', 'aucun'),
-    4: per('erreur', 'erreur'),
-  };
-  assert.deepEqual(plan(['1', '2', '3', '4'], states, false, both).plan, { [MO]: ['1', '2', '4'], [EPS]: ['3'] });
-});
+const srcOf = { [MO]: 'Mangas Origines', [EPS]: 'EpsilonSoft' };
 
 test('planText résume la répartition', () => {
-  assert.equal(planText(plan(['1', '3', '4'])), '2 chapitres depuis Mangas Origines · 1 chapitre depuis EpsilonSoft (repli)');
-  assert.equal(planText(plan(['1'], { 1: { state: 'en-cours' } })), '1 chapitre ignoré (déjà dans une tâche active)');
-  assert.equal(planText(plan([])), 'Rien à télécharger.');
+  assert.equal(planText({ plan: { [MO]: ['1', '3'], [EPS]: ['4'] }, order: [MO, EPS], skipped: [], srcOf }),
+    '2 chapitres depuis Mangas Origines · 1 chapitre depuis EpsilonSoft (repli)');
+  assert.equal(planText({ plan: {}, order: [MO, EPS], skipped: [{ chapter: '1', reason: 'déjà dans une tâche active' }, { chapter: '2', reason: 'déjà dans une tâche active' }], srcOf }),
+    '2 chapitres ignorés (déjà dans une tâche active)');
+  assert.equal(planText({ plan: {}, order: [MO, EPS], skipped: [], srcOf }), 'Rien à télécharger.');
 });
 
 test('relTime exprime le passé et le futur proches', () => {
