@@ -121,6 +121,18 @@ test('buildPlan avec « refaire » choisit une source qui ne l’a pas encore', 
   assert.deepEqual(p.skipped, [['2', 'déjà téléchargé, aucune autre source']]);
 });
 
+test('buildPlan passe à la source suivante après une erreur, et repart de la première si toutes ont échoué', () => {
+  const both = { ...group, members: [{ ...group.members[0], chapter_list: ['1', '2', '3', '4'] }, { ...group.members[1], chapter_list: ['1', '2', '3', '4'] }] };
+  const per = (mo, eps) => ({ state: 'erreur', per_source: { 'Mangas Origines': mo, EpsilonSoft: eps } });
+  const states = {
+    1: per('aucun', 'erreur'), // erreur sur la source suivante seulement : la préférée reste prise
+    2: { state: 'interrompu', per_source: { 'Mangas Origines': 'interrompu', EpsilonSoft: 'aucun' } }, // interrompu n'est pas une erreur
+    3: per('erreur', 'aucun'),
+    4: per('erreur', 'erreur'),
+  };
+  assert.deepEqual(plan(['1', '2', '3', '4'], states, false, both).plan, { [MO]: ['1', '2', '4'], [EPS]: ['3'] });
+});
+
 test('planText résume la répartition', () => {
   assert.equal(planText(plan(['1', '3', '4'])), '2 chapitres depuis Mangas Origines · 1 chapitre depuis EpsilonSoft (repli)');
   assert.equal(planText(plan(['1'], { 1: { state: 'en-cours' } })), '1 chapitre ignoré (déjà dans une tâche active)');
