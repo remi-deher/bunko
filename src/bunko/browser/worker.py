@@ -3,7 +3,6 @@
 import contextlib
 import io
 import json
-import os
 import signal
 import sys
 import threading
@@ -13,6 +12,7 @@ from typing import Any
 
 from bunko import sources
 from bunko.browser.commands import WorkerCommand
+from bunko.config import env_int
 from bunko.naming import canon_chapter
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, emit_ipc
 from bunko.sources.contracts import CapturePreviewSource, SeriesMeta, StopCallback, empty_meta
@@ -88,7 +88,7 @@ def serve(source_id: str) -> None:
     owner = sources.by_id(source_id)
     if owner is None:
         raise SystemExit('source inconnue : ' + source_id)
-    idle = int(os.environ.get('BUNKO_SEARCH_IDLE', '600'))
+    idle = env_int('BUNKO_SEARCH_IDLE')
     busy = threading.Lock()
     gate = threading.Lock()
     cancelled: dict[str, int | None] = {'id': None}

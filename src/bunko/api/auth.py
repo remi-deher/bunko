@@ -1,6 +1,5 @@
 """Authentification : connexion, déconnexion, état de session, en-têtes de sécurité et garde CSRF."""
 
-import os
 from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Request, Response
@@ -8,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from bunko.auth import COOKIE_NAME, MIN_PASSWORD_LENGTH, AuthConfig
+from bunko.config import env_flag
 from bunko.contracts import AckOut, AuthSessionOut, LoginIn, PasswordChangeIn, SetupIn
 from bunko.errors import ConflictError, InvalidInputError
 
@@ -32,7 +32,7 @@ def _config(request: Request) -> AuthConfig:
 
 
 def _client_key(request: Request) -> str:
-    if os.environ.get('BUNKO_TRUST_PROXY', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+    if env_flag('BUNKO_TRUST_PROXY'):
         forwarded = request.headers.get('x-forwarded-for', '').split(',')[0].strip()
         if forwarded:
             return forwarded

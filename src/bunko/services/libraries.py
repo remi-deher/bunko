@@ -79,7 +79,7 @@ def series_paths(url: str, root: Path | None = None) -> SeriesPaths:
 def allowed_roots() -> list[Path]:
     """Racines où une bibliothèque peut se trouver : `BUNKO_LIBRARY_ROOTS` (séparées par `:`), sinon la racine du système
     de fichiers (en Docker, celle du conteneur : on y choisit parmi les dossiers montés, comme dans les applications *arr)."""
-    raw = os.environ.get('BUNKO_LIBRARY_ROOTS', '')
+    raw = config.env('BUNKO_LIBRARY_ROOTS') or ''
     roots = [Path(x).expanduser() for x in raw.split(os.pathsep) if x.strip()] or [FS_ROOT]
     return [r.resolve() for r in roots if r.is_absolute()]
 

@@ -1,15 +1,16 @@
 """`python -m bunko` : lance le serveur local, ou `bunko import-legacy FICHIER` pour reprendre un ancien suivi."""
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
 
 def main():
     parser = argparse.ArgumentParser(prog='bunko', description='Bibliothèque locale de mangas.')
-    parser.add_argument('--host', default=os.environ.get('BUNKO_HOST', '127.0.0.1'))
-    parser.add_argument('--port', type=int, default=int(os.environ.get('BUNKO_PORT', '8000')))
+    from bunko.config import env, env_int
+
+    parser.add_argument('--host', default=env('BUNKO_HOST'))
+    parser.add_argument('--port', type=int, default=env_int('BUNKO_PORT'))
     sub = parser.add_subparsers(dest='command')
     legacy = sub.add_parser('import-legacy', help="importe le suivi JSON d'anciens scripts (sans rien écraser)")
     legacy.add_argument('fichier', type=Path, help='fichier JSON de suivi à importer')

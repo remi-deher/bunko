@@ -13,6 +13,7 @@ from typing import Any
 
 from bunko import db
 from bunko.browser import pool
+from bunko.config import env, env_float
 from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, GroupPlanIn, JobIn, JobStatus
 from bunko.contracts.limits import BATCH_SIZE
 from bunko.db import connect
@@ -35,7 +36,7 @@ LOCK = threading.Lock()
 
 def script_cmd() -> list[str]:
     """Commande du téléchargeur : MANGA_SCRIPT (tests) ou le module bunko.download."""
-    script = os.environ.get('MANGA_SCRIPT')
+    script = env('MANGA_SCRIPT')
     return [str(Path(script))] if script else ['-m', 'bunko.download']
 
 
@@ -98,7 +99,7 @@ def _run(job: int) -> None:
             current = db.job_status(c, job)
         if current == JobStatus.CANCELLED:
             stop_proc(p)
-    idle_timeout = float(os.environ.get('BUNKO_JOB_IDLE_TIMEOUT', '600'))
+    idle_timeout = env_float('BUNKO_JOB_IDLE_TIMEOUT')
     last_activity = time.monotonic()
     timed_out = False
     done_event = threading.Event()
