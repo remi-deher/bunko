@@ -38,6 +38,7 @@ __all__ = [
     'canon',
     'canon_with_slug',
     'discover',
+    'for_image_url',
     'for_slug',
     'for_url',
     'parse_series_url',
@@ -71,6 +72,11 @@ def by_id(source_id: str) -> Source | None:
 def for_url(url: str) -> Source | None:
     host = urlparse(url).hostname
     return next((s for s in all() if host in s.hosts), None)
+
+
+def for_image_url(url: str) -> Source | None:
+    """Source dont le domaine d'images est celui de cette adresse (sous-domaines compris), sinon None."""
+    return next((s for s in all() if s.serves_image(url)), None)
 
 
 def for_slug(slug: str) -> Source | None:

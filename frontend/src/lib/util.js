@@ -23,3 +23,7 @@ export const num = x => Number(x);
 const TAGS = /[([]\s*(?:manga|manhwa|manhua|webtoon|vf|vostfr|vo|fr|scan|scans)\s*[)\]]/g;
 const ARTICLE = /^(?:l['’]|(?:the|le|la|les)\s+)/;
 export const titleKey = t => norm(t).replace(TAGS, ' ').trim().replace(ARTICLE, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Une couverture distante passe par le serveur (`/api/cover`) : les sites refusent souvent qu'une page d'une autre origine,
+// sans Referer, charge leurs images. Une couverture déjà locale (`/api/covers/…`) reste telle quelle.
+export const coverSrc = src => (/^https?:\/\//i.test(src || '') ? '/api/cover?url=' + encodeURIComponent(src) : src);

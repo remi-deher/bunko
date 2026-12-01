@@ -9,16 +9,6 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 HEADERS = {'User-Agent': 'Mozilla/5.0 (compatible; Bunko/1.0)', 'Accept': '*/*'}
 DEFAULT_MAX_BYTES = 50_000_000
-# MangaDex (API et couvertures) renvoie un challenge aux User-Agent qui imitent un navigateur : on s'y présente honnêtement.
-HOST_USER_AGENTS = {'mangadex.org': 'Bunko/1.0'}
-
-
-def user_agent_for(url: str) -> str:
-    host = urlparse(url).hostname or ''
-    for domain, agent in HOST_USER_AGENTS.items():
-        if host == domain or host.endswith('.' + domain):
-            return agent
-    return HEADERS['User-Agent']
 
 
 def _validate_public_url(url: str) -> None:
@@ -42,9 +32,11 @@ class _SafeRedirectHandler(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url: str, referer: str | None = None, retries: int = 3, max_bytes: int = DEFAULT_MAX_BYTES) -> tuple[bytes, str]:
+def fetch(
+    url: str, referer: str | None = None, retries: int = 3, max_bytes: int = DEFAULT_MAX_BYTES, user_agent: str | None = None
+) -> tuple[bytes, str]:
     """(octets, type de contenu) ; RuntimeError avec un message lisible en cas d'échec."""
-    headers = {**HEADERS, 'User-Agent': user_agent_for(url)}
+    headers = {**HEADERS, 'User-Agent': user_agent} if user_agent else dict(HEADERS)
     if referer:
         headers['Referer'] = referer
     opener = build_opener(_SafeRedirectHandler)

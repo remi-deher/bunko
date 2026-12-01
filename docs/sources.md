@@ -6,6 +6,16 @@ Chaque site est un module de `src/bunko/sources/` qui hérite de `sources.base.S
 
 Groupes à plusieurs sources : `POST /api/groups` accepte 2 fiches ou plus (une par source) ; `POST /api/groups/{id}/members` en ajoute une, `DELETE /api/groups/{id}/members?url=…` en retire une (à deux fiches, on dissocie le groupe). Depuis la fiche unifiée : « Ajouter une fiche… » et « retirer » à côté de chaque source.
 
+### Images (couvertures et planches)
+
+Beaucoup de sites refusent une image demandée sans `Referer`, ou avec le `User-Agent` d'un navigateur. Une source déclare ce qu'elle impose, et tout le reste passe par `bunko.image_fetch.fetch_image(url, page)` (téléchargement des planches, aperçu, copie des couvertures, proxy) :
+
+- `image_hosts` : domaines (sous-domaines compris) qui servent ses images, à défaut `hosts` (MangaDex : `mangadex.org` et `mangadex.network`, pour ses couvertures et ses nœuds de planches). `sources.for_image_url(url)` retrouve la source d'une adresse ; une adresse d'un domaine inconnu est refusée par le proxy.
+- `user_agent` : agent imposé par le site (MangaDex refuse ceux qui imitent un navigateur), `None` pour celui du projet.
+- `image_referer(url, page)` : Referer envoyé, par défaut la page qui contient l'image, sinon l'accueil du site. À surcharger si un site veut autre chose.
+
+Une source n'a donc plus à appeler `http.fetch` pour une image, ni à connaître les autres sources. `http.fetch` n'a plus de cas particulier par site.
+
 ### Volumes
 
 Une source dont les séries publient aussi des volumes (tomes entiers), en plus ou à la place de chapitres, implémente `sources.contracts.VolumeCapableSource` : `discover_volumes(series_url, pause, progress)` renvoie `{numéro de volume: adresse de la page de lecture}` avec les **numéros réels** du site (le volume 3 est `Decimal(3)`). Son `discover` ne renvoie alors que les chapitres, éventuellement aucun pour une série qui n'a que des volumes ; elle ne lève une erreur que si la série n'a ni chapitre ni volume.

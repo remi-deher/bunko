@@ -7,6 +7,7 @@ from bunko import http, sources
 from bunko.download.pages import save_pages
 from bunko.download.progress import noop
 from bunko.download.selection import label_number
+from bunko.image_fetch import fetch_image
 from bunko.sources.contracts import CustomChapterDownloader, HttpImageSource, ProgressCallback
 
 
@@ -55,7 +56,7 @@ def download_image_urls(folder, urls, referer, pause=0, ignore_error=False, prog
     """Télécharge une liste ordonnée issue du HTML, de données structurées ou d’un lecteur DOM."""
 
     def read_image(url):
-        data, _ = http.fetch(url, referer=referer)
+        data = fetch_image(url, referer)
         time.sleep(pause)
         return data
 
