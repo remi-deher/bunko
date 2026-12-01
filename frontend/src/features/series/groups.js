@@ -12,7 +12,9 @@ async function afterGroupChange() {
   emit('groups:changed');
 }
 const fail = (title, err) => ask({ title, text: err.message, ok: 'Fermer', info: true });
-const label = c => `${c.title} (${c.source}) · ${plural(c.chapters.length, 'chapitre', 'chapitres')}`;
+// Option de la liste : titre, source, nombre de chapitres, et un avertissement quand le titre diffère de celui de la fiche de départ
+// (« Overgeared » et « Overgeared (Remake) » sont deux séries).
+const label = (c, from) => `${titleKey(c.title) !== titleKey(from.title) ? '⚠ titre différent : ' : ''}${c.title} (${c.source}) · ${plural(c.chapters.length, 'chapitre', 'chapitres')}`;
 
 // Fiches non groupées d’une autre source que `row`.
 export const linkCandidates = row => libRows.value.filter(r => r.source !== row.source && !r.group_id && r.url !== row.url);
@@ -24,8 +26,8 @@ export async function linkSeries(row, preselect, open) {
   if (!cands.length) return;
   const r = await ask({
     title: 'Rassembler les fiches',
-    text: `« ${row.title} » (${row.source}) sera relié à une fiche d’une autre source. Les fichiers, la progression et les tâches ne sont pas modifiés ; vous pourrez dissocier à tout moment.`,
-    ok: 'Rassembler', label: 'Fiche à relier', selected: preselect && preselect.url, options: cands.map(c => ({ value: c.url, label: label(c) })),
+    text: `« ${row.title} » (${row.source}, ${plural(row.chapters.length, 'chapitre', 'chapitres')}) sera relié à une fiche d’une autre source. Vérifiez que c’est bien la même série : une fiche au titre différent (⚠) peut être une autre version. Les fichiers, la progression et les tâches ne sont pas modifiés ; vous pourrez dissocier à tout moment.`,
+    ok: 'Rassembler', label: 'Fiche à relier', selected: preselect && preselect.url, options: cands.map(c => ({ value: c.url, label: label(c, row) })),
   });
   if (!r.ok) return;
   try {
@@ -40,7 +42,7 @@ export async function addToGroup(g) {
   const r = await ask({
     title: 'Ajouter une fiche au groupe', text: `Une fiche d’une autre source sera reliée à « ${g.title} ». Les fichiers, la progression et les tâches ne sont pas modifiés.`,
     ok: 'Ajouter', label: 'Fiche à ajouter', selected: (cands.find(c => titleKey(c.title) === titleKey(g.title)) || {}).url,
-    options: cands.map(c => ({ value: c.url, label: label(c) })),
+    options: cands.map(c => ({ value: c.url, label: label(c, g) })),
   });
   if (!r.ok) return;
   try { await post(`/api/groups/${g.id}/members`, { url: r.value }); await afterGroupChange(); }

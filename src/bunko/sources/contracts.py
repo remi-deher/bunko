@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
-from typing import Protocol, TypedDict, runtime_checkable
+from typing import NotRequired, Protocol, TypedDict, runtime_checkable
 
 ProgressCallback = Callable[..., None]
 DiscoveryMap = dict[Decimal, str]
@@ -13,6 +13,8 @@ class SearchHit(TypedDict):
     url: str
     title: str
     source: str
+    cover: NotRequired[str]  # couverture de la carte de résultat, si la source la donne
+    chapters: NotRequired[int]  # nombre de chapitres annoncé par la carte, si la source le donne
 
 
 class SeriesMeta(TypedDict):

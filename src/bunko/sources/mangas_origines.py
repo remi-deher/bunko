@@ -27,8 +27,10 @@ class Parser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links = {}
+        self.covers = {}
         self.quality = {}
         self.href = None
+        self.cover = None
         self.text = []
         self.title_parts = []
         self.alt = None
@@ -47,12 +49,16 @@ class Parser(HTMLParser):
                 self.text = []
                 self.title_parts = []
                 self.alt = None
+                self.cover = None
                 self.in_title = False
         elif self.href:
             if tag == 'span' and 'ori-card-title' in (a.get('class') or '').split():
                 self.in_title = True
-            elif tag == 'img' and a.get('alt') and self.alt is None:
-                self.alt = a['alt']
+            elif tag == 'img':
+                if a.get('alt') and self.alt is None:
+                    self.alt = a['alt']
+                if self.cover is None:
+                    self.cover = a.get('data-src') or a.get('data-lazy-src') or a.get('src')
 
     def handle_data(self, data):
         if self.href:
@@ -80,6 +86,8 @@ class Parser(HTMLParser):
                 if old is None or q > self.quality[u] or (q == self.quality[u] and len(title) > len(old)):
                     self.links[u] = title
                     self.quality[u] = q
+                    if self.cover:
+                        self.covers[u] = self.cover
             self.href = None
 
 
@@ -196,9 +204,16 @@ class MangasOrigines(Source):
         content, _ = http.fetch(BASE + '/?' + urlencode({'s': q, 'post_type': 'wp-manga'}), retries=2)
         p = Parser()
         p.feed(content.decode('utf-8', 'replace'))
-        return [
-            {'url': u, 'title': name[:120], 'source': self.name} for u, name in p.links.items() if q.casefold() in name.casefold()
-        ]
+        hits: list[SearchHit] = []
+        for u, name in p.links.items():
+            if q.casefold() not in name.casefold():
+                continue
+            hit: SearchHit = {'url': u, 'title': name[:120], 'source': self.name}
+            cover = safe_cover(p.covers.get(u), u)
+            if cover:
+                hit['cover'] = cover
+            hits.append(hit)
+        return hits
 
     def meta(self, url: str) -> SeriesMeta:
         try:

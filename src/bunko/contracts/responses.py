@@ -52,6 +52,8 @@ class SearchHitOut(BaseModel):
     url: str
     title: str
     source: str
+    cover: str | None = None
+    chapters: int | None = None
 
 
 class SearchSourceSummaryOut(BaseModel):
@@ -108,6 +110,8 @@ class ChapterStateOut(BaseModel):
 class GroupChapterSourceOut(BaseModel):
     url: str
     chapter_url: str | None = None
+    state: ChapterState = ChapterState.NONE
+    book: str | None = None
 
 
 class GroupChapterStateOut(ChapterStateOut):
@@ -185,6 +189,7 @@ class GroupDetailOut(BaseModel):
     url: str
     preferred: str
     order: list[str] = Field(default_factory=list)
+    read_from: str | None = None
     source: str
     cover: str | None = None
     chapters: list[str]

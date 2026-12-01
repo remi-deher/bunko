@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from bunko.contracts import AckOut, GroupDetailOut, GroupIn, IdOut, MemberIn, PreferredIn
+from bunko.contracts import AckOut, GroupDetailOut, GroupIn, IdOut, MemberIn, PreferredIn, ReadSourceIn
 from bunko.services import groups as service
 
 router = APIRouter(prefix='/api', tags=['groups'])
@@ -29,6 +29,11 @@ def delete_group(gid: int):
 @router.post('/groups/{gid}/preferred', response_model=AckOut)
 def set_preferred(gid: int, b: PreferredIn):
     return service.set_preferred(gid, b.url)
+
+
+@router.post('/groups/{gid}/read-source', response_model=AckOut)
+def set_read_source(gid: int, b: ReadSourceIn):
+    return service.set_read_source(gid, b.url)
 
 
 @router.get('/group/detail', response_model=GroupDetailOut)

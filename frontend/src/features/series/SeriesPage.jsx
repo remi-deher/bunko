@@ -6,6 +6,7 @@ import { BooksSection } from './BooksSection.jsx';
 import { ChapterPanel } from './ChapterPanel.jsx';
 import { DownloadPanel } from './DownloadPanel.jsx';
 import { SeriesHero, resumeReading } from './SeriesHero.jsx';
+import { SourcesPanel } from './SourcesPanel.jsx';
 import { cancelOpening, current, leaveSeries, loadState, openGroup, openSeries, retryOpening } from './store.js';
 import './series.css';
 
@@ -68,6 +69,7 @@ export function SeriesPage({ url, groupId }) {
           <a href="#/bibliotheque" class="back-link">← Bibliothèque</a>
           <SeriesHero />
         </div>
+        <SourcesPanel />
         <div class="series-layout">
           <ChapterPanel />
           <DownloadPanel />

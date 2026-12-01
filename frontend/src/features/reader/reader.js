@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { api } from '../../lib/api.js';
 import { resolveReaderMode } from '../../lib/logic.js';
 import { flushProgress, recordProgress, S } from '../../lib/store.js';
+import { sourceByName } from '../../state/app.js';
 import { current, previewOf, stateOf } from '../series/store.js';
 
 /* ---------- Lecteur : livre téléchargé, images enregistrées ou aperçu en ligne ---------- */
@@ -58,7 +59,26 @@ export function setPage(i) {
 }
 export const setMode = mode => { reader.value = { ...reader.value, mode }; };
 
+// Façon de lire un chapitre depuis une source d’une fiche unifiée : fichier téléchargé, images enregistrées ou aperçu en ligne.
+function optionFor(chapter, source, entry) {
+  if (entry.book) return { kind: 'book', name: entry.book, chapter, url: entry.url, source, local: true };
+  if (entry.state === 'telecharge' || entry.state === 'incertain') return { kind: 'images', name: chapter, chapter, url: entry.url, source, local: true };
+  if ((sourceByName(source) || {}).can_preview && entry.chapter_url) return { kind: 'preview', name: chapter, chapter, url: entry.url, source, local: false };
+  return null;
+}
+/** Toutes les façons de lire ce chapitre (une par source qui le propose) ; vide hors fiche unifiée. */
+export function readOptions(chapter) {
+  const cur = current.value;
+  if (!cur || !cur.group) return [];
+  return Object.entries(cur.by_source[chapter] || {}).map(([source, entry]) => optionFor(chapter, source, entry)).filter(Boolean);
+}
+
 export function chapterReaderRequest(chapter) {
+  const cur = current.value;
+  if (cur && cur.group && cur.read_from) {  // source de lecture choisie pour le groupe, si elle propose ce chapitre
+    const chosen = readOptions(chapter).find(o => o.url === cur.read_from);
+    if (chosen) return chosen;
+  }
   const state = stateOf(chapter);
   if (state.book) return { kind: 'book', name: state.book, chapter, url: state.owner_url };
   if (state.state === 'telecharge' || state.state === 'incertain') {
