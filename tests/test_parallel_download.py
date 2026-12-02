@@ -114,7 +114,7 @@ class HostPacing(unittest.TestCase):
                 starts.append((url, time.monotonic()))
 
         t0 = time.monotonic()
-        threads = [threading.Thread(target=go, args=('https://a.example/%d' % i,)) for i in range(4)]
+        threads = [threading.Thread(target=go, args=(f'https://a.example/{i}',)) for i in range(4)]
         threads.append(threading.Thread(target=go, args=('https://b.example/x',)))
         [t.start() for t in threads]
         [t.join() for t in threads]
