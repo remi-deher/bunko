@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { activeJobs, libRows, pending } from '../../state/app.js';
+import { activeJobs, pending } from '../../state/app.js';
 import { navigate, route } from '../../state/router.js';
 import { authEnabled, logout } from '../../state/session.js';
 import { cycleTheme, theme, THEME_LABEL } from '../../state/theme.js';
 import { Icon } from '../ui/Icon.jsx';
-import { LINKS, sectionOf } from './Sidebar.jsx';
 import './Topbar.css';
 
-const TITLES = Object.fromEntries(LINKS.map(l => [l.page, l.label]));
-
-/** Barre haute commune : fil d’Ariane (retour sur mobile), recherche globale, téléchargements en cours, menu du compte. */
+/** Barre haute commune : retour sur mobile, recherche globale, téléchargements en cours, menu du compte. */
 export function Topbar() {
   const { page } = route.value, onSeries = page === 'serie' || page === 'groupe', jobs = activeJobs.value;
   const [q, setQ] = useState(''), [menu, setMenu] = useState(false), menuRef = useRef(null);
@@ -27,17 +24,9 @@ export function Topbar() {
     const v = q.trim(); if (!v) return;
     pending.search = v; setQ(''); navigate('#/decouvrir');
   };
-  const section = sectionOf(page), { param } = route.value;
-  const row = onSeries ? libRows.value.find(r => page === 'groupe' ? r.group_id === param : r.url === param) : null;
-  const seriesTitle = row && (page === 'groupe' ? row.group_title : row.title);
   return (
     <header class="topbar">
       {onSeries && <a class="topbar__back" href="#/bibliotheque" aria-label="Retour à la bibliothèque"><Icon name="back" size={20} /></a>}
-      <nav class="topbar__crumb" aria-label="Fil d’Ariane">
-        {onSeries
-          ? <><a class="topbar__crumb-link" href="#/bibliotheque">Bibliothèque</a><span class="topbar__sep" aria-hidden="true">/</span><span class="topbar__cur" aria-current="page">{seriesTitle || 'Fiche'}</span></>
-          : <span class="topbar__cur" aria-current="page">{TITLES[section]}</span>}
-      </nav>
       {page !== 'decouvrir' && (
         <form class="topbar__search" role="search" onSubmit={submit}>
           <Icon name="search" size={16} class="topbar__search-icon" />
