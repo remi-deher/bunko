@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Input, StatusText } from '../../components/ui/index.js';
-import { api, post } from '../../lib/api.js';
+import { api, latestRequest, post, withQuery } from '../../lib/api.js';
 import { pathCrumbs } from '../../lib/logic.js';
 import './FolderPicker.css';
 
@@ -10,20 +10,18 @@ import './FolderPicker.css';
  */
 export function FolderPicker({ open, start = '/', onPick, onClose }) {
   const [here, setHere] = useState(null), [status, setStatus] = useState(''), [creating, setCreating] = useState(false), [name, setName] = useState('');
-  const ctrlRef = useRef(null);
+  const requests = useRef(latestRequest()).current;
 
   async function load(path, first) {
-    ctrlRef.current?.abort();
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    ctrlRef.current = ctrl;
+    const signal = requests.next();
     setStatus('Chargement…');
     try {
-      const d = await api('/api/libraries/browse' + (path ? '?' + new URLSearchParams({ path }) : ''), ctrl ? { signal: ctrl.signal } : undefined);
-      if (ctrlRef.current !== ctrl) return;
+      const d = await api(withQuery('/api/libraries/browse', { path: path || undefined }), { signal });
+      if (!requests.isCurrent(signal)) return;
       if (!d.path && d.entries.length === 1) return load(d.entries[0].path);  // une seule racine : on l'ouvre
       show(d);
     } catch (err) {
-      if (err?.name === 'AbortError' || ctrlRef.current !== ctrl) return;
+      if (err?.name === 'AbortError' || !requests.isCurrent(signal)) return;
       if (path && first) return load(null);  // chemin de départ inutilisable : on repart de la racine
       setStatus(err.message);
     }
@@ -34,7 +32,7 @@ export function FolderPicker({ open, start = '/', onPick, onClose }) {
   }
   useEffect(() => {
     if (open) { setHere(null); load(start, true); }
-    return () => { ctrlRef.current?.abort(); ctrlRef.current = null; };
+    return () => requests.cancel();
   }, [open]);
 
   async function mkdir(e) {

@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from bunko import image_fetch, sources
 from bunko.browser import worker
-from bunko.services import covers, search
+from bunko.services import covers
+from bunko.browser import pool
 from bunko.sources.contracts import BrowserImageSource
 
 URL = 'https://epsilonsoft.to/storage/series/covers/qmypLMWEjXCj-s.webp?v=1787421208'
@@ -145,8 +146,10 @@ class ServerSide(unittest.TestCase):
             image_fetch.fetch_image(URL)
         self.assertIn('navigateur', str(ctx.exception))
 
-    def test_the_search_service_installs_the_browser_fetcher(self):
-        self.assertIs(image_fetch.browser_fetcher, search.fetch_browser_image)
+    def test_images_go_to_the_persistent_browser_pool_by_default(self):
+        with patch.object(pool, 'fetch_image', return_value=IMAGE) as fetch:
+            self.assertEqual(image_fetch.browser_fetcher('epsilonsoft', URL, 1000), IMAGE)
+        fetch.assert_called_once_with('epsilonsoft', URL, 1000)
 
     def test_the_worker_writes_the_file_and_it_is_removed_afterwards(self):
         written = []
@@ -160,8 +163,8 @@ class ServerSide(unittest.TestCase):
                 return [{'bytes': len(IMAGE)}]
 
         fake = FakeWorker()
-        with patch.dict(search.WORKERS, {'epsilonsoft': fake}):
-            self.assertEqual(search.fetch_browser_image('epsilonsoft', URL, 1000), IMAGE)
+        with patch.dict(pool.WORKERS, {'epsilonsoft': fake}):
+            self.assertEqual(pool.fetch_image('epsilonsoft', URL, 1000), IMAGE)
         self.assertEqual(fake.cmd, 'image')
         self.assertFalse(Path(written[0]).exists(), 'le fichier temporaire est supprimé')
 
@@ -170,10 +173,10 @@ class ServerSide(unittest.TestCase):
             def call(self, cmd, q, timeout=0):
                 Path(json.loads(q)['path']).write_bytes(b'x' * 100)
 
-        with patch.dict(search.WORKERS, {'epsilonsoft': Big()}), self.assertRaises(RuntimeError):
-            search.fetch_browser_image('epsilonsoft', URL, 10)
-        with patch.dict(search.WORKERS, {}, clear=True), self.assertRaises(RuntimeError):
-            search.fetch_browser_image('epsilonsoft', URL, 10)
+        with patch.dict(pool.WORKERS, {'epsilonsoft': Big()}), self.assertRaises(RuntimeError):
+            pool.fetch_image('epsilonsoft', URL, 10)
+        with patch.dict(pool.WORKERS, {}, clear=True), self.assertRaises(RuntimeError):
+            pool.fetch_image('epsilonsoft', URL, 10)
 
     def test_the_cover_proxy_serves_epsilonsoft_covers_through_the_browser(self):
         import io

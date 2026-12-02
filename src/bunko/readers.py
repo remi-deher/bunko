@@ -1,20 +1,17 @@
 """Stratégies de lecture des planches déjà accessibles dans une session de navigateur."""
 
 import json
-import time
 
 from bunko.download.pages import save_pages
+from bunko.waiting import poll_until
 
 
 def wait_for_canvas_group(browser, timeout=20):
-    deadline = time.monotonic() + timeout
-    while True:
+    def single_group():
         groups = browser.closed_canvas_groups()
-        if len(groups) == 1 and groups[0]:
-            return groups[0]
-        if time.monotonic() >= deadline:
-            raise RuntimeError('images du lecteur introuvables ou structure ambiguë')
-        time.sleep(1)
+        return groups[0] if len(groups) == 1 and groups[0] else None
+
+    return poll_until(single_group, timeout, 'images du lecteur introuvables ou structure ambiguë', interval=1)
 
 
 def save_canvas_pages(browser, folder, nodes, viewport_height=2400, progress=None):
@@ -36,26 +33,21 @@ def save_decoded_images(folder, images, progress=None):
 def dom_image_urls(browser, selector, timeout=20):
     """Lit les URL HTTP de balises img en ordre DOM, pour un lecteur à liste fixe."""
     collection = f'document.querySelectorAll({json.dumps(selector)})'
-    deadline = time.monotonic() + timeout
-    while not (count := browser.evaluate(f'return {collection}.length')):
-        if time.monotonic() >= deadline:
-            raise RuntimeError('aucune planche trouvée dans le lecteur')
-        time.sleep(0.2)
+    count = poll_until(lambda: browser.evaluate(f'return {collection}.length'), timeout, 'aucune planche trouvée dans le lecteur')
     urls = []
     for index in range(count):
         element = f'{collection}[{index}]'
         browser.evaluate(f'{element}.scrollIntoView({{block:"center"}})')
-        deadline = time.monotonic() + timeout
-        while True:
-            url = browser.evaluate(f'const img = {element}; return img?.complete && img.naturalWidth && img.currentSrc')
-            if url:
-                if not url.startswith(('https://', 'http://')):
-                    raise RuntimeError(f'page {index + 1} : image sans adresse HTTP')
-                urls.append(url)
-                break
-            if time.monotonic() >= deadline:
-                raise RuntimeError(f'page {index + 1} : image non chargée')
-            time.sleep(0.2)
+        url = poll_until(
+            lambda element=element: browser.evaluate(
+                f'const img = {element}; return img?.complete && img.naturalWidth && img.currentSrc'
+            ),
+            timeout,
+            f'page {index + 1} : image non chargée',
+        )
+        if not url.startswith(('https://', 'http://')):
+            raise RuntimeError(f'page {index + 1} : image sans adresse HTTP')
+        urls.append(url)
     if browser.evaluate(f'return {collection}.length') != count:
         raise RuntimeError('le nombre de planches a changé pendant la lecture')
     return urls

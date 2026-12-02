@@ -6,14 +6,14 @@ import re
 import time
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 from urllib.parse import urlencode
 
 from bunko import http
+from bunko.waiting import CANCELLED
 
 from . import register
-from .base import Source, safe_cover
-from .contracts import DiscoveryMap, ProgressCallback, SearchHit, SeriesMeta, empty_meta
+from .base import Source, safe_cover, squash
+from .contracts import DiscoveryMap, ProgressCallback, SearchHit, SeriesMeta, StopCallback, empty_meta
 
 SITE = 'https://mangadex.org'
 API = 'https://api.mangadex.org'
@@ -53,7 +53,7 @@ def pick_title(attributes: dict) -> str:
         next(iter(alternatives.values()), None),
     ):
         if candidate:
-            return ' '.join(candidate.split())[:200]
+            return squash(candidate)[:200]
     return ''
 
 
@@ -106,7 +106,6 @@ class MangaDex(Source):
     url_hint = 'mangadex.org/title/...'
     slug_prefix = 'mangadex:'
     order = 2
-    can_preview = True
 
     def parse_url(self, parsed):
         match = re.fullmatch(rf'/title/({UUID})(?:/[^/]*)?/?', parsed.path, re.I)
@@ -138,11 +137,7 @@ class MangaDex(Source):
             title = pick_title(manga.get('attributes') or {})
             if not title or not re.fullmatch(UUID, manga.get('id', ''), re.I) or not has_chapters(manga['id'].lower()):
                 continue
-            hit: SearchHit = {'url': f'{SITE}/title/{manga["id"].lower()}', 'title': title[:120], 'source': self.name}
-            cover = safe_cover(cover_url(manga), SITE)
-            if cover:
-                hit['cover'] = cover
-            hits.append(hit)
+            hits.append(self.hit(f'{SITE}/title/{manga["id"].lower()}', title, cover_url(manga), cover_base=SITE))
         return hits
 
     def meta(self, url: str) -> SeriesMeta:
@@ -152,12 +147,20 @@ class MangaDex(Source):
         except Exception:
             return empty_meta()
 
-    def discover(self, series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
+    def discover(
+        self,
+        series_url: str,
+        pause: float = 0,
+        progress: ProgressCallback | None = None,
+        stop: StopCallback | None = None,
+    ) -> DiscoveryMap:
         manga_id = self._manga_id(series_url)
         best: dict[Decimal, tuple[int, str]] = {}  # numéro -> (pages, id) ; en cas de doublon, la version la plus complète
         offset = 0
         now = datetime.now(UTC)
         while True:
+            if stop and stop():
+                raise RuntimeError(CANCELLED)
             data = api_json(
                 f'/manga/{manga_id}/feed',
                 [
@@ -187,33 +190,18 @@ class MangaDex(Source):
             raise RuntimeError('aucun chapitre français hébergé par MangaDex pour cette série')
         return {number: f'{SITE}/chapter/{chapter_id}' for number, (_, chapter_id) in best.items()}
 
-    def preview_images(self, page: str) -> list[str]:
+    def chapter_images(self, page: str, pause: float = 0) -> list[str]:
+        """Planches d'un chapitre hébergé par MangaDex : adresses du nœud MD@Home que l'API `at-home` attribue au chapitre."""
         match = re.fullmatch(rf'{re.escape(SITE)}/chapter/({UUID})/?', page, re.I)
         if not match:
             raise RuntimeError('adresse de chapitre MangaDex invalide')
         data = api_json(f'/at-home/server/{match.group(1).lower()}')
+        time.sleep(max(pause, API_PAUSE))  # l'API limite le nombre de requêtes par seconde
         chapter = data.get('chapter') or {}
         base, digest, files = data.get('baseUrl'), chapter.get('hash'), chapter.get('data') or []
         if not (base and digest and files):
             return []
         return [f'{base.rstrip("/")}/data/{digest}/{name}' for name in files]
-
-    def download_chapter(
-        self,
-        label: str,
-        page: str,
-        root: Path,
-        pause: float,
-        ignore_error: bool = False,
-        progress: ProgressCallback | None = None,
-    ) -> tuple[list[Path], int]:
-        from bunko.download.chapters import download_image_urls
-
-        urls = self.preview_images(page)
-        time.sleep(max(pause, API_PAUSE))
-        if not urls:
-            raise RuntimeError('aucune image renvoyée par MangaDex pour ce chapitre')
-        return download_image_urls(root / label, urls, page, pause, ignore_error, progress)
 
 
 register(MangaDex())

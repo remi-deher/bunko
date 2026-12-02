@@ -19,12 +19,13 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from bunko.config import DATA
+from bunko.config import DATA, env
+from bunko.waiting import poll_until
 
 
 def find_chrome() -> str:
     """Navigateur à piloter : `BUNKO_CHROME`, sinon Chromium ou Chrome présent dans le PATH."""
-    configured = os.environ.get('BUNKO_CHROME')
+    configured = env('BUNKO_CHROME')
     if configured:
         return configured
     for name in ('chromium', 'google-chrome-stable', 'google-chrome', 'chromium-browser'):
@@ -39,7 +40,7 @@ SOFTWARE_GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsaf
 
 def use_software_gl() -> bool:
     """WebGL logiciel : forcé par `BUNKO_SOFTWARE_GL=1`, désactivé par `0`, sinon seulement sans `/dev/dri`."""
-    flag = os.environ.get('BUNKO_SOFTWARE_GL')
+    flag = env('BUNKO_SOFTWARE_GL')
     if flag == '1':
         return True
     if flag == '0':
@@ -53,7 +54,7 @@ def chrome_arguments() -> list[str]:
     args = ['--ozone-platform=wayland']
     if use_software_gl():
         args += SOFTWARE_GL_ARGS
-    return args + shlex.split(os.environ.get('BUNKO_CHROME_ARGS', ''))
+    return args + shlex.split(env('BUNKO_CHROME_ARGS') or '')
 
 
 def _use_wayland_display() -> None:
@@ -201,7 +202,7 @@ def acquire_profile(source_id: str | None = None):
     dossier : le second navigateur de la même source prend un profil temporaire. Deux sources tournent en
     parallèle, chacune avec le sien. Sans identifiant, le dossier racine est utilisé.
     `BUNKO_BROWSER_PROFILE` change la racine, `off` désactive la persistance."""
-    setting = os.environ.get('BUNKO_BROWSER_PROFILE', '').strip()
+    setting = (env('BUNKO_BROWSER_PROFILE') or '').strip()
     if setting.lower() in ('off', 'none', '0'):
         return None, None
     root = Path(setting) if setting else DATA / 'browser-profile'
@@ -237,7 +238,7 @@ class BrowserSession:
         if not shutil.which('weston'):
             raise RuntimeError('Weston est nécessaire pour le navigateur hors écran')
         chrome = find_chrome()
-        if venv := os.environ.get('MANGA_BOTA_VENV'):
+        if venv := env('MANGA_BOTA_VENV'):
             for path in (Path(venv) / 'lib').glob('python*/site-packages'):
                 site.addsitedir(str(path))
         try:
@@ -268,14 +269,13 @@ class BrowserSession:
                 stderr=self.log,
                 env={**os.environ, 'XDG_RUNTIME_DIR': runtime},
             )
-            for _ in range(100):
+
+            def weston_ready() -> bool:
                 if self.weston.poll() is not None:
                     raise RuntimeError('Weston hors écran a quitté')
-                if (Path(runtime) / self.socket).exists():
-                    break
-                time.sleep(0.1)
-            else:
-                raise RuntimeError('Weston hors écran ne répond pas')
+                return (Path(runtime) / self.socket).exists()
+
+            poll_until(weston_ready, 10, 'Weston hors écran ne répond pas', interval=0.1)
             old_wayland, old_display = os.environ.get('WAYLAND_DISPLAY'), os.environ.pop('DISPLAY', None)
             old_runtime = os.environ.get('XDG_RUNTIME_DIR')
             os.environ['XDG_RUNTIME_DIR'] = runtime

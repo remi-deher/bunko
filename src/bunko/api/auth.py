@@ -1,6 +1,5 @@
 """Authentification : connexion, déconnexion, état de session, en-têtes de sécurité et garde CSRF."""
 
-import os
 from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Request, Response
@@ -8,8 +7,9 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from bunko.auth import COOKIE_NAME, MIN_PASSWORD_LENGTH, AuthConfig
+from bunko.config import env_flag
 from bunko.contracts import AckOut, AuthSessionOut, LoginIn, PasswordChangeIn, SetupIn
-from bunko.errors import ConflictError, InvalidInputError
+from bunko.errors import ConflictError, CooldownError, InvalidInputError
 
 router = APIRouter(prefix='/api/auth', tags=['auth'])
 
@@ -32,11 +32,18 @@ def _config(request: Request) -> AuthConfig:
 
 
 def _client_key(request: Request) -> str:
-    if os.environ.get('BUNKO_TRUST_PROXY', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+    if env_flag('BUNKO_TRUST_PROXY'):
         forwarded = request.headers.get('x-forwarded-for', '').split(',')[0].strip()
         if forwarded:
             return forwarded
     return request.client.host if request.client else 'inconnu'
+
+
+def _check_throttle(auth: AuthConfig, key: str) -> None:
+    """Refuse (429, `Retry-After`) tant que cette adresse a trop d'essais de mot de passe récents."""
+    wait = auth.throttle.retry_after(key)
+    if wait:
+        raise CooldownError(f'Trop d’essais. Réessayez dans {wait} s.', retry_after=wait)
 
 
 def _open_session(auth: AuthConfig, request: Request, response: Response) -> None:
@@ -77,11 +84,7 @@ def change_password(body: PasswordChangeIn, request: Request, response: Response
     """Change le mot de passe : toutes les autres sessions sont fermées, celle-ci est renouvelée."""
     auth = _config(request)
     key = _client_key(request)
-    wait = auth.throttle.retry_after(key)
-    if wait:
-        return JSONResponse(
-            {'detail': f'Trop d’essais. Réessayez dans {wait} s.'}, status_code=429, headers={'Retry-After': str(wait)}
-        )
+    _check_throttle(auth, key)
     verified = False
     if auth.enabled and auth.source == 'file':
         if not auth.check_password(body.current):
@@ -98,11 +101,7 @@ def change_password(body: PasswordChangeIn, request: Request, response: Response
 def login(body: LoginIn, request: Request, response: Response):
     auth = _config(request)
     key = _client_key(request)
-    wait = auth.throttle.retry_after(key)
-    if wait:
-        return JSONResponse(
-            {'detail': f'Trop d’essais. Réessayez dans {wait} s.'}, status_code=429, headers={'Retry-After': str(wait)}
-        )
+    _check_throttle(auth, key)
     if auth.setup_required:
         raise ConflictError('Aucun mot de passe n’est encore défini : terminez la configuration initiale.')
     if auth.enabled and not auth.check_password(body.password):

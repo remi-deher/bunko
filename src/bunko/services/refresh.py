@@ -8,11 +8,14 @@ from collections.abc import Callable
 from typing import Any
 
 from bunko import sources
+from bunko.browser import pool
+from bunko.browser.commands import WorkerCommand
 from bunko.contracts import EventType, RefreshPhase, RefreshStatus
 from bunko.errors import ConflictError, CooldownError, NotFoundError
 from bunko.events import bus
 from bunko.processes import run_json_worker, stop_proc
 from bunko.services import libraries
+from bunko.services import library as library_service
 from bunko.services import lookup as lookup_service
 from bunko.services.library import canon, is_registered, save_series
 
@@ -68,12 +71,7 @@ def _persistent_browser(url: str) -> Any:
     """Navigateur déjà chaud de la source, ou None (script de test, source HTTP)."""
     if lookup_service.has_custom_lookup():
         return None
-    source = sources.for_url(url)
-    if source is None or not source.needs_browser:
-        return None
-    from bunko.services.search import WORKERS
-
-    return WORKERS.get(source.id)
+    return pool.worker_for_url(url)
 
 
 def run_refresh(st: dict[str, Any]) -> None:
@@ -102,7 +100,7 @@ def run_refresh(st: dict[str, Any]) -> None:
             # Même Chrome que la recherche : le cookie Cloudflare est déjà là, pas de second navigateur.
             with rlock:
                 st['worker'] = worker
-            rows = worker.call('chapters', url, timeout=TOTAL_TIMEOUT, on_progress=on_progress)
+            rows = worker.call(WorkerCommand.CHAPTERS, url, timeout=TOTAL_TIMEOUT, on_progress=on_progress)
             with rlock:
                 if st['cancelled']:
                     return
@@ -177,7 +175,7 @@ def start_refresh(raw_url: str, title: str | None, library_id: int | None = None
             raise ConflictError('Une actualisation est déjà en cours ; annulez-la ou attendez sa fin.')
         wait = cooldown(url)
         if wait:
-            raise CooldownError(f'Plusieurs essais ont échoué : patientez {wait} secondes avant de réessayer.')
+            raise CooldownError(f'Plusieurs essais ont échoué : patientez {wait} secondes avant de réessayer.', retry_after=wait)
         rid = max(REFRESH, default=0) + 1
         st = REFRESH[rid] = {
             'id': rid,
@@ -212,26 +210,36 @@ def refresh_state(rid: int) -> dict[str, Any]:
 
 
 def cancel_refresh(rid: int) -> dict[str, Any]:
-    cancelled_now = False
     with rlock:
         st = _get(rid)
-        proc = None
-        worker = None
-        if st['status'] == RefreshStatus.RUNNING:
-            st['cancelled'] = True
-            st['status'] = RefreshStatus.CANCELLED
-            st['ended'] = time.time()
-            proc = st['proc']
-            worker = st.get('worker')
-            cancelled_now = True
+        stoppers = _mark_cancelled(st)
         view = refresh_view(st)
+    _stop(stoppers)
+    if stoppers is not None:
+        bus.publish(EventType.REFRESH_UPDATED, view)
+    return view
+
+
+def _mark_cancelled(st: dict[str, Any]) -> tuple[Any, Any] | None:
+    """Marque une actualisation en cours comme annulée (sous `rlock`) ; renvoie (processus, worker) à arrêter, ou None si
+    elle était déjà terminée."""
+    if st['status'] != RefreshStatus.RUNNING:
+        return None
+    st['cancelled'] = True
+    st['status'] = RefreshStatus.CANCELLED
+    st['ended'] = time.time()
+    return st['proc'], st.get('worker')
+
+
+def _stop(stoppers: tuple[Any, Any] | None) -> None:
+    """Arrête, hors du verrou, ce que `_mark_cancelled` a renvoyé."""
+    if stoppers is None:
+        return
+    proc, worker = stoppers
     if worker is not None:
         worker.cancel()
     if proc:
         stop_proc(proc)
-    if cancelled_now:
-        bus.publish(EventType.REFRESH_UPDATED, view)
-    return view
 
 
 def is_refreshing(url: str) -> bool:
@@ -243,18 +251,20 @@ def is_refreshing(url: str) -> bool:
 def stop_all() -> None:
     """Arrête toute actualisation en cours lors de l'extinction du serveur."""
     with rlock:
-        procs = []
-        workers = []
-        for st in REFRESH.values():
-            if st['status'] == RefreshStatus.RUNNING:
-                st['cancelled'] = True
-                st['status'] = RefreshStatus.CANCELLED
-                st['ended'] = time.time()
-                if st['proc']:
-                    procs.append(st['proc'])
-                if st.get('worker') is not None:
-                    workers.append(st['worker'])
-    for worker in workers:
-        worker.cancel()
-    for proc in procs:
-        stop_proc(proc)
+        stoppers = [_mark_cancelled(st) for st in REFRESH.values()]
+    for s in stoppers:
+        _stop(s)
+
+
+def _refuse_if_refreshing(url: str) -> None:
+    if is_refreshing(url):
+        raise ConflictError('Une actualisation est en cours pour cette série ; annulez-la d’abord.')
+
+
+def _forget(url: str, _delete_files: bool) -> None:
+    with rlock:
+        FAILS.pop(url, None)
+
+
+library_service.removal_checks.append(_refuse_if_refreshing)
+library_service.series_removing.append(_forget)

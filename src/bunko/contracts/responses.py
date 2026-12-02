@@ -16,6 +16,7 @@ from bunko.contracts.enums import (
     RefreshPhase,
     RefreshStatus,
 )
+from bunko.contracts.limits import FOLLOW_MAX_CHAPTERS, PASSWORD_LENGTH
 
 
 # --- Réponses génériques et erreurs ------------------------------------------
@@ -32,7 +33,7 @@ class AuthSessionOut(BaseModel):
     authenticated: bool
     setup_required: bool = False  # aucun mot de passe : l'assistant de premier lancement doit s'ouvrir
     password_source: Literal['env', 'file', 'none'] | None = None  # None quand l'authentification est désactivée
-    min_length: int = 8
+    min_length: int = PASSWORD_LENGTH.min
 
 
 class IdOut(BaseModel):
@@ -122,7 +123,9 @@ class GroupChapterStateOut(ChapterStateOut):
 
 
 # --- Séries, groupes et actualisation ----------------------------------------
-class SeriesSummaryOut(BaseModel):
+class _SeriesOut(BaseModel):
+    """Champs communs à la liste des séries et à la fiche d'une série."""
+
     url: str
     slug: str
     title: str
@@ -138,6 +141,9 @@ class SeriesSummaryOut(BaseModel):
     source: str
     book_count: int
     book_size: int
+
+
+class SeriesSummaryOut(_SeriesOut):
     group_title: str | None = None
     group_preferred: str | None = None
 
@@ -150,23 +156,8 @@ class SeriesSummaryOut(BaseModel):
         return data
 
 
-class SeriesDetailOut(BaseModel):
-    url: str
-    slug: str
-    title: str
-    chapters: list[str]
-    updated: float
-    cover: str | None = None
-    group_id: int | None = None
-    library_id: int | None = None
-    follow: bool = False
-    auto_download: bool = False
-    last_check: float | None = None
-    last_new: float | None = None
-    source: str
+class SeriesDetailOut(_SeriesOut):
     urls: dict[str, str] = Field(default_factory=dict)
-    book_count: int
-    book_size: int
     books: list[BookOut]
     states: dict[str, ChapterStateOut]
 
@@ -265,6 +256,14 @@ class GroupJobsCreatedOut(JobCreatedOut):
     skipped: list[SkippedChapterOut]
 
 
+class GroupPlanOut(BaseModel):
+    """Chapitres par fiche (`plan`, dans l'ordre `order` : préférée puis replis) et chapitres ignorés, avec la raison."""
+
+    plan: dict[str, list[str]]
+    order: list[str]
+    skipped: list[SkippedChapterOut]
+
+
 class JobStatusOut(BaseModel):
     status: JobStatus
 
@@ -326,7 +325,7 @@ class FollowSettingsOut(BaseModel):
     enabled: bool
     interval_hours: float
     quiet: str = ''
-    max_chapters: int = 20
+    max_chapters: int = FOLLOW_MAX_CHAPTERS.default
 
 
 class FollowedSeriesOut(BaseModel):

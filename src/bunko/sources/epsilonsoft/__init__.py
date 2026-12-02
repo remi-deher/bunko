@@ -4,13 +4,14 @@ import base64
 import json
 import re
 import time
-from decimal import Decimal
-from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from bunko.http import AccessDenied, FetchError, RemoteNotFound
 from bunko.sources import register
-from bunko.sources.base import Source, safe_cover
+from bunko.sources.base import Source, safe_cover, squash
+from bunko.sources.contracts import empty_meta
+from bunko.waiting import poll_until
 
 BASE = 'https://epsilonsoft.to'
 
@@ -55,74 +56,6 @@ return {
 """
 
 
-class InertiaPage(HTMLParser):
-    """Données JSON placées dans l'attribut data-page de l'application."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.data = None
-
-    def handle_starttag(self, tag, attrs):
-        import json
-
-        attrs = dict(attrs)
-        if attrs.get('id') == 'app' and attrs.get('data-page'):
-            try:
-                self.data = json.loads(attrs['data-page'])
-            except (ValueError, TypeError) as exc:
-                raise RuntimeError('données de la page EpsilonSoft invalides') from exc
-
-
-def epsilon_data(content):
-    reader = InertiaPage()
-    reader.feed(content.decode('utf-8', errors='replace'))
-    if not isinstance(reader.data, dict):
-        raise RuntimeError('données EpsilonSoft introuvables : page protégée ou structure modifiée')
-    return reader.data
-
-
-def epsilon_images(content):
-    props = epsilon_data(content).get('props', {})
-    data = props.get('data', {}) if isinstance(props, dict) else {}
-    urls = data.get('signed_urls') if isinstance(data, dict) else None
-    if not isinstance(urls, list) or not urls:
-        raise RuntimeError(
-            'EpsilonSoft charge désormais les images dans son lecteur ; cette version du script ne peut pas encore les récupérer'
-        )
-    if any(not isinstance(url, str) or urlparse(url).scheme != 'https' or not urlparse(url).hostname for url in urls):
-        raise RuntimeError('adresse d’image EpsilonSoft invalide')
-    if len(set(urls)) != len(urls):
-        raise RuntimeError('liste EpsilonSoft ambiguë : adresses d’images dupliquées')
-    return urls
-
-
-def epsilon_chapters(content, series_url):
-    props = epsilon_data(content).get('props', {})
-    series = props.get('serie', {}) if isinstance(props, dict) else {}
-    chapters = series.get('chapters') if isinstance(series, dict) else None
-    if not isinstance(chapters, list):
-        raise RuntimeError(
-            'EpsilonSoft charge désormais les chapitres depuis son interface ; cette version du script ne peut pas encore les récupérer'
-        )
-    result = {}
-    for chapter in chapters:
-        if not isinstance(chapter, dict):
-            raise RuntimeError('données de chapitre EpsilonSoft invalides')
-        slug = chapter.get('slug')
-        title = str(chapter.get('title') or '')
-        match = re.search(r'(?:chapitre|chapter)\s*[-:]?\s*(\d+(?:[.,]\d+)?)', title, re.I)
-        if not match and isinstance(slug, str):
-            match = re.search(r'(?:chapitre|chapter)-(\d+(?:[.-]\d+)?)(?:$|[^0-9.-])', slug, re.I)
-        if not match or not isinstance(slug, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', slug):
-            raise RuntimeError(f'chapitre EpsilonSoft non reconnu : {title or "sans titre"}')
-        number = Decimal(match.group(1).replace(',', '.').replace('-', '.'))
-        url = series_url.rstrip('/') + '/chapter/' + slug
-        if number in result and result[number] != url:
-            raise RuntimeError(f'plusieurs chapitres EpsilonSoft portent le numéro {number}')
-        result[number] = url
-    return result
-
-
 def _session():
     from bunko.sources.epsilonsoft.session import session
 
@@ -139,7 +72,6 @@ class EpsilonSoft(Source):
     order = 1
     needs_browser = True
     failure_cooldown = True
-    can_preview = True  # par capture dans le navigateur (voir `preview_capture`), pas par adresses d'images
 
     def parse_url(self, parsed):
         match = re.fullmatch(r'/serie/([a-zA-Z0-9-]+)/?', parsed.path)
@@ -191,16 +123,11 @@ class EpsilonSoft(Source):
                     if target.scheme != 'https' or target.netloc not in self.hosts:
                         continue
                     parsed = self.parse_url(target)
-                    title = ' '.join(link['title'].split())
+                    title = squash(link['title'])
                     if parsed and title:
                         canonical, _ = parsed
-                        hit = {'url': canonical, 'title': title[:120], 'source': self.name}
-                        cover = safe_cover(link.get('cover'), canonical)
-                        if cover:
-                            hit['cover'] = cover
-                        if str(link.get('chapters') or '').isdigit():
-                            hit['chapters'] = int(link['chapters'])
-                        results.setdefault(canonical, hit)
+                        count = int(link['chapters']) if str(link.get('chapters') or '').isdigit() else None
+                        results.setdefault(canonical, self.hit(canonical, title, link.get('cover'), chapters=count))
                 if results or state.get('empty'):
                     return list(results.values())
             if time.monotonic() >= end:
@@ -229,7 +156,7 @@ class EpsilonSoft(Source):
                 'title': None,
             }
         except Exception:
-            return {'cover': None, 'title': None}
+            return empty_meta()
 
     def discover(self, series_url, pause=0, progress=None, stop=None):
         try:
@@ -244,14 +171,12 @@ class EpsilonSoft(Source):
             raise RuntimeError(f'lecture EpsilonSoft impossible : {exc}') from exc
 
     def preview_capture(self, page, folder):
-        """Enregistre les planches du chapitre (fichiers déchiffrés) dans `folder` pour l'aperçu ; renvoie leur nombre."""
+        """Aperçu par capture (`CapturePreviewSource`) : le site ne donne pas d'adresses d'images lisibles. Enregistre les
+        planches du chapitre (fichiers déchiffrés) dans `folder` ; renvoie leur nombre."""
         try:
             return len(_session().capture(page, Path(folder)))
         except Exception as exc:
             raise RuntimeError(f'aperçu EpsilonSoft impossible : {exc}') from exc
-
-    def chapter_image_urls(self, page, content):
-        return epsilon_images(content)
 
     def browser_image(self, url, max_bytes, timeout=20):
         """Octets d'une image du site (couverture), lus par une page d'EpsilonSoft dans le navigateur : Cloudflare refuse le
@@ -262,18 +187,18 @@ class EpsilonSoft(Source):
         if browser.evaluate('return location.origin') != BASE:
             self.warm()  # le `fetch` doit partir d'une page du site (même origine, cookie de la vérification)
         browser.evaluate(IMAGE_START % {'url': json.dumps(url), 'max': max_bytes})
-        end = time.monotonic() + timeout
-        while True:
-            result = browser.evaluate(IMAGE_READ % {'url': json.dumps(url)})
-            if result:
-                break
-            if time.monotonic() >= end:
-                raise RuntimeError('l’image EpsilonSoft n’est pas arrivée à temps')
-            time.sleep(0.05)
+        result = poll_until(
+            lambda: browser.evaluate(IMAGE_READ % {'url': json.dumps(url)}),
+            timeout,
+            'l’image EpsilonSoft n’est pas arrivée à temps',
+            interval=0.05,
+        )
         if result.get('error'):
             raise RuntimeError(f'image EpsilonSoft illisible : {result["error"]}')
-        if result.get('status') != 200:
-            raise RuntimeError(f'image EpsilonSoft refusée (HTTP {result.get("status")})')
+        status = result.get('status')
+        if status != 200:
+            error = AccessDenied if status == 403 else RemoteNotFound if status == 404 else FetchError
+            raise error(f'image EpsilonSoft refusée (HTTP {status})')
         if result.get('size', 0) > max_bytes:
             raise RuntimeError('image EpsilonSoft trop volumineuse')
         return base64.b64decode(result.get('b64', ''))

@@ -19,11 +19,11 @@ def import_legacy_file(path: Path) -> tuple[int, int]:
         raise InvalidInputError('Fichier invalide : un dictionnaire {série: suivi} est attendu.')
     db.init()
     with connect() as c:
-        before = c.execute('SELECT COUNT(*) FROM series').fetchone()[0]
+        before = db.count_series(c)
         for slug, entry in blob.items():
             if isinstance(entry, dict) and entry.get('url'):
                 db.add_series_stub(c, entry['url'], slug, slug_title(slug))
         db.import_tracking_blob(c, blob, replace=False)
-        after = c.execute('SELECT COUNT(*) FROM series').fetchone()[0]
-        chapters = c.execute('SELECT COUNT(*) FROM tracked_chapters').fetchone()[0]
+        after = db.count_series(c)
+        chapters = db.count_tracked_chapters(c)
     return after - before, chapters

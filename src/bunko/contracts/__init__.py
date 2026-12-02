@@ -2,7 +2,6 @@
 
 from bunko.contracts.enums import (
     ACTIVE_JOB_STATUSES,
-    ALLOWED_SETTINGS,
     CHAPTER_STATE_RANK,
     RETRYABLE_JOB_STATUSES,
     BookKind,
@@ -21,6 +20,7 @@ from bunko.contracts.requests import (
     FollowIn,
     FollowSettingsIn,
     GroupIn,
+    GroupPlanIn,
     JobIn,
     LibraryIn,
     LibraryPatchIn,
@@ -59,6 +59,7 @@ from bunko.contracts.responses import (
     GroupDetailOut,
     GroupJobsCreatedOut,
     GroupMemberOut,
+    GroupPlanOut,
     IdOut,
     JobCreatedOut,
     JobOut,
@@ -84,6 +85,7 @@ from bunko.contracts.responses import (
     StateImportOut,
     StateOut,
 )
+from bunko.contracts.settings import ALLOWED_SETTINGS
 
 __all__ = [
     'AuthSessionOut',
@@ -112,6 +114,8 @@ __all__ = [
     'GroupChapterStateOut',
     'GroupDetailOut',
     'GroupIn',
+    'GroupPlanIn',
+    'GroupPlanOut',
     'GroupJobsCreatedOut',
     'GroupMemberOut',
     'Grouping',

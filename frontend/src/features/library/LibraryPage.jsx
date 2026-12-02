@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, Rail, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
-import { on } from '../../lib/bus.js';
+import { applyFilter, filterCounts } from '../../lib/logic.js';
+import { useBus } from '../../lib/useBus.js';
+import { EventType } from '../../lib/contracts.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
-import { fmtSize, norm, plural } from '../../lib/util.js';
+import { fmtSize, norm, plural, word } from '../../lib/util.js';
 import { activeLibrary, chooseLibrary, fetchLibrary, invalidateLibrary, libRows, libraries, loadLibraries, twinOf } from '../../state/app.js';
 import { linkSeries } from '../series/groups.js';
 import { FILTERS, SORTS, VIEWS, entryLink, libEntries, percentRead } from './entries.js';
@@ -33,7 +35,7 @@ function ResumeRail({ entries }) {
         {list.map(e => (
           <MediaCard key={entryLink(e)} cover={{ title: e.title, src: e.cover }} coverSize="sm" title={e.title} href={entryLink(e)}
             actions={<ResumeButton entry={e} variant="secondary" />}>
-            <p>{e.chapters ? `${e.read} lu${e.read > 1 ? 's' : ''} sur ${e.chapters}` : 'Chapitres à charger'}</p>
+            <p>{e.chapters ? `${e.read} ${word(e.read, 'lu', 'lus')} sur ${e.chapters}` : 'Chapitres à charger'}</p>
             <ProgressBar value={percentRead(e)} label={`${percentRead(e)} % lu`} />
           </MediaCard>
         ))}
@@ -80,28 +82,25 @@ export function LibraryPage() {
     const restoreY = savedView.scrollY;
     if (restoreY > 0) requestAnimationFrame(() => scrollTo(0, restoreY));
     load();
-    const offs = [
-      on('sse:library', () => { invalidateLibrary(); load(); loadLibraries(); }),
-      on('sse:new-chapters', () => { invalidateLibrary(); load(); }),
-      on('groups:changed', load),
-    ];
-    return () => {
-      savedView.scrollY = window.scrollY;
-      offs.forEach(off => off());
-    };
+    return () => { savedView.scrollY = window.scrollY; };
   }, []);
+  useBus({
+    [EventType.LIBRARY_UPDATED]: () => { invalidateLibrary(); load(); loadLibraries(); },
+    [EventType.SERIES_NEW_CHAPTERS]: () => { invalidateLibrary(); load(); },
+    'groups:changed': load,
+  });
 
   const rev = revision.value, rows = libRows.value, lib = activeLibrary.value;
   const all = useMemo(() => libEntries(rows, lib), [rows, lib, rev]), total = all.length;
-  const view = VIEWS.some(v => v.value === setting('view')) ? setting('view') : 'grid';
+  const view = VIEWS.some(v => v.value === setting('view')) ? setting('view') : VIEWS[0].value;
   const sort = SORTS.find(s => s.value === setting('sort')) || SORTS[0];
-  const q = norm(query.trim()), fn = FILTERS.find(f => f[0] === filter)[2];
+  const q = norm(query.trim());
   const items = useMemo(
-    () => all.filter(x => fn(x) && (!q || x.normTitle.includes(q))).sort(sort.cmp),
+    () => applyFilter(FILTERS, filter, all).filter(x => !q || x.normTitle.includes(q)).sort(sort.cmp),
     [all, filter, q, sort.value]
   );
   const filterOptions = useMemo(
-    () => FILTERS.map(([key, label, f]) => ({ key, label, count: all.filter(f).length })),
+    () => filterCounts(FILTERS, all),
     [all]
   );
   const fresh = all.reduce((n, e) => n + e.fresh, 0);

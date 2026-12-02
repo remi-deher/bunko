@@ -9,14 +9,13 @@ des volumes. La source expose les deux : les chapitres par `discover`, les volum
 import json
 import re
 from collections.abc import Callable
-from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin, urlparse
 
 from bunko import http
 
 from . import register
-from .base import safe_cover
+from .base import add_unique, has_class, squash, unit_number
 from .contracts import DiscoveryMap, SearchHit, VolumeMap
 from .web import HttpSource, lazy_src, on_site
 
@@ -45,7 +44,7 @@ class SearchParser(HTMLParser):
         if tag == 'div':
             if self.depth:
                 self.depth += 1
-            elif 'listupd' in (a.get('class') or '').split():
+            elif has_class(a, 'listupd'):
                 self.depth = 1
         if not self.depth:
             return
@@ -55,7 +54,7 @@ class SearchParser(HTMLParser):
                 self.href, self.title = a['href'], a.get('title')
                 self.cover, self.kind = None, ''
         elif self.href:
-            if tag == 'span' and 'typename' in (a.get('class') or '').split():
+            if tag == 'span' and has_class(a, 'typename'):
                 self.in_kind = True
             elif tag == 'img' and self.cover is None:
                 self.cover = lazy_src(a)
@@ -71,7 +70,7 @@ class SearchParser(HTMLParser):
         if tag == 'span':
             self.in_kind = False
         elif tag == 'a' and self.href:
-            title = ' '.join((self.title or '').split())
+            title = squash(self.title)
             if title and 'novel' not in self.kind.casefold():
                 self.cards.setdefault(self.href, (title, self.cover))
             self.href = None
@@ -92,7 +91,7 @@ class ChapterParser(HTMLParser):
         if tag == 'li' and 'data-num' in a:
             self.label = a['data-num']
         elif tag == 'a' and self.label is not None:
-            label = ' '.join(self.label.split())
+            label = squash(self.label)
             url = urljoin(self.series_url, a.get('href', ''))
             self.label = None
             target, match = self.chapters, CHAPTER_LABEL.fullmatch(label)
@@ -100,14 +99,8 @@ class ChapterParser(HTMLParser):
                 target, match = self.volumes, VOLUME_LABEL.fullmatch(label)
             if not match or not on_site(url, (HOST,)):
                 return  # libellé inattendu ou lien hors du site
-            whole, fraction = match.groups()
-            number = Decimal(whole + ('.' + fraction if fraction else ''))
-            clean = url.split('#')[0].split('?')[0]
-            if number in target and target[number] != clean:
-                raise RuntimeError(
-                    f'plusieurs URL trouvées pour {"le chapitre" if target is self.chapters else "le volume"} {number}'
-                )
-            target[number] = clean
+            what = 'le chapitre' if target is self.chapters else 'le volume'
+            add_unique(target, unit_number(*match.groups()), url.split('#')[0].split('?')[0], what)
 
 
 def reader_images(content: bytes, accept: Callable[[str], bool]) -> list[str]:
@@ -137,7 +130,6 @@ class SushiScan(HttpSource):
     url_hint = 'sushiscan.net/catalogue/...'
     slug_prefix = 'sushiscan:'
     order = 3
-    can_preview = True
     meta_h1_class = 'entry-title'
 
     def parse_url(self, parsed):
@@ -154,13 +146,8 @@ class SushiScan(HttpSource):
         hits: list[SearchHit] = []
         for url, (title, cover) in parser.cards.items():
             parsed = self.parse_url(urlparse(url))
-            if not parsed:
-                continue
-            hit: SearchHit = {'url': parsed[0], 'title': title[:120], 'source': self.name}
-            image = safe_cover(cover, url)
-            if image:
-                hit['cover'] = image
-            hits.append(hit)
+            if parsed:
+                hits.append(self.hit(parsed[0], title, cover, cover_base=url))
         return hits
 
     def parse_listing(self, series_url: str, page: str) -> tuple[DiscoveryMap, VolumeMap]:

@@ -1,5 +1,5 @@
 import { ask } from '../../components/ui/index.js';
-import { api, post } from '../../lib/api.js';
+import { del, post, withQuery } from '../../lib/api.js';
 import { emit } from '../../lib/bus.js';
 import { plural, titleKey } from '../../lib/util.js';
 import { fetchLibrary, libRows } from '../../state/app.js';
@@ -52,7 +52,7 @@ export async function addToGroup(g) {
 export async function removeMember(g, m) {
   const r = await ask({ title: 'Retirer cette fiche ?', text: `La fiche ${m.source} quitte le groupe et redevient indépendante. Aucun fichier, aucune progression et aucune tâche n’est supprimé.`, ok: 'Retirer' });
   if (!r.ok) return;
-  try { await api(`/api/groups/${g.id}/members?` + new URLSearchParams({ url: m.url }), { method: 'DELETE' }); await afterGroupChange(); }
+  try { await del(withQuery(`/api/groups/${g.id}/members`, { url: m.url })); await afterGroupChange(); }
   catch (err) { await fail('Impossible de retirer', err); }
 }
 
@@ -61,7 +61,7 @@ export async function unlinkSeries(groupId, current) {
   const r = await ask({ title: 'Dissocier les fiches ?', text: 'Les fiches redeviennent indépendantes. Aucun fichier, aucune progression et aucune tâche n’est supprimé.', ok: 'Dissocier' });
   if (!r.ok) return;
   try {
-    await api('/api/groups/' + groupId, { method: 'DELETE' });
+    await del('/api/groups/' + groupId);
     if (current && current.group && current.id === groupId) { await fetchLibrary(); navigate(seriesLink(current.url)); }
     else await afterGroupChange();
   } catch (err) { await fail('Impossible de dissocier', err); }

@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals';
-import { api } from '../../lib/api.js';
+import { api, withQuery } from '../../lib/api.js';
+import { ReadKind } from '../../lib/contracts.js';
+import { hasLocalImages } from '../../lib/labels.js';
 import { chapterName, resolveReaderMode } from '../../lib/logic.js';
 import { flushProgress, recordProgress, S } from '../../lib/store.js';
 import { sourceByName } from '../../state/app.js';
@@ -11,7 +13,7 @@ export const reader = signal(null);  // { req, info, error, page, mode }
 let opener = null;
 
 export const pageUrl = (req, i, retry = 0) => rq('page', req, retry ? { i, retry } : { i });
-const rq = (path, req, extra) => `/api/reader/${path}?` + new URLSearchParams({ url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
+const rq = (path, req, extra) => withQuery(`/api/reader/${path}`, { url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
 
 export async function openReader(req, from) {
   req = { ...req, url: req.url || current.value?.url };
@@ -21,7 +23,7 @@ export async function openReader(req, from) {
   try {
     const info = await api(rq('info', req));
     if (reader.value?.req !== req) return;
-    const bookmark = req.kind === 'book' && req.chapter
+    const bookmark = req.kind === ReadKind.BOOK && req.chapter
       ? info.bookmarks.find(mark => mark.title === chapterName(req.chapter))
       : null;
     const start = req.page ?? bookmark?.page ?? 0;
@@ -61,9 +63,9 @@ export const setMode = mode => { reader.value = { ...reader.value, mode }; };
 
 // Façon de lire un chapitre depuis une source d’une fiche unifiée : fichier téléchargé, images enregistrées ou aperçu en ligne.
 function optionFor(chapter, source, entry) {
-  if (entry.book) return { kind: 'book', name: entry.book, chapter, url: entry.url, source, local: true };
-  if (entry.state === 'telecharge' || entry.state === 'incertain') return { kind: 'images', name: chapter, chapter, url: entry.url, source, local: true };
-  if ((sourceByName(source) || {}).can_preview && entry.chapter_url) return { kind: 'preview', name: chapter, chapter, url: entry.url, source, local: false };
+  if (entry.book) return { kind: ReadKind.BOOK, name: entry.book, chapter, url: entry.url, source, local: true };
+  if (hasLocalImages(entry.state)) return { kind: ReadKind.IMAGES, name: chapter, chapter, url: entry.url, source, local: true };
+  if ((sourceByName(source) || {}).can_preview && entry.chapter_url) return { kind: ReadKind.PREVIEW, name: chapter, chapter, url: entry.url, source, local: false };
   return null;
 }
 /** Toutes les façons de lire ce chapitre (une par source qui le propose) ; vide hors fiche unifiée. */
@@ -80,12 +82,12 @@ export function chapterReaderRequest(chapter) {
     if (chosen) return chosen;
   }
   const state = stateOf(chapter);
-  if (state.book) return { kind: 'book', name: state.book, chapter, url: state.owner_url };
-  if (state.state === 'telecharge' || state.state === 'incertain') {
-    return { kind: 'images', name: chapter, chapter, url: state.owner_url };
+  if (state.book) return { kind: ReadKind.BOOK, name: state.book, chapter, url: state.owner_url };
+  if (hasLocalImages(state.state)) {
+    return { kind: ReadKind.IMAGES, name: chapter, chapter, url: state.owner_url };
   }
   const preview = previewOf(chapter);
-  return preview ? { kind: 'preview', name: chapter, chapter, url: preview.url, source: preview.source } : null;
+  return preview ? { kind: ReadKind.PREVIEW, name: chapter, chapter, url: preview.url, source: preview.source } : null;
 }
 
 export function neighbour(d) {

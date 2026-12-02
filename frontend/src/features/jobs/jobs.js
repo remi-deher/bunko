@@ -3,7 +3,9 @@ import { api, post } from '../../lib/api.js';
 import { emit, on } from '../../lib/bus.js';
 import { sseConnected } from '../../lib/sse.js';
 import { activeJobs, attention } from '../../state/app.js';
-import { forgetEta, isActive, jobSummary } from './format.js';
+import { EventType, JobStatus } from '../../lib/contracts.js';
+import { isActiveJob as isActive } from '../../lib/labels.js';
+import { forgetEta, jobSummary } from './format.js';
 
 /* ---------- File de téléchargements : liste à jour par SSE, avec relève par interrogation si le flux est coupé ---------- */
 export const jobs = signal([]);
@@ -20,7 +22,7 @@ function publish(rows, updateSig = false) {
   jobs.value = rows;
   if (updateSig) lastSig = JSON.stringify(rows);
   activeJobs.value = rows.filter(isActive).length;
-  forgetEta(new Set(rows.filter(r => r.status === 'en cours').map(r => r.id)));
+  forgetEta(new Set(rows.filter(r => r.status === JobStatus.RUNNING).map(r => r.id)));
 }
 
 export async function refreshJobs(force) {
@@ -30,8 +32,8 @@ export async function refreshJobs(force) {
     const prev = jobs.value, sig = JSON.stringify(rows);
     if (sig !== lastSig || force) {
       const hadActive = prev.some(isActive);
-      const finished = prev.length ? rows.filter(r => { const o = prev.find(x => x.id === r.id); return o && o.status !== r.status && ['terminé', 'erreur', 'interrompu'].includes(r.status); }) : [];
-      for (const r of finished.filter(r => r.status !== 'interrompu')) notifyDone(r);
+      const finished = prev.length ? rows.filter(r => { const o = prev.find(x => x.id === r.id); return o && o.status !== r.status && [JobStatus.DONE, JobStatus.ERROR, JobStatus.INTERRUPTED].includes(r.status); }) : [];
+      for (const r of finished.filter(r => r.status !== JobStatus.INTERRUPTED)) notifyDone(r);
       lastSig = sig;
       publish(rows, false);
       if (hadActive || finished.length) emit('series:refresh');
@@ -56,7 +58,7 @@ function applyJobEvent(row) {
   if (next.length > 100) next.length = 100;
   jobsError.value = '';
   publish(next, false);
-  if (prev && prev.status !== row.status && ['terminé', 'erreur'].includes(row.status)) notifyDone(row);
+  if (prev && prev.status !== row.status && [JobStatus.DONE, JobStatus.ERROR].includes(row.status)) notifyDone(row);
   if (!prev || prev.status !== row.status) emit('series:refresh');
 }
 
@@ -97,7 +99,7 @@ function notifyDone(row) {
   if (!document.hidden) return;
   attention.value = true;
   if (notifPermission.value !== 'granted') return;
-  const ok = row.status === 'terminé';
+  const ok = row.status === JobStatus.DONE;
   try { new Notification(ok ? 'Téléchargement terminé' : 'Téléchargement en erreur', { body: `${row.title} · ${jobSummary(row)}` }); } catch { /* notification refusée */ }
 }
 
@@ -105,8 +107,8 @@ export function startJobs() {
   if (started) return;
   started = true;
   on('jobs:refresh', () => refreshJobs(true));
-  on('sse:job', applyJobEvent);
-  on('sse:job-progress', applyJobProgress);
+  on(EventType.JOB_UPDATED, applyJobEvent);
+  on(EventType.JOB_PROGRESS, applyJobProgress);
   on('sse:open', () => { schedulePoll(0); refreshJobs(false); });
   on('sse:down', () => { if (jobs.value.some(isActive)) schedulePoll(3000); });
   document.addEventListener('visibilitychange', () => {

@@ -4,18 +4,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, Response
 
 from bunko.contracts import BookOut, ReaderInfoOut, ReadKind
+from bunko.media import mime_type
 from bunko.services import covers, library, reader
 
 router = APIRouter(prefix='/api', tags=['reader'])
-
-MIME = {
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-    '.gif': 'image/gif',
-    '.avif': 'image/avif',
-}
 
 
 @router.get('/books', response_model=list[BookOut])
@@ -34,7 +26,7 @@ def book_download(url: str, name: str, inline: bool = False):
 @router.get('/covers/{name}')
 def cover_file(name: str):
     p = covers.resolve_cover_file(name)
-    return FileResponse(p, media_type=MIME[p.suffix.lower()], headers={'Cache-Control': 'private, max-age=86400'})
+    return FileResponse(p, media_type=mime_type(p.suffix), headers={'Cache-Control': 'private, max-age=86400'})
 
 
 @router.get('/cover/{key}')
@@ -57,23 +49,32 @@ def _etag_matches(header: str | None, etag: str) -> bool:
     return '*' in tokens or etag in tokens
 
 
+def _cache_headers(etag: str) -> dict[str, str]:
+    return {'Cache-Control': 'private, max-age=86400', 'ETag': etag}
+
+
+def _not_modified(request: Request, etag: str) -> Response | None:
+    """Réponse 304 si le navigateur a déjà cette version de la page (`If-None-Match`), sinon None."""
+    if _etag_matches(request.headers.get('if-none-match'), etag):
+        return Response(status_code=304, headers=_cache_headers(etag))
+    return None
+
+
 @router.get('/reader/page')
 def reader_page(url: str, kind: str, name: str, i: int, request: Request):
     u, parsed_kind, name = reader.reader_target(url, kind, name)
     if parsed_kind == ReadKind.BOOK:
         path, mtime_ns, size, entry_name, etag = reader.book_page_meta(u, name, i)
-        headers = {'Cache-Control': 'private, max-age=86400', 'ETag': etag}
-        if _etag_matches(request.headers.get('if-none-match'), etag):
-            return Response(status_code=304, headers=headers)
+        if not_modified := _not_modified(request, etag):
+            return not_modified
         data, ext = reader.read_book_page_bytes(path, mtime_ns, size, entry_name)
-        return Response(data, media_type=MIME.get(ext, 'application/octet-stream'), headers=headers)
+        return Response(data, media_type=mime_type(ext), headers=_cache_headers(etag))
     if parsed_kind == ReadKind.IMAGES:
         path = reader.image_page(u, name, i)
         st = path.stat()
         etag = f'W/"i-{st.st_mtime_ns:x}-{st.st_size:x}"'
-        headers = {'Cache-Control': 'private, max-age=86400', 'ETag': etag}
-        if _etag_matches(request.headers.get('if-none-match'), etag):
-            return Response(status_code=304, headers=headers)
-        return FileResponse(path, media_type=MIME[path.suffix.lower()], headers=headers)
+        if not_modified := _not_modified(request, etag):
+            return not_modified
+        return FileResponse(path, media_type=mime_type(path.suffix), headers=_cache_headers(etag))
     data, ext = reader.preview_page(u, name, i)
-    return Response(data, media_type=MIME[ext], headers={'Cache-Control': 'private, max-age=600'})
+    return Response(data, media_type=mime_type(ext), headers={'Cache-Control': 'private, max-age=600'})

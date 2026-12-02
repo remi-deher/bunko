@@ -1,4 +1,4 @@
-import os, sys, json, time, tempfile, unittest
+import os, sys, time, tempfile, unittest
 from pathlib import Path
 
 TMP = tempfile.mkdtemp()
@@ -19,6 +19,7 @@ from bunko import http
 from bunko.naming import slug_title
 from unittest.mock import patch
 from bunko.services import library, refresh, search as search_service
+from bunko.browser import pool
 from bunko.services import lookup as lookup_service
 
 URL = 'https://mangas-origines.fr/oeuvre/demo/'
@@ -272,7 +273,7 @@ class ZReader(unittest.TestCase):
             def call(self, *a, **k):
                 raise RuntimeError('navigateur indisponible')
 
-        with patch.dict(search_service.WORKERS, {'epsilonsoft': Down()}):
+        with patch.dict(pool.WORKERS, {'epsilonsoft': Down()}):
             r = self.c.get('/api/reader/info', params={'url': E, 'kind': 'preview', 'name': '1'})
         self.assertEqual(r.status_code, 502)
 
@@ -310,7 +311,7 @@ class ZRefresh(unittest.TestCase):
     def chapters(self, url):
         with database.connect() as c:
             r = c.execute('SELECT chapters FROM series WHERE url=?', (url,)).fetchone()
-        return len(json.loads(r['chapters'])) if r else None
+        return len(r['chapters']) if r else None
 
     E = 'https://epsilonsoft.to/serie/rf'
 
@@ -333,6 +334,7 @@ class ZRefresh(unittest.TestCase):
         self.assertGreater(s['retry_after'], 0)
         again = self.start(self.E, 'ok')
         self.assertEqual(again.status_code, 429)  # pas de relance immédiate
+        self.assertGreater(int(again.headers['retry-after']), 0)  # même délai que retry_after
         refresh.FAILS[self.E] = (1, time.time() - 31)  # délai écoulé
         self.assertEqual(self.start(self.E, 'ok').status_code, 200)
         self.wait(max(refresh.REFRESH))
@@ -454,7 +456,7 @@ class ZSearch(unittest.TestCase):
         cls.ctx = TestClient(app)
         cls.c = cls.ctx.__enter__()
         cls.mo_src = sources.by_id('mangas-origines')
-        cls.eps_w = search_service.WORKERS['epsilonsoft']
+        cls.eps_w = pool.WORKERS['epsilonsoft']
 
     @classmethod
     def tearDownClass(cls):
@@ -557,7 +559,7 @@ class ZGroupsN(unittest.TestCase):
             def search(self, q):
                 return []
 
-            def discover(self, u, pause=0, progress=None):
+            def discover(self, u, pause=0, progress=None, stop=None):
                 return {}
 
         sources.register(Demo())

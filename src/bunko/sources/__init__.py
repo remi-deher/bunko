@@ -9,29 +9,29 @@ from bunko.naming import VOLUME_BASE, volume_key
 
 from .base import Source
 from .contracts import (
-    BrowserBackedSource,
     BrowserImageSource,
+    CapturePreviewSource,
+    ChapterImagesSource,
     CustomChapterDownloader,
     DiscoveryMap,
-    HttpImageSource,
-    PreviewCapableSource,
     ProgressCallback,
     SearchHit,
     SeriesMeta,
+    StopCallback,
     VolumeCapableSource,
     VolumeMap,
 )
 
 __all__ = [
-    'BrowserBackedSource',
     'BrowserImageSource',
+    'CapturePreviewSource',
+    'ChapterImagesSource',
     'CustomChapterDownloader',
     'DiscoveryMap',
-    'HttpImageSource',
-    'PreviewCapableSource',
     'ProgressCallback',
     'SearchHit',
     'SeriesMeta',
+    'StopCallback',
     'Source',
     'VolumeCapableSource',
     'VolumeMap',
@@ -122,13 +122,15 @@ def series_url_and_slug(value: str) -> tuple[str, str]:
     raise ValueError('indiquez une URL de série ' + url_hint())
 
 
-def discover(series_url: str, pause: float = 0, progress: ProgressCallback | None = None) -> DiscoveryMap:
+def discover(
+    series_url: str, pause: float = 0, progress: ProgressCallback | None = None, stop: StopCallback | None = None
+) -> DiscoveryMap:
     """{numéro: url du chapitre} d'une série, avec la source qui la possède. Les volumes d'une source qui en expose
     (`VolumeCapableSource`) sont rangés avec les chapitres sous leur clé de volume (`bunko.naming.volume_key`)."""
     owner = for_url(series_url)
     if owner is None:
         raise RuntimeError(f'aucune source ne gère cette adresse : {series_url}')
-    found = owner.discover(series_url, pause, progress)
+    found = owner.discover(series_url, pause, progress, stop)
     if not isinstance(owner, VolumeCapableSource):
         return found
     # Un numéro de chapitre ne peut pas entrer dans la plage réservée aux volumes.

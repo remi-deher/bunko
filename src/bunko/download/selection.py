@@ -24,6 +24,14 @@ def label_number(label):
     return format(volume_key(Decimal(number)), 'f') if volume else number
 
 
+LABEL_RE = re.compile(r'(?:chapitre|volume)-\d+(?:-\d+)?')
+
+
+def label_key(label):
+    """Numéro (clé) d'un nom de livre de chapitre ou de volume, ou None si le nom n'en est pas un (livre regroupé…)."""
+    return label_number(label) if LABEL_RE.fullmatch(label) else None
+
+
 def explicit_selection_numbers(selection):
     """Liste des chapitres si `selection` ne contient que des numéros explicites (aucune plage `a-b`), sinon None."""
     chosen = []

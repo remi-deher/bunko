@@ -29,7 +29,7 @@ class FakeSource(Source):
     def __init__(self, chapters, volumes):
         self.chapters, self.volumes = chapters, volumes
 
-    def discover(self, series_url, pause=0, progress=None):
+    def discover(self, series_url, pause=0, progress=None, stop=None):
         return self.chapters
 
     def discover_volumes(self, series_url, pause=0, progress=None):
@@ -39,7 +39,7 @@ class FakeSource(Source):
 class PlainSource(Source):
     id, name, hosts = 'fake-plain', 'Plain', ('plain.example',)
 
-    def discover(self, series_url, pause=0, progress=None):
+    def discover(self, series_url, pause=0, progress=None, stop=None):
         return {Decimal(1): 'https://plain.example/1'}
 
 
@@ -66,8 +66,16 @@ class VolumeKeys(unittest.TestCase):
             self.assertEqual(chapter_label(Decimal(key)), label)
             self.assertEqual(label_number(label), key)
 
+    def test_book_names_give_their_key_or_none(self):
+        from bunko.download.selection import label_key
+
+        for stem, key in (('chapitre-010-5', '10.5'), ('volume-003', '10003'), ('chapitre-000', '0')):
+            self.assertEqual(label_key(stem), key)
+        for stem in ('livre-chapitres-001-a-003-abcdef1234', 'chapitre-x', 'volume-3-extra-1'):
+            self.assertIsNone(label_key(stem), stem)
+
     def test_frontend_uses_the_same_base(self):
-        text = (Path(__file__).resolve().parent.parent / 'frontend/src/lib/logic.js').read_text()
+        text = (Path(__file__).resolve().parent.parent / 'frontend/src/lib/contracts.js').read_text()
         self.assertIn(f'VOLUME_BASE = {VOLUME_BASE}', text)
 
 

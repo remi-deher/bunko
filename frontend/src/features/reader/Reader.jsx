@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button, Select } from '../../components/ui/index.js';
+import { ReadKind } from '../../lib/contracts.js';
+import { READER_MODE_OPTIONS as MODES } from '../../lib/labels.js';
 import { setSetting } from '../../lib/store.js';
 import { current } from '../series/store.js';
 import { closeReader, neighbour, openNeighbour, pageUrl, reader, saveProgress, setMode, setPage } from './reader.js';
 import './reader.css';
 
 const KIND_LABEL = { book: 'Livre téléchargé', images: 'Images enregistrées', preview: 'Aperçu en ligne (non téléchargé)' };
-const MODES = [{ value: 'scroll', label: 'Défilement vertical' }, { value: 'page', label: 'Page par page' }, { value: 'page-rtl', label: 'Page par page, droite à gauche' }];
 const SCROLL_WINDOW = 8;
 
 function ReaderImage({ req, index, total, className, loading = 'lazy', onRatio }) {
@@ -120,7 +121,7 @@ export function Reader() {
   const activeBookmark = bookmarks.find(mark => mark.page === r.page);
   const sourceUrl = r?.info?.source_url || (chap && cur?.urls?.[chap]);
   const title = req ? req.title || (chap ? `${cur?.title} · chapitre ${chap}` : cur?.title) : '';
-  const note = !r ? '' : !r.info && !r.error ? (r.req.kind === 'preview' && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
+  const note = !r ? '' : !r.info && !r.error ? (r.req.kind === ReadKind.PREVIEW && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
     : r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
 
   return (

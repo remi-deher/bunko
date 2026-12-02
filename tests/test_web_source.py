@@ -14,7 +14,7 @@ os.environ.setdefault('MANGA_DATA', tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from bunko import sources
-from bunko.sources.contracts import HttpImageSource, PreviewCapableSource, VolumeCapableSource
+from bunko.sources.contracts import ChapterImagesSource, VolumeCapableSource
 from bunko.sources.web import HttpSource, PageMeta, fetch_page, lazy_src, on_site
 
 SERIES = 'https://demo.example/serie/'
@@ -143,7 +143,7 @@ class HttpSourceBehaviour(unittest.TestCase):
     def test_preview_reads_the_page_then_asks_the_site_for_its_images(self):
         with served('https://demo.example/img/1.jpg https://demo.example/img/2.png https://pub.example/img/3.jpg'):
             self.assertEqual(
-                DemoSource().preview_images('https://demo.example/c1'),
+                DemoSource().chapter_images('https://demo.example/c1'),
                 ['https://demo.example/img/1.jpg', 'https://demo.example/img/2.png'],
             )
 
@@ -173,7 +173,7 @@ class RealSourcesUseTheBase(unittest.TestCase):
         for source_id in ('mangas-origines', 'sushiscan'):
             source = sources.by_id(source_id)
             self.assertIsInstance(source, HttpSource)
-            for protocol in (HttpImageSource, PreviewCapableSource, VolumeCapableSource):
+            for protocol in (ChapterImagesSource, VolumeCapableSource):
                 self.assertIsInstance(source, protocol, (source_id, protocol))
 
     def test_the_series_list_is_no_longer_kept_forever(self):

@@ -1,16 +1,19 @@
 # Configuration
 
-Variables d'environnement (image Docker, ou ligne de commande pour une installation depuis les sources).
+Variables d'environnement (image Docker, ou ligne de commande pour une installation depuis les sources). Côté Python, chacune est déclarée avec sa valeur par défaut dans `src/bunko/config.py` (`ENVIRONMENT`) ; un test vérifie qu'elle figure dans ce tableau.
 
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
 | `PUID`, `PGID` | image Docker : utilisateur propriétaire des fichiers écrits (le conteneur démarre en root puis abandonne ses droits) | `568` |
 | `BUNKO_CHOWN_LIBRARY=1` | image Docker : applique `PUID:PGID` à `/library` au démarrage (récursif) ; sinon seuls `/data` et le profil sont modifiés, et le démarrage échoue avec un message clair si `/library` n'est pas inscriptible | `0` |
 | `BUNKO_PASSWORD` / `BUNKO_PASSWORD_FILE` | impose le mot de passe de l'interface (8 caractères minimum) ; il ne se change alors pas depuis l'interface | aucun : choisi dans l'assistant de premier lancement, puis modifiable dans Paramètres › Sécurité (voir ci-dessous) |
+| `BUNKO_SECRET` | clé de signature des sessions ; la changer déconnecte tous les appareils | générée une fois dans `<données>/.session-secret` |
 | `BUNKO_AUTH=off` | désactive l'authentification (réseau de confiance uniquement) | actif |
 | `BUNKO_COOKIE_SECURE` | `1` derrière HTTPS, `0` sinon | `auto` (suit `X-Forwarded-Proto`) |
 | `BUNKO_SESSION_DAYS` | durée d'une session | `30` |
 | `FORWARDED_ALLOW_IPS` | proxys de confiance pour `X-Forwarded-For` d'Uvicorn (`BUNKO_TRUST_PROXY=1` active en outre la lecture directe de `X-Forwarded-For` par la limitation d'essais) | `127.0.0.1` |
+| `BUNKO_HOST`, `BUNKO_PORT` | adresse et port d'écoute de `python -m bunko` (installation depuis les sources ; l'image Docker écoute sur `0.0.0.0:8000`) | `127.0.0.1` et `8000` |
+| `BUNKO_WEB_DIR` | dossier de l'interface construite à servir | `frontend/dist` |
 | `BUNKO_SEARCH_IDLE` | secondes d'inactivité avant fermeture du navigateur de recherche | `600` |
 | `BUNKO_JOB_IDLE_TIMEOUT` | secondes sans sortie d'une tâche de téléchargement avant arrêt forcé | `600` |
 | `MANGA_DATA` / `MANGA_LIBRARY_DIR` | dossiers de données et de bibliothèque | `./data` et `./library` (`/data` et `/library` en Docker) |

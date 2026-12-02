@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
-import { api, post, quiet } from '../../lib/api.js';
-import { plural, titleKey } from '../../lib/util.js';
+import { api, post, quiet, withQuery } from '../../lib/api.js';
+import { fmtDecimal, plural, titleKey } from '../../lib/util.js';
 import { ensureLibrary, libRows, sources } from '../../state/app.js';
 
 /* ---------- Recherche : une requête par source, résultats regroupés par titre ---------- */
@@ -42,10 +42,9 @@ export function runSearch(q) {
 
 function fetchSource(id, name, mySeq, fresh) {
   sourceCtrls.get(id)?.abort();
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  if (ctrl) sourceCtrls.set(id, ctrl);
-  const s = search.value, params = { q: s.q, ...(fresh ? { fresh: 'true' } : {}) };
-  return api(`/api/search/${id}?` + new URLSearchParams(params), ctrl ? { signal: ctrl.signal } : undefined)
+  const ctrl = new AbortController();
+  sourceCtrls.set(id, ctrl);
+  return api(withQuery(`/api/search/${id}`, { q: search.value.q, fresh: fresh || undefined }), { signal: ctrl.signal })
     .catch(err => err?.name === 'AbortError' ? null : ({ name, ok: false, count: 0, results: [], error: err.message }))
     .then(d => {
       if (sourceCtrls.get(id) === ctrl) sourceCtrls.delete(id);
@@ -64,7 +63,7 @@ export function retrySource(id) {
 }
 
 function applySource(s, id, d) {
-  s.info[id] = d.ok ? `${plural(d.count, 'résultat', 'résultats')}${d.ms === undefined ? '' : d.cached ? ' · instantané' : ` · ${(d.ms / 1000).toFixed(1).replace('.', ',')} s`}` : 'indisponible';
+  s.info[id] = d.ok ? `${plural(d.count, 'résultat', 'résultats')}${d.ms === undefined ? '' : d.cached ? ' · instantané' : ` · ${fmtDecimal(d.ms / 1000)} s`}` : 'indisponible';
   s.state[id] = d.ok ? 'ok' : 'ko'; s.errors[id] = d.error;
   if (d.ok) for (const item of d.results) {
     const key = titleKey(item.title); if (!key) continue;
@@ -86,6 +85,6 @@ export function sortedGroups(s) {
     || a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
 }
 export const RESULT_FILTERS = [
-  ['all', 'Toutes', () => true], ['multi', 'Plusieurs sources', g => g.sources.length > 1],
-  ['new', 'Pas encore ajoutées', g => !g.inLib.some(Boolean)], ['lib', 'Déjà en bibliothèque', g => g.inLib.some(Boolean)],
+  { key: 'all', label: 'Toutes', test: () => true }, { key: 'multi', label: 'Plusieurs sources', test: g => g.sources.length > 1 },
+  { key: 'new', label: 'Pas encore ajoutées', test: g => !g.inLib.some(Boolean) }, { key: 'lib', label: 'Déjà en bibliothèque', test: g => g.inLib.some(Boolean) },
 ];

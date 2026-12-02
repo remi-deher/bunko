@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals';
+import { SETTINGS } from '../lib/contracts.js';
+import { THEME_LABEL } from '../lib/labels.js';
 import { S, setSetting } from '../lib/store.js';
 
 /* ---------- Thème (auto / clair / sombre) : « auto » suit le système ---------- */
-export const THEMES = ['auto', 'light', 'dark'];
-export const THEME_LABEL = { auto: 'auto', light: 'clair', dark: 'sombre' };
+export const THEMES = SETTINGS.theme;
+export { THEME_LABEL };
 export const THEME_CACHE_KEY = 'bunko:theme';
 export const theme = signal('auto');
 

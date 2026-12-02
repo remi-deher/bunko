@@ -3,13 +3,16 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, Stack, StatGrid } from '../../components/ui/index.js';
 import { ensureLibrary } from '../../state/app.js';
-import { dayLabel, isActive } from './format.js';
+import { JobStatus } from '../../lib/contracts.js';
+import { isActiveJob, isStoppedJob } from '../../lib/labels.js';
+import { applyFilter, filterCounts } from '../../lib/logic.js';
+import { dayLabel } from './format.js';
 import { JobCard, RunCard } from './JobCards.jsx';
 import { askNotifications, jobs, jobsError, notifPermission, refreshJobs } from './jobs.js';
 
 const HISTORY_FILTERS = [
-  ['all', 'Toutes', () => true], ['done', 'Terminées', r => r.status === 'terminé'],
-  ['err', 'Erreurs', r => r.status === 'erreur'], ['stop', 'Annulées', r => r.status === 'annulé' || r.status === 'interrompu'],
+  { key: 'all', label: 'Toutes', test: () => true }, { key: 'done', label: 'Terminées', test: r => r.status === JobStatus.DONE },
+  { key: 'err', label: 'Erreurs', test: r => r.status === JobStatus.ERROR }, { key: 'stop', label: 'Annulées', test: isStoppedJob },
 ];
 
 function NotificationsControl() {
@@ -23,7 +26,7 @@ function NotificationsControl() {
 // Historique regroupé par jour (mémoïsé pour ne pas redessiner pendant les rafales `job.progress`).
 const History = memo(function History({ rows }) {
   const [filter, setFilter] = useState('all');
-  const shown = useMemo(() => rows.filter(HISTORY_FILTERS.find(h => h[0] === filter)[2]), [rows, filter]);
+  const shown = useMemo(() => applyFilter(HISTORY_FILTERS, filter, rows), [rows, filter]);
   const days = useMemo(() => {
     const out = [];
     for (const r of shown) {
@@ -36,7 +39,7 @@ const History = memo(function History({ rows }) {
   return (
     <Section id="h-hist" title="Historique"
       actions={<FilterChips label="Filtrer l’historique" value={filter} onChange={setFilter}
-        options={HISTORY_FILTERS.map(([key, label, fn]) => ({ key, label, count: rows.filter(fn).length }))} />}>
+        options={filterCounts(HISTORY_FILTERS, rows)} />}>
       {!shown.length && <EmptyState title="Rien dans ce filtre">Essayez un autre filtre.</EmptyState>}
       {days.map(d => (
         <Stack key={d.label} gap={3}>
@@ -51,11 +54,11 @@ const History = memo(function History({ rows }) {
 export function JobsPage() {
   useEffect(() => { refreshJobs(true); ensureLibrary(); }, []);
   const rows = jobs.value;
-  const running = rows.filter(r => r.status === 'en cours').sort((a, b) => a.id - b.id);
-  const queue = rows.filter(r => r.status === 'en attente').sort((a, b) => a.id - b.id);
-  const history = rows.filter(r => !isActive(r));
-  const today = history.filter(r => r.status === 'terminé' && dayLabel(r.created) === 'Aujourd’hui').length;
-  const errors = history.filter(r => r.status === 'erreur').length;
+  const running = rows.filter(r => r.status === JobStatus.RUNNING).sort((a, b) => a.id - b.id);
+  const queue = rows.filter(r => r.status === JobStatus.PENDING).sort((a, b) => a.id - b.id);
+  const history = rows.filter(r => !isActiveJob(r));
+  const today = history.filter(r => r.status === JobStatus.DONE && dayLabel(r.created) === 'Aujourd’hui').length;
+  const errors = history.filter(r => r.status === JobStatus.ERROR).length;
   // Tâches d’un même lot : les suivantes sont rattachées visuellement à la première.
   const batchSeen = new Set();
   const linked = r => { const had = r.batch && (batchSeen.has(r.batch) || running.some(x => x.batch === r.batch)); if (r.batch) batchSeen.add(r.batch); return !!had; };

@@ -5,8 +5,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from bunko.download.images import IMG_EXT, atomic_target, image_extension, valid_image
+from bunko.download.images import atomic_target, valid_image
 from bunko.download.progress import noop
+from bunko.http import AccessDenied, caused_by
+from bunko.media import IMG_EXT, image_extension
 
 
 def save_pages(folder, pages, read_page, *, extensions=IMG_EXT, ignore_error=False, progress=None):
@@ -38,7 +40,7 @@ def save_pages(folder, pages, read_page, *, extensions=IMG_EXT, ignore_error=Fal
 
             atomic_target(target, write_image)
         except (RuntimeError, OSError, ValueError, Image.DecompressionBombError) as exc:
-            if not ignore_error or 'HTTP 403' in str(exc):
+            if not ignore_error or caused_by(exc, AccessDenied):  # un refus du site n'est jamais ignoré
                 raise RuntimeError(f'page {index}/{total} : {exc}') from exc
             print(f'  Attention : image source {index} ignorée ({page}) : {exc}', file=sys.stderr, flush=True)
             continue

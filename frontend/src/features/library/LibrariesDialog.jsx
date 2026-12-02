@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Button, Dialog, Field, Input, StatusText, Tag, ask } from '../../components/ui/index.js';
-import { api, post } from '../../lib/api.js';
+import { del, patch, post } from '../../lib/api.js';
 import { folderName } from '../../lib/logic.js';
 import { plural } from '../../lib/util.js';
 import { invalidateLibrary, libraries, loadLibraries } from '../../state/app.js';
@@ -12,7 +12,7 @@ function LibraryRow({ lib: l, change }) {
   if (editing) {
     return (
       <li class="libs__row">
-        <form class="libs__edit" onSubmit={async e => { e.preventDefault(); if (await change(() => api('/api/libraries/' + l.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }))) setEditing(false); }}>
+        <form class="libs__edit" onSubmit={async e => { e.preventDefault(); if (await change(() => patch('/api/libraries/' + l.id, { name }))) setEditing(false); }}>
           <label class="sr-only" for={'libs-rename-' + l.id}>Nouveau nom de {l.name}</label>
           <Input id={'libs-rename-' + l.id} maxLength={100} required value={name} onInput={e => setName(e.currentTarget.value)} autoFocus />
           <Button type="submit" size="sm">Enregistrer</Button>
@@ -24,7 +24,7 @@ function LibraryRow({ lib: l, change }) {
   const locked = l.is_default || l.series_count > 0;
   const remove = async () => {
     const r = await ask({ title: `Supprimer « ${l.name} » ?`, text: 'La bibliothèque est retirée de la liste. Le dossier et ses fichiers ne sont pas touchés.', ok: 'Supprimer' });
-    if (r.ok) change(() => api('/api/libraries/' + l.id, { method: 'DELETE' }));
+    if (r.ok) change(() => del('/api/libraries/' + l.id));
   };
   return (
     <li class="libs__row">

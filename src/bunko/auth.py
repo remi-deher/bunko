@@ -22,11 +22,12 @@ from pathlib import Path
 from typing import Literal
 
 from bunko import config
+from bunko.contracts.limits import PASSWORD_LENGTH
 from bunko.errors import ConflictError, InvalidInputError
 
 COOKIE_NAME = 'bunko_session'
-MIN_PASSWORD_LENGTH = 8
-MAX_PASSWORD_LENGTH = 256
+MIN_PASSWORD_LENGTH = PASSWORD_LENGTH.min
+MAX_PASSWORD_LENGTH = PASSWORD_LENGTH.max
 HASH_FILE = '.password-hash'
 LEGACY_PASSWORD_FILE = '.password'  # ancien mot de passe généré, conservé en clair (abandonné)
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
@@ -156,12 +157,16 @@ class AuthConfig:
     @classmethod
     def from_env(cls, env=None, data_dir: Path | None = None, log=None) -> 'AuthConfig':
         env = os.environ if env is None else env
+
+        def get(name: str) -> str | None:  # valeur par défaut : celle déclarée dans config.ENVIRONMENT
+            return env.get(name, config.ENVIRONMENT[name].default)
+
         log = log or (lambda message: print(message, file=sys.stderr, flush=True))
-        if env.get('BUNKO_AUTH', 'on').strip().lower() in ('off', '0', 'false', 'no'):
+        if (get('BUNKO_AUTH') or '').strip().lower() in ('off', '0', 'false', 'no'):
             return cls.disabled()
         data_dir = data_dir or config.DATA
-        password = env.get('BUNKO_PASSWORD', '')
-        password_file = env.get('BUNKO_PASSWORD_FILE')
+        password = get('BUNKO_PASSWORD') or ''
+        password_file = get('BUNKO_PASSWORD_FILE')
         if not password and password_file:
             try:
                 password = Path(password_file).read_text(encoding='utf-8').strip()
@@ -184,13 +189,13 @@ class AuthConfig:
                 log(f'Bunko : l’ancien mot de passe généré ({legacy}) est abandonné ; choisissez-en un dans l’assistant.')
         if not password and not stored:
             log('Bunko : aucun mot de passe défini. Ouvrez l’interface pour le choisir (assistant de premier lancement).')
-        secret = env.get('BUNKO_SECRET', '')
+        secret = get('BUNKO_SECRET') or ''
         if secret:
             key = secret.encode()
         else:
             key = _read_or_create(data_dir / '.session-secret', lambda: secrets.token_hex(32))[0].encode()
         try:
-            days = max(1, int(env.get('BUNKO_SESSION_DAYS', '30')))
+            days = max(1, int(get('BUNKO_SESSION_DAYS')))
         except ValueError:
             days = 30
         return cls(
@@ -198,7 +203,7 @@ class AuthConfig:
             password=password,
             secret=key,
             session_days=days,
-            cookie_secure=env.get('BUNKO_COOKIE_SECURE', 'auto').strip().lower(),
+            cookie_secure=(get('BUNKO_COOKIE_SECURE') or 'auto').strip().lower(),
             password_hash=stored,
             hash_path=hash_path,
         )

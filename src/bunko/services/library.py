@@ -1,11 +1,9 @@
 """Bibliothèque : séries, états des chapitres, livres présents sur le disque."""
 
-import json
-import re
 import shutil
 import stat
 import zipfile
-from decimal import Decimal
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -21,21 +19,29 @@ from bunko.contracts import (
     JobStatus,
 )
 from bunko.db import connect
-from bunko.download.images import IMG_EXT
-from bunko.download.selection import chapter_label
+from bunko.download.selection import chapter_label, label_key
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
-from bunko.naming import clean_title, legacy_slug_title, num, slug_title, volume_key
+from bunko.media import IMG_EXT
+from bunko.naming import clean_title, legacy_slug_title, num, slug_title
 from bunko.services import covers as covers_service
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover, remove_cached_cover
-from bunko.services.libraries import root_for_series
+from bunko.services.libraries import series_paths
 from bunko.sources import canon, canon_with_slug, source_name, source_of
 
 __all__ = ['canon', 'canon_with_slug', 'source_name', 'source_of']
 
 BOOK_SUFFIXES = ('.cbz', '.pdf')
+
+# Branchements des autres services sur le retrait d'une série (comme `refresh.after_save`) : la bibliothèque ne connaît pas
+# leur état interne.
+# - `removal_checks` : appelés avec l'adresse avant tout retrait ; lèvent ConflictError pour le refuser.
+# - `series_removing` : appelés avec (adresse, fichiers supprimés ?) une fois la série retirée de la base, avant ses
+#   fichiers ; ils oublient ce qu'ils gardaient pour elle.
+removal_checks: list[Callable[[str], None]] = []
+series_removing: list[Callable[[str, bool], None]] = []
 
 
 def _row_root(d: dict[str, Any]) -> Path | None:
@@ -49,8 +55,7 @@ def _row_root(d: dict[str, Any]) -> Path | None:
 
 
 def book_dir(url: str, root: Path | None = None) -> Path:
-    _, slug = canon_with_slug(url)
-    return sources.for_slug(slug).books_dir(slug, root if root is not None else root_for_series(url))
+    return series_paths(url, root).books
 
 
 def resolve_book_file(url: str, name: str) -> Path:
@@ -68,11 +73,11 @@ def _read_tracking(c, slug: str | None = None) -> tuple[dict[str, dict[str, Any]
     done_by_slug: dict[str, dict[str, Any]] = {}
     books_by_slug: dict[str, dict[str, Any]] = {}
     for r in db.list_tracked_chapters(c, slug):
-        done_by_slug.setdefault(r['slug'], {})[r['chapter']] = {'formats': json.loads(r['formats'])}
+        done_by_slug.setdefault(r['slug'], {})[r['chapter']] = {'formats': r['formats']}
     for r in db.list_tracked_books(c, slug):
         books_by_slug.setdefault(r['slug'], {})[r['name']] = {
-            'chapters': json.loads(r['chapters']),
-            'formats': json.loads(r['formats']),
+            'chapters': r['chapters'],
+            'formats': r['formats'],
         }
     return done_by_slug, books_by_slug
 
@@ -141,6 +146,11 @@ def book_formats(url: str, stem: str) -> dict[str, Path]:
     return {}
 
 
+def empty_state() -> dict[str, Any]:
+    """État d'un chapitre sans fichier ni tâche."""
+    return {'state': ChapterState.NONE, 'formats': [], 'note': '', 'book': None}
+
+
 def chapter_states(
     url: str,
     chapters: list[str],
@@ -200,7 +210,7 @@ def chapter_states(
                 'book': label,
             }
         else:
-            info = {'state': ChapterState.NONE, 'formats': [], 'note': '', 'book': None}
+            info = empty_state()
         st = last.get(ch)
         if st in ACTIVE_JOB_STATUSES:
             info.update(
@@ -232,12 +242,8 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
             'size': size,
             'modified': modified,
         }
-        m = re.fullmatch(r'(chapitre|volume)-(\d+)(?:-(\d+))?', stem)
-        if m:
-            first = m.group(2).lstrip('0') or '0'
-            number = first if not m.group(3) else f'{first}.{m.group(3)}'
-            if m.group(1) == 'volume':
-                number = format(volume_key(Decimal(number)), 'f')
+        number = label_key(stem)
+        if number is not None:
             g.update(kind=BookKind.CHAPTER, chapters=[number])
             cbz = next((directory / n for n, fmt, _ in files if fmt == 'cbz'), None)
             if cbz is not None and cbz.is_file() and not cbz.is_symlink():
@@ -257,16 +263,9 @@ def series_row(row, tracked_data=None, with_books: bool = False, root: Path | No
     d = dict(row)
     row_root = _row_root(d)
     effective_root = root if root is not None else row_root
-    d['chapters'] = json.loads(d['chapters'])
     d['source'] = source_name(d['url'])
-    try:
-        d['urls'] = json.loads(d.pop('chapter_urls', '{}') or '{}')
-    except ValueError:
-        d['urls'] = {}
-    cover = d.get('cover') or ''
-    d['cover'] = (
-        ('/api/covers/' + cover[6:]) if cover.startswith('local:') else (covers_service.proxy_url(cover) if cover else None)
-    )
+    d['urls'] = d.pop('chapter_urls', None) or {}
+    d['cover'] = covers_service.public_url(d.get('cover'))
     books = list_books(d['url'], tracked_data, root=effective_root)
     d['book_count'] = len(books)
     d['book_size'] = sum(x['size'] for x in books)
@@ -297,7 +296,7 @@ def series_detail(url: str) -> dict[str, Any]:
     with connect() as c:
         row = db.get_series_with_library(c, u)
         if not row:
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         tracked_data = _read_tracking(c, row['slug'])
         jobs_rows = [dict(x) for x in db.series_jobs(c, u)]
     row_dict = dict(row)
@@ -314,7 +313,7 @@ def series_details_many(urls: list[str]) -> list[dict[str, Any]]:
     with connect() as c:
         rows_by_url = db.get_series_many_with_library(c, urls)
         if any(u not in rows_by_url for u in urls):
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         tracked_data = _read_tracking(c)
         jobs_by_url = db.series_jobs_many(c, urls)
     out: list[dict[str, Any]] = []
@@ -355,7 +354,7 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
     cover = cache_cover(url, data.get('cover'))
     with connect() as c:
         old = db.get_series(c, url)
-        before = len(json.loads(old['chapters'])) if old else 0
+        before = len(old['chapters']) if old else 0
         if before >= 10 and len(chapters) < 0.8 * before:
             raise ConflictError(
                 f'La nouvelle liste semble incomplète ({len(chapters)} chapitres au lieu de {before}) ; '
@@ -370,7 +369,7 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
             title = old['title']
         else:
             title = clean_title(data.get('title')) or (slug_title(slug) if auto or not old else old['title'])
-        added = [] if not old else [ch for ch in chapters if ch not in set(json.loads(old['chapters']))]
+        added = [] if not old else [ch for ch in chapters if ch not in set(old['chapters'])]
         db.save_chapters(c, url, slug, title, chapters, cover, data.get('urls'))
         if added:
             db.mark_new_chapters(c, url)
@@ -382,17 +381,13 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
 
 def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
     """Retire une série de la base (et ses fichiers si `delete_files=True`), hors tâche ou actualisation en cours."""
-    from bunko.services import follow as follow_service
-    from bunko.services import reader as reader_service
-    from bunko.services import refresh as refresh_service
-
     url, slug = canon_with_slug(raw_url)
-    if refresh_service.is_refreshing(url):
-        raise ConflictError('Une actualisation est en cours pour cette série ; annulez-la d’abord.')
+    for check in removal_checks:
+        check(url)
     with connect() as c:
         row = db.get_series_with_library(c, url)
         if not row:
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         if db.has_active_jobs(c, url):
             raise ConflictError('Une tâche de téléchargement est active pour cette série ; annulez-la d’abord.')
         gid = row['group_id']
@@ -408,19 +403,17 @@ def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
         row_dict = dict(row)
         root = _row_root(row_dict)
         db.delete_series_records(c, url, slug)
-        remove_cover = bool(cover_val and cover_val.startswith('local:') and not db.is_cover_referenced(c, cover_val))
-    follow_service.NOTES.pop(url, None)
-    with refresh_service.rlock:
-        refresh_service.FAILS.pop(url, None)
+        remove_cover = covers_service.is_local(cover_val) and not db.is_cover_referenced(c, cover_val)
+    for hook in series_removing:
+        hook(url, delete_files)
     if remove_cover:
         remove_cached_cover(cover_val)
     if delete_files:
-        owner = sources.for_slug(slug)
-        reader_service.close_zip_pool()
-        for folder in (owner.books_dir(slug, root), owner.images_dir(slug, root)):
+        paths = series_paths(url, root)
+        for folder in paths.folders:
             if folder.is_dir() and not folder.is_symlink():
                 shutil.rmtree(folder, ignore_errors=True)
-        series_folder = owner.books_dir(slug, root).parent
+        series_folder = paths.books.parent
         try:
             if series_folder.is_dir() and not any(series_folder.iterdir()):
                 series_folder.rmdir()

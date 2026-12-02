@@ -19,7 +19,7 @@ from bunko import db, http
 from bunko.download import cli, tracking
 from bunko.download.progress import apply_event
 from bunko.download.selection import chapter_label, grouped_name, label_number, parse_selection
-from bunko.sources.base import Source
+from bunko.sources.web import HttpSource
 
 BASE = 'https://demo-dl.example'
 
@@ -30,7 +30,7 @@ def png(color):
     return out.getvalue()
 
 
-class Demo(Source):
+class Demo(HttpSource):
     id = 'demo-dl'
     name = 'DemoDL'
     hosts = ('demo-dl.example',)
@@ -40,8 +40,11 @@ class Demo(Source):
     def parse_url(self, parsed):
         return (BASE + '/s/x', 'demodl:x') if parsed.path.rstrip('/') == '/s/x' else None
 
-    def discover(self, series_url, pause=0, progress=None):
+    def discover(self, series_url, pause=0, progress=None, stop=None):
         return {Decimal(n): f'{BASE}/c/{n}' for n in ('1', '2', '10.5')}
+
+    def discover_volumes(self, series_url, pause=0, progress=None):
+        return {}  # pas de volumes : `discover` est simulé, la page de la série n'est pas lue
 
     def chapter_image_urls(self, page, content):
         return [f'{page}/img{i}.png' for i in (1, 2, 3)]

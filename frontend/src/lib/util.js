@@ -1,5 +1,13 @@
 // Fonctions pures de mise en forme (sans DOM) : testées par tests/js/logic.test.mjs.
 export const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+// Le mot seul, accordé au nombre (« lus », « téléchargé ») : quand le nombre est écrit ailleurs.
+export const word = (n, one, many) => (n > 1 ? many : one);
+
+// Classes CSS : les valeurs vides (false, undefined, '') sont ignorées.
+export const cx = (...parts) => parts.filter(Boolean).join(' ');
+
+// Nombre décimal à la française (« 1,5 »), avec `digits` chiffres après la virgule.
+export const fmtDecimal = (x, digits = 1) => x.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function fmtDuration(sec) {
@@ -9,8 +17,8 @@ export function fmtDuration(sec) {
 }
 
 export function fmtSize(n) {
-  if (n >= 1e9) return (n / 1e9).toFixed(1).replace('.', ',') + ' Go';
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',') + ' Mo';
+  if (n >= 1e9) return fmtDecimal(n / 1e9) + ' Go';
+  if (n >= 1e6) return fmtDecimal(n / 1e6) + ' Mo';
   return Math.max(1, Math.round(n / 1e3)) + ' Ko';
 }
 export const fmtDate = t => new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });

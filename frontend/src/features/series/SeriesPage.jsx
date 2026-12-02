@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { useRouteFocus } from '../../components/layout/Page.jsx';
 import { Alert, Button, Stack, StatusText } from '../../components/ui/index.js';
+import { useCountdown } from '../../lib/useCountdown.js';
 import { pending } from '../../state/app.js';
 import { BooksSection } from './BooksSection.jsx';
 import { ChapterPanel } from './ChapterPanel.jsx';
@@ -9,6 +10,8 @@ import { SeriesHero, resumeReading } from './SeriesHero.jsx';
 import { SourcesPanel } from './SourcesPanel.jsx';
 import { cancelOpening, current, leaveSeries, loadState, openGroup, openSeries, retryOpening } from './store.js';
 import './series.css';
+
+const BACK = <a href="#/bibliotheque" class="back-link">← Bibliothèque</a>;
 
 function Loading({ url }) {
   const st = loadState.value, ref = useRef(null);
@@ -38,13 +41,7 @@ function Loading({ url }) {
 
 // « Réessayer », désactivé pendant la pause demandée par la source.
 function Retry({ url, wait }) {
-  const [left, setLeft] = useState(wait || 0);
-  useEffect(() => {
-    setLeft(wait || 0);
-    if (!wait) return;
-    const t = setInterval(() => setLeft(n => { if (n <= 1) { clearInterval(t); return 0; } return n - 1; }), 1000);
-    return () => clearInterval(t);
-  }, [wait]);
+  const left = useCountdown(wait || 0);
   return <Button variant="secondary" icon="refresh" disabled={left > 0} onClick={() => retryOpening(url)}>{left > 0 ? `Réessayer (dans ${left} s)` : 'Réessayer'}</Button>;
 }
 
@@ -66,7 +63,7 @@ export function SeriesPage({ url, groupId }) {
     <div class="series-page">
       {ready ? <>
         <div class="series-page__top">
-          <a href="#/bibliotheque" class="back-link">← Bibliothèque</a>
+          {BACK}
           <SeriesHero />
         </div>
         <SourcesPanel />
@@ -75,7 +72,7 @@ export function SeriesPage({ url, groupId }) {
           <DownloadPanel />
         </div>
         <BooksSection />
-      </> : <div class="series-page__top"><a href="#/bibliotheque" class="back-link">← Bibliothèque</a><Loading url={url} /></div>}
+      </> : <div class="series-page__top">{BACK}<Loading url={url} /></div>}
     </div>
   );
 }

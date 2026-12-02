@@ -13,13 +13,15 @@ from PIL import Image, ImageOps
 
 from bunko import sources
 from bunko.config import COVERS, DATA
-from bunko.download.images import atomic_target, image_extension
+from bunko.download.images import atomic_target
 from bunko.errors import NotFoundError, SourceUnavailableError
 from bunko.image_fetch import fetch_image
+from bunko.media import IMG_EXT, image_extension
 
 log = logging.getLogger(__name__)
 
-COVER_NAME_RE = re.compile(r'[0-9a-f]{12}(?:-[0-9a-f]{4}|[0-9a-f]{4})\.(?:jpg|png|webp|gif|avif)')
+COVER_NAME_RE = re.compile(r'[0-9a-f]{12}(?:-[0-9a-f]{4}|[0-9a-f]{4})(?:' + '|'.join(map(re.escape, IMG_EXT)) + ')')
+LOCAL = 'local:'  # valeur enregistrée d'une couverture copiée dans data/covers : `local:<nom>`
 MAX_COVER_BYTES = 8_000_000
 THUMB_SIZE = (480, 720)
 
@@ -46,16 +48,33 @@ def _encode_thumbnail(data: bytes) -> bytes:
         return buf.getvalue()
 
 
+def _thumbnail(url: str, referer: str | None = None) -> bytes:
+    """Miniature WebP d'une image distante (couverture), récupérée avec les en-têtes de sa source ; erreur si ce n'est pas une
+    image ou si elle dépasse MAX_COVER_BYTES."""
+    data = fetch_image(url, referer, retries=1, max_bytes=MAX_COVER_BYTES)
+    if not image_extension(data) or len(data) > MAX_COVER_BYTES:
+        raise ValueError('image de couverture invalide')
+    return _encode_thumbnail(data)
+
+
+def is_local(value: str | None) -> bool:
+    """Vrai pour une couverture copiée localement (`local:<nom>`)."""
+    return bool(value) and value.startswith(LOCAL)  # type: ignore[union-attr]
+
+
+def public_url(value: str | None) -> str | None:
+    """Adresse à donner à l'interface pour la couverture enregistrée d'une série : fichier local, sinon proxy."""
+    if not value:
+        return None
+    return '/api/covers/' + value[len(LOCAL) :] if is_local(value) else proxy_url(value)
+
+
 def cache_cover(url: str, cover: str | None) -> str | None:
     """Copie et redimensionne la couverture dans data/covers (miniature WebP). Repli : adresse distante."""
     if not cover:
         return None
     try:
-        data = fetch_image(cover, url, retries=1, max_bytes=MAX_COVER_BYTES)
-        ext = image_extension(data)
-        if not ext or len(data) > MAX_COVER_BYTES:
-            raise ValueError('image de couverture invalide')
-        thumb = _encode_thumbnail(data)
+        thumb = _thumbnail(cover, url)
         prefix = hashlib.sha256(url.encode()).hexdigest()[:12]
         content_tag = hashlib.sha256(thumb).hexdigest()[:4]
         name = f'{prefix}-{content_tag}.webp'
@@ -64,7 +83,7 @@ def cache_cover(url: str, cover: str | None) -> str | None:
         for old in COVERS.glob(f'{prefix}*'):
             if old.name != name and old.is_file() and not old.is_symlink():
                 old.unlink(missing_ok=True)
-        return 'local:' + name
+        return LOCAL + name
     except Exception as exc:
         log.warning('Couverture non mise en cache (%s) : %s', cover, exc)
         return cover
@@ -72,9 +91,9 @@ def cache_cover(url: str, cover: str | None) -> str | None:
 
 def remove_cached_cover(cover_value: str | None) -> None:
     """Supprime du disque une couverture `local:<nom>` si elle existe."""
-    if not cover_value or not cover_value.startswith('local:'):
+    if not is_local(cover_value):
         return
-    name = cover_value[6:]
+    name = cover_value[len(LOCAL) :]  # type: ignore[index]
     if not COVER_NAME_RE.fullmatch(name):
         return
     p = COVERS / name
@@ -83,13 +102,14 @@ def remove_cached_cover(cover_value: str | None) -> None:
 
 
 def resolve_cover_file(name: str) -> Path:
-    """Valide le nom et renvoie le chemin local d'une couverture mise en cache."""
+    """Valide le nom et renvoie le chemin local d'une couverture mise en cache. Le chemin est retrouvé en parcourant le
+    dossier (comme pour les couvertures distantes) : il vient du disque, jamais de la requête, qui ne sert qu'à comparer."""
     if not COVER_NAME_RE.fullmatch(name):
         raise NotFoundError('Couverture introuvable.')
-    p = COVERS / name
-    if p.is_symlink() or not p.is_file():
+    found = next((p for p in COVERS.iterdir() if p.name == name), None) if COVERS.is_dir() else None
+    if found is None or found.is_symlink() or not found.is_file():
         raise NotFoundError('Couverture introuvable.')
-    return p
+    return found
 
 
 def proxy_url(url: str | None) -> str | None:
@@ -133,10 +153,7 @@ def remote_cover(key: str) -> Path:
     if now - _failures.get(url, 0) < FAILURE_TTL:
         raise SourceUnavailableError('Couverture indisponible.')
     try:
-        data = fetch_image(url, retries=1, max_bytes=MAX_COVER_BYTES)
-        if not image_extension(data):
-            raise ValueError('image de couverture invalide')
-        thumb = _encode_thumbnail(data)
+        thumb = _thumbnail(url)
     except Exception as exc:
         _failures[url] = now
         log.warning('Couverture distante indisponible (%s) : %s', url, exc)

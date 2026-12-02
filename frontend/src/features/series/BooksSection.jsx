@@ -1,16 +1,18 @@
 import { useState } from 'preact/hooks';
 import { Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, StatusText, ask } from '../../components/ui/index.js';
-import { post } from '../../lib/api.js';
+import { post, withQuery } from '../../lib/api.js';
+import { BookKind, Format, Grouping, JOB_DEFAULTS, ReadKind } from '../../lib/contracts.js';
 import { chapterName, describe, rebuildJobs, singlePageBooks } from '../../lib/logic.js';
-import { S } from '../../lib/store.js';
+import { prefsFor } from '../../lib/store.js';
+import { JobsAdded } from '../jobs/JobsAdded.jsx';
 import { fmtDate, fmtSize, num, plural } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
 import { current, notifyJobsChanged, reloadCurrent } from './store.js';
 
 function bookTitle(b, chapters) {
-  if (b.kind === 'chapitre') return chapterName(b.chapters[0]);
-  if (b.kind === 'regroupement') return b.chapters.length ? `Livre personnalisé · ${describe(chapters, b.chapters)}` : 'Livre personnalisé';
+  if (b.kind === BookKind.CHAPTER) return chapterName(b.chapters[0]);
+  if (b.kind === BookKind.GROUPED) return b.chapters.length ? `Livre personnalisé · ${describe(chapters, b.chapters)}` : 'Livre personnalisé';
   return b.name;
 }
 
@@ -26,11 +28,11 @@ async function recreate(books, cur, setStatus) {
   try {
     const ids = [];
     for (const j of jobs) {
-      const prefs = S.prefs[j.url] || S.prefs['*'] || {};
-      const res = await post('/api/jobs', { url: j.url, chapters: j.chapters, format: j.format, lecture: prefs.lecture || 'webtoon', grouping: 'chapitre', replace: true });
+      const prefs = prefsFor(j.url) || {};
+      const res = await post('/api/jobs', { url: j.url, chapters: j.chapters, format: j.format, lecture: prefs.lecture || JOB_DEFAULTS.lecture, grouping: Grouping.CHAPTER, replace: true });
       ids.push(res.id);
     }
-    setStatus(<>{plural(ids.length, 'Tâche ajoutée', 'Tâches ajoutées')} (n°{ids.join(', n°')}). <a href="#/telechargements">Suivre dans Téléchargements</a></>);
+    setStatus(<JobsAdded ids={ids} />);
     notifyJobsChanged(); reloadCurrent();
   } catch (err) { setStatus(err.message); }
 }
@@ -56,22 +58,22 @@ export function BooksSection() {
           const title = bookTitle(b, cur.chapters);
           const meta = [b.files.map(f => f.format.toUpperCase()).join(' + '), fmtSize(b.size), fmtDate(b.modified)];
           if (b.source && cur.group) meta.unshift(b.source);
-          if (b.kind === 'regroupement') meta.push('regroupement personnel, pas un tome officiel');
-          const q = extra => '/api/books/download?' + new URLSearchParams({ url: b.url || cur.url, ...extra });
+          if (b.kind === BookKind.GROUPED) meta.push('regroupement personnel, pas un tome officiel');
+          const q = extra => withQuery('/api/books/download', { url: b.url || cur.url, ...extra });
           return (
             <article key={b.name + (b.url || '')} class="book">
               <div class="book__info">
                 <strong>{title}</strong>
                 <small>{meta.join(' · ')}</small>
-                {b.kind === 'regroupement' && !b.chapters.length && <small>Chapitres inclus : information indisponible.</small>}
+                {b.kind === BookKind.GROUPED && !b.chapters.length && <small>Chapitres inclus : information indisponible.</small>}
                 {weak.includes(b) && <small class="book__warn">Une seule page : chapitre probablement incomplet.</small>}
               </div>
               <div class="book__links">
                 {weak.includes(b) && <Button variant="secondary" size="sm" aria-label={`Recréer ${title}`} onClick={() => recreate([b], cur, setStatus)}>Recréer</Button>}
-                <Button size="sm" aria-label={`Lire ${title}`} onClick={e => openReader({ kind: 'book', name: b.name, chapter: b.kind === 'chapitre' ? b.chapters[0] : null, title, url: b.url }, e.currentTarget)}>Lire</Button>
+                <Button size="sm" aria-label={`Lire ${title}`} onClick={e => openReader({ kind: ReadKind.BOOK, name: b.name, chapter: b.kind === BookKind.CHAPTER ? b.chapters[0] : null, title, url: b.url }, e.currentTarget)}>Lire</Button>
                 {b.files.map(f => [
                   <Button key={f.name} variant="secondary" size="sm" href={q({ name: f.name })}>Télécharger {f.format.toUpperCase()} ({fmtSize(f.size)})</Button>,
-                  f.format === 'pdf' && <Button key={f.name + ':pdf'} variant="secondary" size="sm" href={q({ name: f.name, inline: 'true' })} target="_blank" rel="noopener">Ouvrir le PDF</Button>,
+                  f.format === Format.PDF && <Button key={f.name + ':pdf'} variant="secondary" size="sm" href={q({ name: f.name, inline: 'true' })} target="_blank" rel="noopener">Ouvrir le PDF</Button>,
                 ])}
               </div>
             </article>

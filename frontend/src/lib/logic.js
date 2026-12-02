@@ -1,4 +1,5 @@
 // Logique pure de l'interface (sans DOM ni état global) : testée par tests/js/logic.test.mjs.
+import { BookKind, Format, VOLUME_BASE } from './contracts.js';
 import { num, plural } from './util.js';
 
 // Plages : "1-20", "1-5, 8, 12.5" (« – » accepté) → [[début, fin], …]
@@ -15,8 +16,8 @@ export function parseRange(text) {
 }
 
 // Un volume (tome entier) est rangé parmi les chapitres de sa série sous VOLUME_BASE + son numéro (le volume 3 est « 10003 »).
-// La même constante est dans bunko/naming.py (un test vérifie qu'elles concordent). Le calcul se fait sur le texte, pas en flottant.
-export const VOLUME_BASE = 10000;
+// VOLUME_BASE vient du contrat généré depuis bunko/naming.py. Le calcul se fait sur le texte, pas en flottant.
+export { VOLUME_BASE };
 export const isVolume = n => Number(n) >= VOLUME_BASE;
 export function chapterNumber(n) {
   if (!isVolume(n)) return String(n);
@@ -58,34 +59,12 @@ export function describe(chapters, list) {
   return [part(volumes, 'volume', 'volumes'), part(plain, 'chapitre', 'chapitres')].filter(Boolean).join(' et ');
 }
 
-// Fiche unifiée : répartition des chapitres sélectionnés entre les sources (même règle que le serveur, qui fait foi,
-// y compris le passage à la source suivante après une erreur).
-// `group` : la fiche unifiée ; `stateOf(n)` : état d'un chapitre ; `redo` : refaire les chapitres déjà téléchargés.
-export function buildPlan(group, list, stateOf, { redo, shortOf }) {
-  const order = [group.preferred, ...(group.order || group.members.map(m => m.url)).filter(u => u !== group.preferred)];
-  const srcOf = Object.fromEntries(group.members.map(m => [m.url, m.source]));
-  const lists = Object.fromEntries(group.members.map(m => [m.url, new Set(m.chapter_list)]));
-  const plan = {}, skipped = [];
-  for (const ch of list) {
-    const st = stateOf(ch);
-    if (st.state === 'en-cours' || st.state === 'en-attente') { skipped.push([ch, 'déjà dans une tâche active']); continue; }
-    let cands = order.filter(u => lists[u].has(ch));
-    if (st.state === 'telecharge') {
-      if (!redo) { skipped.push([ch, `déjà téléchargé (${shortOf(st.source)})`]); continue; }
-      cands = cands.filter(u => (st.per_source || {})[srcOf[u]] !== 'telecharge');
-      if (!cands.length) { skipped.push([ch, 'déjà téléchargé, aucune autre source']); continue; }
-    }
-    // Dernière tâche en erreur sur une source : on passe à la suivante ; si toutes ont échoué, on repart de la première.
-    const failed = u => (st.per_source || {})[srcOf[u]] === 'erreur', pick = cands.find(u => !failed(u)) || cands[0];
-    (plan[pick] = plan[pick] || []).push(ch);
-  }
-  return { plan, skipped, order, srcOf };
-}
-
+// Fiche unifiée : texte de la répartition calculée par le serveur (`POST /api/jobs/plan`, voir useGroupPlan).
+// `gp` : { plan: {url: chapitres}, order, skipped: [{ chapter, reason }], srcOf: {url: source} }.
 export function planText(gp) {
   const bits = [];
   for (const u of gp.order) if (gp.plan[u]) bits.push(`${plural(gp.plan[u].length, 'chapitre', 'chapitres')} depuis ${gp.srcOf[u]}${u !== gp.order[0] ? ' (repli)' : ''}`);
-  if (gp.skipped.length) bits.push(`${plural(gp.skipped.length, 'chapitre ignoré', 'chapitres ignorés')} (${[...new Set(gp.skipped.map(x => x[1]))].join(' ; ')})`);
+  if (gp.skipped.length) bits.push(`${plural(gp.skipped.length, 'chapitre ignoré', 'chapitres ignorés')} (${[...new Set(gp.skipped.map(x => x.reason))].join(' ; ')})`);
   return bits.join(' · ') || 'Rien à télécharger.';
 }
 
@@ -113,7 +92,7 @@ export function followLabel(rows, now) {
   const followed = rows.filter(r => r.follow);
   if (!followed.length) return '';
   const checks = followed.map(r => r.last_check).filter(t => t != null);
-  const partial = followed.length < rows.length ? ` (${followed.length} source${followed.length > 1 ? 's' : ''} sur ${rows.length})` : '';
+  const partial = followed.length < rows.length ? ` (${plural(followed.length, 'source', 'sources')} sur ${rows.length})` : '';
   const last = checks.length === followed.length ? `Dernière vérification ${relTime(Math.min(...checks), now)}.` : 'Pas encore vérifiée.';
   return `Série suivie${partial} · ${last}`;
 }
@@ -164,14 +143,14 @@ export const seriesLink = url => '#/serie/' + encodeURIComponent(url);
 export const groupLink = id => '#/groupe/' + id;
 
 // Livres de chapitre dont le CBZ n'a qu'une planche : le chapitre est très probablement tronqué.
-export const singlePageBooks = books => (books || []).filter(b => b.kind === 'chapitre' && b.pages === 1);
+export const singlePageBooks = books => (books || []).filter(b => b.kind === BookKind.CHAPTER && b.pages === 1);
 
 // Tâches « recréer » : une par fiche d'origine et par format. Dans un groupe, les livres de sources différentes ne partent pas
 // ensemble ; le format reprend celui des fichiers existants (rien n'est créé dans un format que le chapitre n'avait pas).
 export function rebuildJobs(books, fallbackUrl) {
   const jobs = new Map();
   for (const b of books) {
-    const formats = new Set(b.files.map(f => f.format)), format = formats.size > 1 ? 'les-deux' : [...formats][0];
+    const formats = new Set(b.files.map(f => f.format)), format = formats.size > 1 ? Format.BOTH : [...formats][0];
     const url = b.url || fallbackUrl, key = url + '|' + format;
     if (!jobs.has(key)) jobs.set(key, { url, format, chapters: [] });
     jobs.get(key).chapters.push(b.chapters[0]);
@@ -188,4 +167,22 @@ export function resolveReaderMode(saved, rtl) {
 export function shouldFlushProgress(pending, url, rec) {
   if (!pending) return false;
   return pending.url !== url || pending.chapter !== rec.chapter || pending.name !== rec.name || pending.kind !== rec.kind;
+}
+
+/* ---------- Textes et filtres partagés ---------- */
+
+// Filtres à pastilles ([{ key, label, test }]) : options avec leur compteur, puis éléments du filtre choisi.
+export const filterCounts = (filters, items) => filters.map(f => ({ key: f.key, label: f.label, count: items.filter(f.test).length }));
+export const applyFilter = (filters, key, items) => items.filter((filters.find(f => f.key === key) || filters[0]).test);
+
+// « Titre : 2 nouveaux chapitres (12, 13) » pour l'événement `series.new_chapters` ; au plus trois numéros cités.
+export function newChaptersText(d) {
+  const n = d.chapters.length, list = n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ');
+  return `${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${list})`;
+}
+
+// « Tâche n°5 ajoutée. » ou « 2 tâches ajoutées (n°5, n°6). », suivi des chapitres ignorés s'il y en a.
+export function jobsAddedText(ids, skipped = 0) {
+  const added = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}).` : `Tâche n°${ids[0]} ajoutée.`;
+  return skipped ? `${added} ${plural(skipped, 'chapitre ignoré', 'chapitres ignorés')}.` : added;
 }

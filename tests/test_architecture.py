@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import types
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -25,14 +24,11 @@ from bunko.config import SRC
 from bunko.download import chapters as dl_chapters
 from bunko import http
 from bunko.download import engine
+from bunko.download.options import DownloadOptions
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, parse_ipc_line, run_json_worker
 from bunko.sources.base import Source
-from bunko.sources.contracts import (
-    BrowserBackedSource,
-    CustomChapterDownloader,
-    HttpImageSource,
-    PreviewCapableSource,
-)
+from bunko.sources.contracts import CapturePreviewSource, ChapterImagesSource, CustomChapterDownloader
+from bunko.sources.web import HttpSource
 
 
 def _png_bytes() -> bytes:
@@ -51,11 +47,22 @@ class SourceContractDecoupling(unittest.TestCase):
     def test_builtin_sources_match_capability_protocols(self):
         mo = sources.by_id('mangas-origines')
         eps = sources.by_id('epsilonsoft')
-        self.assertIsInstance(mo, HttpImageSource)
-        self.assertIsInstance(mo, PreviewCapableSource)
-        self.assertNotIsInstance(mo, CustomChapterDownloader)
+        md = sources.by_id('mangadex')
+        for listed in (mo, md):  # adresses des planches : téléchargement et aperçu par le même contrat
+            self.assertIsInstance(listed, ChapterImagesSource)
+            self.assertNotIsInstance(listed, CustomChapterDownloader)
+            self.assertTrue(listed.can_preview)
         self.assertIsInstance(eps, CustomChapterDownloader)
-        self.assertIsInstance(eps, BrowserBackedSource)
+        self.assertIsInstance(eps, CapturePreviewSource)
+        self.assertNotIsInstance(eps, ChapterImagesSource)  # ses images ne s'obtiennent pas par leur adresse
+        self.assertTrue(eps.can_preview and eps.needs_browser)
+
+    def test_capabilities_are_derived_from_the_protocols_not_declared_twice(self):
+        class Bare(Source):
+            id = 'bare'
+
+        self.assertFalse(Bare().can_preview)
+        self.assertFalse(any('can_preview' in vars(type(s)) for s in sources.all()))
 
     def test_library_dir_respects_manga_library_dir_env(self):
         mo = sources.by_id('mangas-origines')
@@ -122,7 +129,7 @@ class EngineFactorization(unittest.TestCase):
         self.images = self.root / 'images'
         self.books = self.root / 'livres'
 
-        class EngineDemo(Source):
+        class EngineDemo(HttpSource):
             id = 'eng-demo'
             name = 'EngDemo'
             hosts = ('eng.example',)
@@ -138,17 +145,7 @@ class EngineFactorization(unittest.TestCase):
         self.tmp.cleanup()
 
     def _args(self, **overrides):
-        defaults = {
-            'lecture': 'webtoon',
-            'format': 'cbz',
-            'regroupement': 'chapitre',
-            'taille_lot': None,
-            'pause': 0,
-            'remplacer': False,
-            'ignore_error': False,
-        }
-        defaults.update(overrides)
-        return types.SimpleNamespace(**defaults)
+        return DownloadOptions(**{'format': 'cbz', 'pause': 0, **overrides})
 
     def test_format_merge_and_preserve_existing_in_per_chapter(self):
         png = _png_bytes()
@@ -195,7 +192,7 @@ class EngineFactorization(unittest.TestCase):
         with (
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(io.StringIO()),
-            patch.object(http, 'fetch', side_effect=RuntimeError('accès refusé (HTTP 403)')),
+            patch.object(http, 'fetch', side_effect=http.AccessDenied('accès refusé (HTTP 403)')),
             patch('bunko.download.engine.save_library'),
         ):
             code = engine.run_per_chapter(
@@ -224,7 +221,7 @@ class EngineFactorization(unittest.TestCase):
             ):
                 self.assertEqual(
                     engine.run_grouped(
-                        self._args(regroupement='ensemble', format='cbz'),
+                        self._args(grouping='ensemble', format='cbz'),
                         [Decimal(1)],
                         found,
                         self.images,
@@ -241,7 +238,7 @@ class EngineFactorization(unittest.TestCase):
                 f.unlink()
             with patch.object(http, 'fetch', side_effect=partial_fetch):
                 code = engine.run_grouped(
-                    self._args(regroupement='ensemble', format='cbz', remplacer=True, ignore_error=True),
+                    self._args(grouping='ensemble', format='cbz', replace=True, ignore_error=True),
                     [Decimal(1)],
                     found,
                     self.images,

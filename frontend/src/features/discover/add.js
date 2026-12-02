@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import { ask } from '../../components/ui/index.js';
 import { post } from '../../lib/api.js';
+import { RefreshStatus } from '../../lib/contracts.js';
 import { plural } from '../../lib/util.js';
 import { fetchLibrary, libRows, shortOf } from '../../state/app.js';
 import { groupLink, navigate } from '../../state/router.js';
@@ -26,8 +27,8 @@ export async function addToLibrary(item) {
   mark(item.url, 'running');
   try {
     const st = await runRefresh(item.url, item.title, () => {});
-    if (st.superseded || st.status === 'cancelled') { mark(item.url, null); return false; }
-    if (st.status !== 'done') { mark(item.url, 'Ajout impossible : ' + failText(st)); return false; }
+    if (st.superseded || st.status === RefreshStatus.CANCELLED) { mark(item.url, null); return false; }
+    if (st.status !== RefreshStatus.DONE) { mark(item.url, 'Ajout impossible : ' + failText(st)); return false; }
     await fetchLibrary();
     mark(item.url, null);
     return true;

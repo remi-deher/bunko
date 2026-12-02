@@ -1,16 +1,15 @@
 """Groupes : une même série présente sur plusieurs sources (liaison, pas fusion).
 Chaque fiche garde son URL, ses chapitres, ses fichiers et ses tâches ; le groupe ne fait que les relier."""
 
-import json
 from typing import Any
 
 from bunko import db
-from bunko.contracts import CHAPTER_STATE_RANK, ChapterState, EventType
+from bunko.contracts import CHAPTER_STATE_RANK, EventType
 from bunko.db import connect
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.naming import canon_chapter, clean_title, num
-from bunko.services.library import canon, series_details_many, source_name
+from bunko.services.library import canon, empty_state, series_details_many, source_name
 
 STATE_RANK = list(CHAPTER_STATE_RANK)
 
@@ -96,11 +95,7 @@ def set_preferred(gid: int, raw_url: str) -> dict[str, bool]:
 
 def _priority(g, urls: list[str], pref: str) -> list[str]:
     """Ordre dans lequel les sources sont essayées : la préférée, puis les replis dans l'ordre mémorisé, puis les autres."""
-    try:
-        saved = json.loads(g['priority'] or '[]')
-    except ValueError:
-        saved = []
-    wanted = [pref, *[u for u in saved if isinstance(u, str)], *urls]
+    wanted = [pref, *[u for u in g['priority'] if isinstance(u, str)], *urls]
     return [u for u in dict.fromkeys(wanted) if u in urls]
 
 
@@ -149,7 +144,7 @@ def group_detail(gid: int) -> dict[str, Any]:
         for m in members:
             if ch not in m['chapters']:
                 continue
-            st = m['states'].get(ch) or {'state': ChapterState.NONE, 'formats': [], 'note': '', 'book': None}
+            st = m['states'].get(ch) or empty_state()
             per[m['source']] = st['state']
             rank = STATE_RANK.index(st['state']) if st['state'] in STATE_RANK else len(STATE_RANK)
             owners.append((rank, len(owners), m, st))

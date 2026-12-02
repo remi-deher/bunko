@@ -1,7 +1,6 @@
 """Visionneuse : pages de livres CBZ, images enregistrées et aperçus de chapitres non téléchargés."""
 
 import hashlib
-import json
 import logging
 import re
 import shutil
@@ -17,12 +16,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from bunko import db, sources
+from bunko import db
+from bunko.browser import pool
 from bunko.cache import TTLCache
 from bunko.config import DATA
 from bunko.contracts import NUM_RE, ReadKind
 from bunko.db import connect
-from bunko.download.images import IMG_EXT, image_extension
 from bunko.download.selection import chapter_label
 from bunko.errors import (
     CorruptedDataError,
@@ -33,8 +32,11 @@ from bunko.errors import (
     UnsupportedCapabilityError,
 )
 from bunko.image_fetch import fetch_image
-from bunko.services.libraries import root_for_series
+from bunko.media import IMG_EXT, image_extension
+from bunko.services import library as library_service
+from bunko.services.libraries import series_paths
 from bunko.services.library import book_formats, canon, source_of
+from bunko.sources.contracts import CapturePreviewSource
 
 logger = logging.getLogger(__name__)
 
@@ -86,8 +88,7 @@ def _open_cbz(path: Path, mtime_ns: int, size: int):
 
 
 def images_dir(url: str) -> Path:
-    _, slug = sources.series_url_and_slug(url)
-    return sources.for_slug(slug).images_dir(slug, root_for_series(url))
+    return series_paths(url).images
 
 
 def natural(name: str) -> list[int | str]:
@@ -150,8 +151,6 @@ def _captured_files(folder: Path) -> list[str]:
 
 def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
     """Planches d'un chapitre lues par le navigateur de la source (EpsilonSoft), gardées en cache temporaire."""
-    from bunko.services import search  # navigateur persistant de la source, partagé avec la recherche
-
     folder = PREVIEW_DIR / hashlib.sha1(f'{url}|{chapter}'.encode()).hexdigest()[:20]
     with _CAPTURE_LOCK:
         files = _captured_files(folder)
@@ -162,9 +161,7 @@ def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
         _prune_preview_cache(folder)
         shutil.rmtree(folder, ignore_errors=True)
         try:
-            search.WORKERS[src.id].call(
-                'capture', json.dumps({'page': page, 'folder': str(folder)}), timeout=PREVIEW_CAPTURE_TIMEOUT
-            )
+            pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT)  # navigateur partagé avec la recherche
         except RuntimeError as e:
             shutil.rmtree(folder, ignore_errors=True)
             raise SourceUnavailableError(str(e))
@@ -188,14 +185,14 @@ def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
         return cached
     with connect() as c:
         row = db.get_series(c, url)
-    page = (json.loads(row['chapter_urls'] or '{}') if row else {}).get(chapter)
+    page = (row['chapter_urls'] if row else {}).get(chapter)
     if not page:
         raise NotFoundError('Adresse du chapitre inconnue : actualisez la liste des chapitres.')
-    if hasattr(src, 'preview_capture'):
+    if isinstance(src, CapturePreviewSource):
         images = _capture_preview(src, url, chapter, page)
     else:
         try:
-            images = src.preview_images(page)
+            images = src.chapter_images(page)
         except RuntimeError as e:
             raise SourceUnavailableError(str(e))
     if not images:
@@ -261,14 +258,19 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
         with connect() as c:
             row = db.get_series(c, u)
         if row and parsed_kind == ReadKind.IMAGES:
-            out['source_url'] = json.loads(row['chapter_urls'] or '{}').get(name)
+            out['source_url'] = row['chapter_urls'].get(name)
     return out
+
+
+def _page(items: list, i: int):
+    """Élément `i` d'une liste de pages ; NotFoundError hors bornes."""
+    if not 0 <= i < len(items):
+        raise NotFoundError('Page introuvable.')
+    return items[i]
 
 
 def book_page_meta(url: str, name: str, i: int) -> tuple[Path, int, int, str, str]:
     """Valide l'accès à la page `i` d'un CBZ et renvoie `(chemin, mtime_ns, size, nom_interne, etag)` sans lire l'image."""
-    if i < 0:
-        raise NotFoundError('Page introuvable.')
     p = book_formats(url, name).get('cbz')
     if not p:
         raise NotFoundError('Livre introuvable.')
@@ -277,10 +279,9 @@ def book_page_meta(url: str, name: str, i: int) -> tuple[Path, int, int, str, st
         names, _, _ = _cbz_info_cached(str(p), st.st_mtime_ns, st.st_size)
     except (zipfile.BadZipFile, OSError):
         raise CorruptedDataError('Ce fichier CBZ est illisible.')
-    if i >= len(names):
-        raise NotFoundError('Page introuvable.')
+    entry = _page(list(names), i)
     etag = f'W/"b-{st.st_mtime_ns:x}-{st.st_size:x}-{i}"'
-    return p, st.st_mtime_ns, st.st_size, names[i], etag
+    return p, st.st_mtime_ns, st.st_size, entry, etag
 
 
 def read_book_page_bytes(path: Path, mtime_ns: int, size: int, entry_name: str) -> tuple[bytes, str]:
@@ -294,41 +295,39 @@ def read_book_page_bytes(path: Path, mtime_ns: int, size: int, entry_name: str) 
     return data, Path(entry_name).suffix.lower()
 
 
-def book_page(url: str, name: str, i: int) -> tuple[bytes, str]:
-    """Page `i` d'un CBZ : (octets, extension du fichier image)."""
-    p, mtime_ns, size, entry_name, _ = book_page_meta(url, name, i)
-    return read_book_page_bytes(p, mtime_ns, size, entry_name)
-
-
 def image_page(url: str, name: str, i: int) -> Path:
     """Chemin de la page `i` d'un chapitre dont les images sont enregistrées."""
-    if i < 0:
-        raise NotFoundError('Page introuvable.')
     d = images_dir(url) / chapter_label(Decimal(name))
     files = sorted((x for x in d.iterdir() if _is_image(x)), key=lambda x: natural(x.name)) if d.is_dir() else []
-    if i >= len(files):
-        raise NotFoundError('Page introuvable.')
-    return files[i]
+    return _page(files, i)
 
 
 def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     """Page `i` d'un aperçu, téléchargée depuis la source : (octets, extension)."""
-    if i < 0:
+    if i < 0:  # avant de lancer une capture ou d'interroger la source
         raise NotFoundError('Page introuvable.')
     page, imgs = preview_pages(url, name)
-    if i >= len(imgs):
-        raise NotFoundError('Page introuvable.')
-    if hasattr(source_of(url), 'preview_capture'):  # fichier capturé, pas une adresse
+    image = _page(imgs, i)
+    if isinstance(source_of(url), CapturePreviewSource):  # fichier capturé, pas une adresse
         try:
-            data = Path(imgs[i]).read_bytes()
+            data = Path(image).read_bytes()
         except OSError:
             raise NotFoundError('Aperçu expiré : rouvrez le chapitre.')
     else:
         try:
-            data = fetch_image(imgs[i], page)
+            data = fetch_image(image, page)
         except RuntimeError as e:
             raise SourceUnavailableError(str(e))
     ext = image_extension(data)
     if not ext:
         raise SourceUnavailableError("La source n'a pas renvoyé une image.")
     return data, ext
+
+
+def _release_files(_url: str, delete_files: bool) -> None:
+    """Ferme les CBZ ouverts avant la suppression des fichiers d'une série."""
+    if delete_files:
+        close_zip_pool()
+
+
+library_service.series_removing.append(_release_files)

@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Alert, Button, FilterChips, Input, Panel, Rail, Select, StatusBadge, StatusText } from '../../components/ui/index.js';
+import { ChapterState, ReadKind } from '../../lib/contracts.js';
+import { CHAPTER_STATE_LABEL, isToCheck } from '../../lib/labels.js';
 import { chapterName, chapterNumber, lowerName, matchesNumber, parseRange, splitUnits } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { num, plural } from '../../lib/util.js';
@@ -8,25 +10,21 @@ import { chapterReaderRequest, openReader, readOptions } from '../reader/reader.
 import { chapterCounts } from './SeriesHero.jsx';
 import { addToSelection, curProgress, curReadSet, current, freshList, selected, setSelection, stateOf, toggleChapter } from './store.js';
 
-export const STATE_LABEL = {
-  telecharge: ['Téléchargé', 'done'], 'en-cours': ['En cours', 'run'], 'en-attente': ['En attente', 'wait'],
-  erreur: ['Erreur', 'err'], interrompu: ['Interrompu', 'err'], incertain: ['À vérifier', 'warn'], aucun: ['Nouveau', 'new'],
-};
 function matchesState(n, mode) {
   const s = stateOf(n).state;
-  if (mode === 'new') return s === 'aucun';
-  if (mode === 'done') return s === 'telecharge';
-  if (mode === 'check') return ['erreur', 'interrompu', 'incertain'].includes(s);
+  if (mode === 'new') return s === ChapterState.NONE;
+  if (mode === 'done') return s === ChapterState.DOWNLOADED;
+  if (mode === 'check') return isToCheck(s);
   return true;
 }
 
 function ChapterRow({ n, checked, prog, read, tile }) {
-  const cur = current.value, st = stateOf(n), [label, tone] = STATE_LABEL[st.state] || ['', 'wait'];
+  const cur = current.value, st = stateOf(n), [label, tone] = CHAPTER_STATE_LABEL[st.state] || ['', 'wait'];
   const opts = readOptions(n), [pick, setPick] = useState('');
   const req = (pick && opts.find(o => o.source === pick)) || chapterReaderRequest(n);
-  const local = req?.kind !== 'preview';
-  const formats = st.state === 'telecharge' && st.formats && st.formats.length ? ' ' + st.formats.map(f => f.toUpperCase()).join('+') : '';
-  const src = cur.group && st.state === 'telecharge' && st.source ? ' · ' + shortOf(st.source) : '';
+  const local = req?.kind !== ReadKind.PREVIEW;
+  const formats = st.state === ChapterState.DOWNLOADED && st.formats && st.formats.length ? ' ' + st.formats.map(f => f.toUpperCase()).join('+') : '';
+  const src = cur.group && st.state === ChapterState.DOWNLOADED && st.source ? ' · ' + shortOf(st.source) : '';
   const open = e => openReader(req, e.currentTarget);
   return (
     <div class={'chap' + (checked ? ' chap--checked' : '') + (tile ? ' chap--tile' : '')} data-chapter={n}>
@@ -38,7 +36,7 @@ function ChapterRow({ n, checked, prog, read, tile }) {
           <span class="chap__sources">{Object.keys(cur.by_source[n]).map(s => <small key={s} class="chap__source" title={`Disponible sur ${s}`}>{shortOf(s)}</small>)}</span>
         )}
         {label && <StatusBadge tone={tone} title={st.note}>{label + formats + src}</StatusBadge>}
-        {st.note && st.state !== 'telecharge' && <small class="sr-only">{st.note}</small>}
+        {st.note && st.state !== ChapterState.DOWNLOADED && <small class="sr-only">{st.note}</small>}
       </label>
       <span class="chap__tools">
         {opts.length > 1 && (
@@ -57,7 +55,7 @@ function ChapterRow({ n, checked, prog, read, tile }) {
  *  (un volume contient des chapitres : tout cocher dans les deux télécharge le contenu en double). */
 function SectionTools({ items, visible, noun, setHint }) {
   const mine = new Set(items), others = () => [...selected.value].filter(n => !mine.has(n));
-  const fresh = items.filter(n => stateOf(n).state === 'aucun');
+  const fresh = items.filter(n => stateOf(n).state === ChapterState.NONE);
   function selectNew() {
     setSelection([...others(), ...fresh]);
     setHint(fresh.length ? `${plural(fresh.length, `${noun[0]} nouveau sélectionné`, `${noun[1]} nouveaux sélectionnés`)}. Les éléments « à vérifier » ne sont pas inclus.` : `Aucun ${noun[0]} nouveau : tout est déjà téléchargé ou à vérifier.`);

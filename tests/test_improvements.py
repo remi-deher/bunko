@@ -194,7 +194,7 @@ class SubprocessAndDownloadCacheTests(unittest.TestCase):
 
         def fetch_404_then_ok(u, **k):
             if u == stale_chap:
-                raise RuntimeError('page ou image introuvable (HTTP 404)')
+                raise http.RemoteNotFound('page ou image introuvable (HTTP 404)')
             if u == fresh_chap:
                 return (page_html, 'text/html')
             return (png, 'image/png')

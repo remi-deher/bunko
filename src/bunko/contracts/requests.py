@@ -3,6 +3,14 @@
 from pydantic import BaseModel, Field
 
 from bunko.contracts.enums import Format, Grouping, Lecture, ReadKind
+from bunko.contracts.limits import (
+    BATCH_SIZE,
+    FOLLOW_INTERVAL_HOURS,
+    FOLLOW_MAX_CHAPTERS,
+    PASSWORD_LENGTH,
+    READER_PAGE,
+    URL_LENGTH,
+)
 
 NUM_RE = r'\d+(?:\.\d+)?'
 
@@ -46,6 +54,15 @@ class JobIn(BaseModel):
     replace: bool = False  # recréer les livres existants des chapitres demandés (série seule, pas un groupe)
 
 
+class GroupPlanIn(BaseModel):
+    """Répartition prévue d'un téléchargement de groupe, calculée sans créer de tâche (mêmes champs que `JobIn`)."""
+
+    group: int
+    chapters: list[str] = Field(default_factory=list, max_length=1000)
+    prefer: str | None = None
+    redo: list[str] = Field(default_factory=list, max_length=1000)
+
+
 class GroupIn(BaseModel):
     urls: list[str] = Field(min_length=2, max_length=20)
     title: str | None = Field(default=None, max_length=200)
@@ -64,24 +81,24 @@ class MemberIn(BaseModel):
 
 
 class ProgressIn(BaseModel):
-    url: str = Field(max_length=2000)
+    url: str = Field(max_length=URL_LENGTH)
     kind: ReadKind
     name: str = Field(max_length=300)
     chapter: str | None = Field(default=None, pattern=NUM_RE)
     title: str | None = Field(default=None, max_length=300)
-    page: int = Field(default=0, ge=0, le=100000)
+    page: int = Field(default=0, ge=READER_PAGE.min, le=READER_PAGE.max)
 
 
 class SeenItemsIn(BaseModel):
-    items: dict[str, int] = Field(max_length=2000)
+    items: dict[str, int] = Field(max_length=2000)  # nombre de séries par envoi
 
 
 class PrefsIn(BaseModel):
-    url: str = Field(max_length=2000)
+    url: str = Field(max_length=URL_LENGTH)
     lecture: Lecture
     format: Format
     grouping: Grouping
-    size: int = Field(default=10, ge=1, le=1000)
+    size: int = Field(default=BATCH_SIZE.default, ge=BATCH_SIZE.min, le=BATCH_SIZE.max)
 
 
 class FollowIn(BaseModel):
@@ -94,9 +111,9 @@ class FollowSettingsIn(BaseModel):
     """Mise à jour partielle : un champ absent (None) reste inchangé ; `quiet` vide coupe les heures calmes."""
 
     enabled: bool | None = None
-    interval_hours: float | None = Field(default=None, ge=1, le=168)
+    interval_hours: float | None = Field(default=None, ge=FOLLOW_INTERVAL_HOURS.min, le=FOLLOW_INTERVAL_HOURS.max)
     quiet: str | None = Field(default=None, max_length=5)
-    max_chapters: int | None = Field(default=None, ge=1, le=200)
+    max_chapters: int | None = Field(default=None, ge=FOLLOW_MAX_CHAPTERS.min, le=FOLLOW_MAX_CHAPTERS.max)
 
 
 class SettingIn(BaseModel):
@@ -105,13 +122,13 @@ class SettingIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    password: str = Field(max_length=256)
+    password: str = Field(max_length=PASSWORD_LENGTH.max)
 
 
 class SetupIn(BaseModel):
-    password: str = Field(max_length=256)
+    password: str = Field(max_length=PASSWORD_LENGTH.max)
 
 
 class PasswordChangeIn(BaseModel):
-    current: str = Field(max_length=256)
-    new: str = Field(max_length=256)
+    current: str = Field(max_length=PASSWORD_LENGTH.max)
+    new: str = Field(max_length=PASSWORD_LENGTH.max)

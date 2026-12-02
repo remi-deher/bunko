@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from bunko import sources
 from bunko.sources import mangadex
-from bunko.sources.contracts import CustomChapterDownloader, PreviewCapableSource
+from bunko.sources.contracts import ChapterImagesSource, CustomChapterDownloader
 
 MANGA = '32d76d19-8a05-4db0-9fc2-e0b0648fe9d0'
 CHAPTER = '67444b0e-d812-464c-872b-5c63635edaa3'
@@ -53,8 +53,8 @@ class MangaDexSource(unittest.TestCase):
 
     def test_registered_with_expected_capabilities(self):
         self.assertIsNotNone(self.source)
-        self.assertIsInstance(self.source, CustomChapterDownloader)
-        self.assertIsInstance(self.source, PreviewCapableSource)
+        self.assertIsInstance(self.source, ChapterImagesSource)  # téléchargement et aperçu par le même contrat
+        self.assertNotIsInstance(self.source, CustomChapterDownloader)
         self.assertIs(sources.for_url(f'https://mangadex.org/title/{MANGA}'), self.source)
         self.assertIs(sources.for_slug(f'mangadex:{MANGA}'), self.source)
 
@@ -129,6 +129,12 @@ class MangaDexSource(unittest.TestCase):
         with patch('bunko.sources.mangadex.http.fetch', api):
             self.assertEqual(sorted(self.source.discover(f'https://mangadex.org/title/{MANGA}')), [Decimal('1'), Decimal('2')])
 
+    def test_discover_stops_when_asked(self):
+        api = Api({f'/manga/{MANGA}/feed': {'data': [], 'total': 0}})
+        with patch('bunko.sources.mangadex.http.fetch', api), self.assertRaisesRegex(RuntimeError, 'annulée'):
+            self.source.discover(f'https://mangadex.org/title/{MANGA}', stop=lambda: True)
+        self.assertEqual(api.calls, [])
+
     def test_discover_without_hosted_chapter_is_an_error(self):
         api = Api({f'/manga/{MANGA}/feed': {'data': [], 'total': 0}})
         with patch('bunko.sources.mangadex.http.fetch', api), self.assertRaises(RuntimeError):
@@ -138,10 +144,10 @@ class MangaDexSource(unittest.TestCase):
         data = {'baseUrl': 'https://cdn.example', 'chapter': {'hash': 'abc', 'data': ['1.png', '2.png']}}
         api = Api({f'/at-home/server/{CHAPTER}': data})
         with patch('bunko.sources.mangadex.http.fetch', api):
-            urls = self.source.preview_images(f'https://mangadex.org/chapter/{CHAPTER}')
+            urls = self.source.chapter_images(f'https://mangadex.org/chapter/{CHAPTER}')
         self.assertEqual(urls, ['https://cdn.example/data/abc/1.png', 'https://cdn.example/data/abc/2.png'])
         with self.assertRaises(RuntimeError):
-            self.source.preview_images('https://mangadex.org/title/' + MANGA)
+            self.source.chapter_images('https://mangadex.org/title/' + MANGA)
 
     def test_mangadex_declares_its_image_domains_and_honest_user_agent(self):
         for url in (

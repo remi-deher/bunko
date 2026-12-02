@@ -34,8 +34,8 @@ class Db(unittest.TestCase):
             db.save_chapters(c, A, 'a', 'Titre', ['1', '2'], 'local:x.jpg', {'1': 'u1'})
             db.save_chapters(c, A, 'a', 'Titre 2', ['1', '2', '3'], None, None)
             row = db.get_series(c, A)
-        self.assertEqual((row['title'], row['cover'], row['chapter_urls']), ('Titre 2', 'local:x.jpg', '{"1": "u1"}'))
-        self.assertEqual(row['chapters'], '["1", "2", "3"]')
+        self.assertEqual((row['title'], row['cover'], row['chapter_urls']), ('Titre 2', 'local:x.jpg', {'1': 'u1'}))
+        self.assertEqual(row['chapters'], ['1', '2', '3'])
 
     def test_stub_never_replaces_existing_series(self):
         with db.connect() as c:
@@ -43,7 +43,7 @@ class Db(unittest.TestCase):
             db.add_series_stub(c, B, 'b', 'Autre')
             db.add_series_stub(c, 'https://new.example/s', 'n', 'Nouveau')
             self.assertEqual(db.get_series(c, B)['title'], 'Vrai titre')
-            self.assertEqual(db.get_series(c, 'https://new.example/s')['chapters'], '[]')
+            self.assertEqual(db.get_series(c, 'https://new.example/s')['chapters'], [])
 
     def test_group_members_order_and_preferred(self):
         with db.connect() as c:
@@ -72,7 +72,7 @@ class Db(unittest.TestCase):
             self.assertEqual(db.get_job(c, batch)['batch'], 'ab12')
             db.start_job(c, job)
             db.set_job_log(c, job, 'ligne', {'chapter': '1'})
-            self.assertEqual(db.get_job(c, job)['progress'], '{"chapter": "1"}')
+            self.assertEqual(db.get_job(c, job)['progress'], {'chapter': '1'})
             self.assertTrue(db.cancel_job(c, job))
             self.assertFalse(db.cancel_job(c, job))  # déjà annulée : plus active
             db.fail_job(c, batch, 'boum')
@@ -159,11 +159,11 @@ class Db(unittest.TestCase):
             db.import_tracking_blob(c, blob2, replace=False)  # ne remplace pas chapitre 1 ni le livre existant
             chs = {r['chapter']: r['formats'] for r in db.list_tracked_chapters(c, 's1')}
             bks = {r['name']: r['formats'] for r in db.list_tracked_books(c, 's1')}
-            self.assertEqual(chs, {'1': '["cbz"]', '2': '["cbz"]'})
-            self.assertEqual(bks['livre-chapitres-1-2'], '["cbz"]')
+            self.assertEqual(chs, {'1': ['cbz'], '2': ['cbz']})
+            self.assertEqual(bks['livre-chapitres-1-2'], ['cbz'])
             db.import_tracking_blob(c, blob2, replace=True)  # remplace
             chs = {r['chapter']: r['formats'] for r in db.list_tracked_chapters(c, 's1')}
-            self.assertEqual(chs['1'], '["pdf"]')
+            self.assertEqual(chs['1'], ['pdf'])
 
     def test_tracking_entry_roundtrip_keeps_lecture_and_removes_only_named_books(self):
         completed = {'1': {'formats': ['cbz'], 'lecture': 'manga', 'destination': '/livres'}}
@@ -189,6 +189,41 @@ class Db(unittest.TestCase):
         with db.connect() as c:
             self.assertEqual(db.get_job(c, jid)['status'], 'interrompu')
             c.execute('DELETE FROM jobs WHERE id=?', (jid,))
+
+
+class Records(unittest.TestCase):
+    """Les colonnes JSON sont décodées une seule fois, par `db` : les services reçoivent des listes et des dictionnaires."""
+
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+
+    def test_json_columns_are_decoded_and_bad_values_become_empty(self):
+        url = 'https://mangas-origines.fr/oeuvre/rec-a/'
+        with db.connect() as c:
+            db.save_chapters(c, url, 'rec-a', 'Rec', ['1', '2'], None, {'1': 'https://x/1'})
+            row = db.get_series(c, url)
+            self.assertEqual((row['chapters'], row['chapter_urls']), (['1', '2'], {'1': 'https://x/1'}))
+            job = db.insert_job(c, url, '1', 'cbz', 'webtoon', 'chapitre', None)
+            self.assertEqual(db.get_job(c, job)['progress'], {})  # colonne vide
+            c.execute("UPDATE series SET chapters='pas du json', chapter_urls='[1]' WHERE url=?", (url,))
+            row = db.get_series(c, url)
+            self.assertEqual((row['chapters'], row['chapter_urls']), ([], {}))  # illisible ou mauvais type : vide
+
+    def test_records_behave_like_rows(self):
+        with db.connect() as c:
+            row = c.execute('SELECT COUNT(*) AS n, 7 AS sept').fetchone()
+            self.assertEqual((row[0], row[1], row['sept']), (row['n'], 7, 7))
+            self.assertEqual(dict(row), {'n': row['n'], 'sept': 7})
+            self.assertEqual(db.count_series(c), c.execute('SELECT COUNT(*) FROM series').fetchone()[0])
+
+    def test_sql_and_json_stay_in_db(self):
+        src = Path(__file__).resolve().parent.parent / 'src' / 'bunko'
+        for path in (src / 'services').glob('*.py'):
+            text = path.read_text(encoding='utf-8')
+            self.assertNotIn('.execute(', text, f'{path.name} : le SQL appartient à db.py')
+            for column in db.JSON_COLUMNS:
+                self.assertNotIn(f"json.loads(row['{column}']", text, path.name)
 
 
 if __name__ == '__main__':

@@ -71,7 +71,7 @@ class ContractsAndEnums(unittest.TestCase):
             (NotFoundError('absent'), 404),
             (ConflictError('conflit'), 409),
             (ResourceTooLargeError('trop lourd'), 413),
-            (CooldownError('patientez'), 429),
+            (CooldownError('patientez', retry_after=30), 429),
             (CorruptedDataError('cbz cassé'), 500),
             (UnsupportedCapabilityError('pas d’aperçu'), 501),
             (SourceUnavailableError('ko'), 502),
@@ -143,6 +143,36 @@ class ContractsAndEnums(unittest.TestCase):
                     continue
                 ok_schema = spec['responses']['200']['content']['application/json']['schema']
                 self.assertNotEqual(ok_schema, {}, f'Schéma de sortie manquant sur {method.upper()} {path}')
+
+
+class FrontendContracts(unittest.TestCase):
+    """`frontend/src/lib/contracts.js` est généré depuis `bunko.contracts` : l'interface n'en recopie aucune valeur."""
+
+    def test_generated_file_is_up_to_date(self):
+        from bunko.contracts import export
+
+        self.assertEqual(export.main(['--check']), 0, 'lancez « python -m bunko.contracts.export »')
+
+    def test_every_business_enum_is_exported(self):
+        from enum import StrEnum
+
+        from bunko.contracts import enums, export
+
+        declared = {v for v in vars(enums).values() if isinstance(v, type) and issubclass(v, StrEnum) and v is not StrEnum}
+        self.assertEqual(declared, set(export.ENUMS))
+
+    def test_request_bounds_come_from_the_shared_limits(self):
+        from bunko.contracts import FollowSettingsIn, PrefsIn
+        from bunko.contracts.limits import BATCH_SIZE, FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS
+
+        def bounds(model, name):
+            meta = model.model_fields[name].metadata
+            return next(m.ge for m in meta if hasattr(m, 'ge')), next(m.le for m in meta if hasattr(m, 'le'))
+
+        self.assertEqual(bounds(PrefsIn, 'size'), (BATCH_SIZE.min, BATCH_SIZE.max))
+        self.assertEqual(PrefsIn.model_fields['size'].default, BATCH_SIZE.default)
+        self.assertEqual(bounds(FollowSettingsIn, 'interval_hours'), (FOLLOW_INTERVAL_HOURS.min, FOLLOW_INTERVAL_HOURS.max))
+        self.assertEqual(bounds(FollowSettingsIn, 'max_chapters'), (FOLLOW_MAX_CHAPTERS.min, FOLLOW_MAX_CHAPTERS.max))
 
 
 if __name__ == '__main__':

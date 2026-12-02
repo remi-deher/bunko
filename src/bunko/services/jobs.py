@@ -1,6 +1,5 @@
 """Tâches de téléchargement : file d'attente, exécution en série dans un sous-processus, annulation."""
 
-import json
 import logging
 import os
 import queue
@@ -12,16 +11,20 @@ import time
 from pathlib import Path
 from typing import Any
 
-from bunko import db, sources
-from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, JobIn, JobStatus
+from bunko import db
+from bunko.browser import pool
+from bunko.config import env, env_float
+from bunko.contracts import NUM_RE, RETRYABLE_JOB_STATUSES, ChapterState, EventType, Grouping, GroupPlanIn, JobIn, JobStatus
+from bunko.contracts.limits import BATCH_SIZE
 from bunko.db import connect
+from bunko.download.options import DownloadOptions
 from bunko.download.progress import apply_event
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.naming import canon_chapter, num
 from bunko.processes import parse_ipc_line, spawn_process, stop_proc
 from bunko.services.groups import group_detail
-from bunko.services.libraries import root_for_series
+from bunko.services.libraries import series_paths
 from bunko.services.library import canon, source_name
 
 log = logging.getLogger(__name__)
@@ -33,7 +36,7 @@ LOCK = threading.Lock()
 
 def script_cmd() -> list[str]:
     """Commande du téléchargeur : MANGA_SCRIPT (tests) ou le module bunko.download."""
-    script = os.environ.get('MANGA_SCRIPT')
+    script = env('MANGA_SCRIPT')
     return [str(Path(script))] if script else ['-m', 'bunko.download']
 
 
@@ -44,27 +47,42 @@ def _emit_job(job: int) -> None:
             return
         series = db.get_series(c, row['url'])
     view = job_view(row)
-    view['title'] = (series['title'] if series else None) or view['url']
+    view['title'] = _title(series['title'] if series else None, view['url'])
     bus.publish(EventType.JOB_UPDATED, view)
+
+
+def _title(series_title: str | None, url: str) -> str:
+    """Titre affiché pour une tâche : celui de sa série, à défaut son adresse."""
+    return series_title or url
+
+
+def _enqueue(*jobs: int) -> None:
+    """Annonce les nouvelles tâches à l'interface puis les met dans la file d'exécution."""
+    for job in jobs:
+        _emit_job(job)
+        QUEUE.put(job)
 
 
 def _release_browser_profile(url: str) -> None:
     """Laisse le profil Chrome (et son cookie Cloudflare) au téléchargement si le navigateur de recherche est inactif."""
-    source = sources.for_url(url)
-    if source is None or not source.needs_browser:
-        return
-    from bunko.services.search import WORKERS
-
-    worker = WORKERS.get(source.id)
-    if worker is not None:
-        worker.release_profile()
+    pool.release_profile(url)
 
 
 def _folder_args(url: str) -> list[str]:
     """Dossiers des images et des livres de la série, selon sa bibliothèque (le téléchargeur ne lit pas la base)."""
-    _, slug = sources.series_url_and_slug(url)
-    owner, root = sources.for_slug(slug), root_for_series(url)
-    return ['--dossier', str(owner.images_dir(slug, root)), '--destination', str(owner.books_dir(slug, root))]
+    paths = series_paths(url)
+    return ['--dossier', str(paths.images), '--destination', str(paths.books)]
+
+
+def job_options(row) -> DownloadOptions:
+    """Options du téléchargeur pour une tâche enregistrée (la taille de lot ne vaut que pour le regroupement « lots »)."""
+    return DownloadOptions(
+        format=row['format'],
+        lecture=row['lecture'],
+        grouping=row['grouping'],
+        batch_size=row['size'] if row['grouping'] == Grouping.BATCHES else None,
+        replace=bool(row['replace']),
+    )
 
 
 def _run(job: int) -> None:
@@ -82,19 +100,10 @@ def _run(job: int) -> None:
         row['url'],
         '--selection',
         row['selection'],
-        '--format',
-        row['format'],
-        '--lecture',
-        row['lecture'],
-        '--regroupement',
-        row['grouping'],
+        *job_options(row).to_argv(),
         '--progress-json',
+        *_folder_args(row['url']),
     ]
-    if row['size']:
-        args += ['--taille-lot', str(row['size'])]
-    if row['replace']:
-        args.append('--remplacer')
-    args += _folder_args(row['url'])
     p = spawn_process(args, merge_stderr=True)
     with LOCK:
         PROCESSES[job] = p
@@ -102,7 +111,7 @@ def _run(job: int) -> None:
             current = db.job_status(c, job)
         if current == JobStatus.CANCELLED:
             stop_proc(p)
-    idle_timeout = float(os.environ.get('BUNKO_JOB_IDLE_TIMEOUT', '600'))
+    idle_timeout = env_float('BUNKO_JOB_IDLE_TIMEOUT')
     last_activity = time.monotonic()
     timed_out = False
     done_event = threading.Event()
@@ -197,10 +206,9 @@ def stop_all() -> None:
 
 def create_job(b: JobIn) -> dict[str, Any]:
     """Crée une tâche pour une série, ou (si `b.group`) une tâche par source d'un groupe."""
-    if b.grouping == Grouping.BATCHES and (b.size is None or not 1 <= b.size <= 1000):
+    if b.grouping == Grouping.BATCHES and (b.size is None or not BATCH_SIZE.min <= b.size <= BATCH_SIZE.max):
         raise InvalidInputError('Options invalides.')
-    if any(not re.fullmatch(NUM_RE, x) for x in b.chapters + b.redo):
-        raise InvalidInputError('Numéro de chapitre invalide.')
+    _check_numbers(b.chapters + b.redo)
     if b.group is not None:
         if b.replace:
             raise InvalidInputError('Recréer un livre se demande depuis la fiche d’une source, pas depuis un groupe.')
@@ -210,7 +218,7 @@ def create_job(b: JobIn) -> dict[str, Any]:
     url = canon(b.url)
     with connect() as c:
         row = db.get_series(c, url)
-        if not row or not set(b.chapters).issubset(set(json.loads(row['chapters']))):
+        if not row or not set(b.chapters).issubset(set(row['chapters'])):
             raise InvalidInputError('Actualisez la liste des chapitres avant de télécharger.')
         chapters = sorted(dict.fromkeys(b.chapters), key=num)
         job = db.insert_job(
@@ -223,9 +231,13 @@ def create_job(b: JobIn) -> dict[str, Any]:
             b.size if b.grouping == Grouping.BATCHES else None,
             replace=b.replace,
         )
-    _emit_job(job)
-    QUEUE.put(job)
+    _enqueue(job)
     return {'id': job}
+
+
+def _check_numbers(chapters: list[str]) -> None:
+    if any(not re.fullmatch(NUM_RE, x) for x in chapters):
+        raise InvalidInputError('Numéro de chapitre invalide.')
 
 
 def plan_group_download(
@@ -269,48 +281,49 @@ def plan_group_download(
     return plan, skipped, order
 
 
+def group_plan(gid: int, chapters: list[str], prefer: str | None, redo: list[str]) -> dict[str, Any]:
+    """Répartition d'un téléchargement de groupe : `plan` (fiche → chapitres triés, dans l'ordre de priorité), `order` et
+    `skipped`. La même fonction sert à l'aperçu (`preview_group_plan`) et à la création des tâches (`add_group_jobs`)."""
+    plan, skipped, order = plan_group_download(gid, chapters, canon(prefer) if prefer else None, redo)
+    return {'plan': {u: sorted(plan[u], key=num) for u in order if u in plan}, 'order': order, 'skipped': skipped}
+
+
+def preview_group_plan(b: GroupPlanIn) -> dict[str, Any]:
+    """Répartition qu'aurait `create_job` pour ce groupe, sans créer de tâche."""
+    _check_numbers(b.chapters + b.redo)
+    return group_plan(b.group, b.chapters, b.prefer, b.redo)
+
+
 def add_group_jobs(b: JobIn) -> dict[str, Any]:
     assert b.group is not None
-    plan, skipped, order = plan_group_download(b.group, b.chapters, canon(b.prefer) if b.prefer else None, b.redo)
+    result = group_plan(b.group, b.chapters, b.prefer, b.redo)
+    plan = result['plan']
     if not plan:
         raise ConflictError('Rien à télécharger : les chapitres sélectionnés sont déjà téléchargés ou dans une tâche active.')
     batch = os.urandom(4).hex()
     ids: list[int] = []
     with connect() as c:
-        for u in order:  # un job par source ; les jobs d'un même lot partagent `batch`
-            if u in plan:
-                ids.append(
-                    db.insert_job(
-                        c,
-                        u,
-                        ','.join(sorted(plan[u], key=num)),
-                        b.format,
-                        b.lecture,
-                        b.grouping,
-                        b.size if b.grouping == Grouping.BATCHES else None,
-                        batch,
-                    )
+        for u, chapters in plan.items():  # un job par source, dans l'ordre de priorité ; un même lot partage `batch`
+            ids.append(
+                db.insert_job(
+                    c,
+                    u,
+                    ','.join(chapters),
+                    b.format,
+                    b.lecture,
+                    b.grouping,
+                    b.size if b.grouping == Grouping.BATCHES else None,
+                    batch,
                 )
-    for i in ids:
-        _emit_job(i)
-        QUEUE.put(i)
-    return {
-        'id': ids[0],
-        'ids': ids,
-        'batch': batch,
-        'plan': {u: sorted(plan[u], key=num) for u in order if u in plan},
-        'skipped': skipped,
-    }
+            )
+    _enqueue(*ids)
+    return {'id': ids[0], 'ids': ids, 'batch': batch, 'plan': plan, 'skipped': result['skipped']}
 
 
 def job_view(row) -> dict[str, Any]:
     d = dict(row)
     d['source'] = source_name(d['url'])
     d['chapter_count'] = len(d['selection'].split(','))
-    try:
-        d['progress'] = json.loads(d['progress']) if d['progress'] else {}
-    except ValueError:
-        d['progress'] = {}
     return d
 
 
@@ -319,7 +332,7 @@ def list_jobs() -> list[dict[str, Any]]:
         titles = db.series_titles(c)
         out = [job_view(x) for x in db.list_jobs(c)]
     for d in out:
-        d['title'] = titles.get(d['url']) or d['url']
+        d['title'] = _title(titles.get(d['url']), d['url'])
     return out
 
 
@@ -355,6 +368,5 @@ def retry_job(job: int) -> dict[str, int]:
             row['batch'],
             bool(row['replace']),
         )
-    _emit_job(new)
-    QUEUE.put(new)
+    _enqueue(new)
     return {'id': new}
