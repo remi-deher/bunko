@@ -4,6 +4,7 @@ import base64
 import fcntl
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -21,6 +22,8 @@ from PIL import Image, ImageChops
 
 from bunko.config import DATA, env
 from bunko.waiting import poll_until
+
+log = logging.getLogger(__name__)
 
 
 def find_chrome() -> str:
@@ -195,6 +198,18 @@ def _park_legacy_profile(root: Path) -> None:
         migrate.close()
 
 
+def writable_tree(path: Path) -> bool:
+    """Vrai si l'utilisateur courant peut écrire dans le dossier et dans tout ce qu'il contient. Chrome ne démarre pas sur
+    un profil qu'il ne peut pas écrire (fichiers laissés par un autre utilisateur, par exemple après un changement de
+    PUID) : Botasaurus ne voit alors qu'un port de débogage qui ne s'ouvre jamais."""
+    for folder, dirs, files in os.walk(path):
+        if not os.access(folder, os.W_OK | os.X_OK):
+            return False
+        if any(not os.access(os.path.join(folder, name), os.W_OK) for name in files + dirs):
+            return False
+    return True
+
+
 def acquire_profile(source_id: str | None = None):
     """(dossier, verrou) du profil Chrome persistant, ou (None, None) s'il est désactivé ou déjà utilisé.
 
@@ -225,10 +240,35 @@ def acquire_profile(source_id: str | None = None):
     except OSError:
         lock.close()
         return None, None
+    if not writable_tree(path):
+        log.warning(
+            'Profil du navigateur non inscriptible (%s) : profil temporaire utilisé, le cookie Cloudflare ne sera pas gardé. '
+            'Rendez ce dossier à l’utilisateur de Bunko (PUID:PGID).',
+            path,
+        )
+        lock.close()
+        return None, None
     # Le verrou est à nous : les marqueurs de Chrome qui restent viennent d'un arrêt brutal (conteneur tué).
     for name in PROFILE_LOCKS:
         (path / name).unlink(missing_ok=True)
     return path, lock
+
+
+def start_with_fallback(start, profile: Path | None, release_profile):
+    """Lance le navigateur avec le profil persistant ; s'il ne démarre pas (profil abîmé ou illisible : Chrome quitte avant
+    d'ouvrir son port de débogage), un second essai se fait avec un profil temporaire. Sans profil persistant, l'erreur est
+    levée telle quelle."""
+    try:
+        return start(profile)
+    except Exception as first:
+        if profile is None:
+            raise
+        log.warning('Chrome n’a pas démarré avec le profil %s (%s) : nouvel essai avec un profil temporaire.', profile, first)
+        release_profile()
+        try:
+            return start(None)
+        except Exception as second:
+            raise RuntimeError(f'Chrome n’a pas démarré, même avec un profil temporaire : {second}') from second
 
 
 class BrowserSession:
@@ -282,14 +322,18 @@ class BrowserSession:
             os.environ['WAYLAND_DISPLAY'] = self.socket
             _use_wayland_display()
             profile, self.profile_lock = acquire_profile(source_id)
-            try:
-                self.driver = Driver(
-                    profile=str(profile) if profile else None,
+
+            def start(profile_dir: Path | None):
+                return Driver(
+                    profile=str(profile_dir) if profile_dir else None,
                     headless=False,
                     chrome_executable_path=chrome,
                     wait_for_complete_page_load=False,
                     arguments=chrome_arguments(),
                 )
+
+            try:
+                self.driver = start_with_fallback(start, profile, self._release_profile)
             finally:
                 if old_wayland is None:
                     os.environ.pop('WAYLAND_DISPLAY', None)
@@ -304,6 +348,11 @@ class BrowserSession:
         except Exception:
             self.close()
             raise
+
+    def _release_profile(self) -> None:
+        if self.profile_lock is not None:
+            self.profile_lock.close()
+            self.profile_lock = None
 
     def navigate(self, url, timeout=60, *, cloudflare=False):
         """Ouvre une URL avec le pilote configuré pour cette session."""

@@ -5,7 +5,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
 | `PUID`, `PGID` | image Docker : utilisateur propriétaire des fichiers écrits (le conteneur démarre en root puis abandonne ses droits) | `568` |
-| `BUNKO_CHOWN_LIBRARY=1` | image Docker : applique `PUID:PGID` à `/library` au démarrage (récursif) ; sinon seuls `/data` et le profil sont modifiés, et le démarrage échoue avec un message clair si `/library` n'est pas inscriptible | `0` |
+| `BUNKO_CHOWN_LIBRARY=1` | image Docker : applique `PUID:PGID` à `/library` au démarrage (récursif) ; sinon seuls `/data` (tout fichier qui n'appartient pas à `PUID:PGID`, profil du navigateur compris) et le dossier personnel sont modifiés, et le démarrage échoue avec un message clair si `/library` n'est pas inscriptible | `0` |
 | `BUNKO_PASSWORD` / `BUNKO_PASSWORD_FILE` | impose le mot de passe de l'interface (8 caractères minimum) ; il ne se change alors pas depuis l'interface | aucun : choisi dans l'assistant de premier lancement, puis modifiable dans Paramètres › Sécurité (voir ci-dessous) |
 | `BUNKO_SECRET` | clé de signature des sessions ; la changer déconnecte tous les appareils | générée une fois dans `<données>/.session-secret` |
 | `BUNKO_AUTH=off` | désactive l'authentification (réseau de confiance uniquement) | actif |
@@ -21,7 +21,7 @@ Variables d'environnement (image Docker, ou ligne de commande pour une installat
 | `MANGA_IMAGES_DIR_<SLUG>` / `MANGA_BOOKS_DIR_<SLUG>` | dossier particulier pour une série Mangas Origines ; `<SLUG>` est le nom de la série en majuscules, tirets remplacés par des soulignés (ex. `MANGA_IMAGES_DIR_MA_SERIE`) | `<bibliothèque>/<slug>/{images,livres}` |
 | `BUNKO_CHROME`, `BUNKO_CHROME_ARGS` | chemin du navigateur et arguments supplémentaires | détection automatique |
 | `BUNKO_SOFTWARE_GL` | `1` émule WebGL par SwiftShader, `0` utilise le GPU. Sans variable : SwiftShader seulement s'il n'y a pas de `/dev/dri`. EpsilonSoft refuse de charger ses résultats sans WebGL | automatique |
-| `BUNKO_BROWSER_PROFILE` | racine des profils Chrome, un dossier par source (cookie Cloudflare `cf_clearance` propre à chaque site) ; `off` la désactive. Deux navigateurs de la même source ne partagent pas le dossier : le second prend un profil temporaire | `<données>/browser-profile/<source>` |
+| `BUNKO_BROWSER_PROFILE` | racine des profils Chrome, un dossier par source (cookie Cloudflare `cf_clearance` propre à chaque site) ; `off` la désactive. Deux navigateurs de la même source ne partagent pas le dossier : le second prend un profil temporaire. Un profil que Bunko ne peut pas écrire, ou avec lequel Chrome ne démarre pas (« Failed to connect to Chrome URL »), est remplacé par un profil temporaire, avec un avertissement dans le journal ; la vérification Cloudflare est alors refaite à chaque démarrage du navigateur | `<données>/browser-profile/<source>` |
 | `MANGA_BOTA_VENV` | environnement Python contenant Botasaurus, s'il est séparé | aucun |
 
 ### Mot de passe
