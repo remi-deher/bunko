@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Button, Select } from '../../components/ui/index.js';
+import { Button, Icon, Menu } from '../../components/ui/index.js';
 import { ReadKind } from '../../lib/contracts.js';
 import { READER_MODE_OPTIONS as MODES } from '../../lib/labels.js';
+import { isDoubleMode, isRtlMode, spreadPages, spreadStep } from '../../lib/logic.js';
 import { setSetting } from '../../lib/store.js';
 import { current } from '../series/store.js';
-import { closeReader, neighbour, openNeighbour, pageUrl, reader, saveProgress, setMode, setPage } from './reader.js';
+import { closeReader, neighbour, openNeighbour, pageUrl, reader, saveProgress, setCover, setMode, setPage } from './reader.js';
 import './reader.css';
 
 const KIND_LABEL = { book: 'Livre téléchargé', images: 'Images enregistrées', preview: 'Aperçu en ligne (non téléchargé)' };
@@ -55,14 +56,20 @@ function ScrollPages({ r, bodyRef }) {
   });
 }
 
+/** Page par page : une page, ou deux côte à côte (double page, la première à droite en lecture de droite à gauche). */
 function PagedView({ r }) {
-  const { info, req, page } = r;
+  const { info, req, page, mode, cover } = r, double = isDoubleMode(mode);
+  const shown = double ? spreadPages(page, info.pages, cover) : [page];
+  const order = isRtlMode(mode) ? [...shown].reverse() : shown;
   useEffect(() => {
-    for (const next of [page + 1, page + 2, page - 1]) {
-      if (next >= 0 && next < info.pages) new Image().src = pageUrl(req, next);
-    }
-  }, [page, req, info.pages]);
-  return <ReaderImage key={page} req={req} index={page} total={info.pages} className="reader__page" loading="eager" />;
+    const ahead = double ? [spreadStep(page, 1, info.pages, cover), spreadStep(page, 1, info.pages, cover) + 1, spreadStep(page, -1, info.pages, cover)] : [page + 1, page + 2, page - 1];
+    for (const next of ahead) if (next >= 0 && next < info.pages && !shown.includes(next)) new Image().src = pageUrl(req, next);
+  }, [page, req, info.pages, mode, cover]);
+  return (
+    <div class={'reader__spread' + (order.length > 1 ? ' reader__spread--double' : '')}>
+      {order.map(i => <ReaderImage key={i} req={req} index={i} total={info.pages} className="reader__page" loading="eager" />)}
+    </div>
+  );
 }
 
 /** Lecteur plein écran (fenêtre modale native), clavier et balayage tactile. */
@@ -75,8 +82,10 @@ export function Reader() {
   }, [!!r]);
   useEffect(() => { if (r?.info) body.current?.focus({ preventScroll: true }); }, [r?.info]);
 
-  const cur = current.value, paged = Boolean(r?.info?.pages && r.mode !== 'scroll'), rtl = r?.mode === 'page-rtl';
-  const step = d => setPage(r.page + (rtl ? -d : d));
+  const cur = current.value, paged = Boolean(r?.info?.pages && r.mode !== 'scroll'), rtl = isRtlMode(r?.mode), double = isDoubleMode(r?.mode);
+  // d : +1 page suivante, -1 précédente, dans le sens de lecture (la double page avance de deux).
+  const turn = d => setPage(double ? spreadStep(r.page, d, r.info.pages, r.cover) : r.page + d);
+  const step = d => turn(rtl ? -d : d);
   const [fullscreenError, setFullscreenError] = useState(''), [chrome, setChrome] = useState(true);
   useEffect(() => { setChrome(true); }, [r?.req]);
   async function toggleFull() {
@@ -95,7 +104,7 @@ export function Reader() {
     const k = e.key;
     if (paged && k === 'ArrowRight') step(1);
     else if (paged && k === 'ArrowLeft') step(-1);
-    else if (paged && k === ' ' && e.target.tagName !== 'BUTTON') setPage(r.page + (e.shiftKey ? -1 : 1));
+    else if (paged && k === ' ' && e.target.tagName !== 'BUTTON') turn(e.shiftKey ? -1 : 1);
     else if (paged && k === 'Home') setPage(0);
     else if (paged && k === 'End') setPage(r.info.pages - 1);
     else if (k === 'n' || k === 'N') openNeighbour(1);
@@ -117,22 +126,38 @@ export function Reader() {
     });
   }
 
-  // Mode immersif (tactile ou petit écran) : un toucher au centre masque ou affiche les commandes ; les bords tournent les pages.
+  // Un toucher ou un clic au centre masque ou affiche les commandes ; en page par page, les bords tournent les pages.
   function onTap(e) {
-    if (!r?.info?.pages || !matchMedia('(max-width: 800px), (pointer: coarse)').matches || e.target.closest('button, a, select, input, iframe')) return;
+    if (!r?.info?.pages || e.target.closest('button, a, select, input, iframe')) return;
     const b = e.currentTarget.getBoundingClientRect(), x = (e.clientX - b.left) / b.width;
     if (paged && x < .3) step(-1);
     else if (paged && x > .7) step(1);
     else setChrome(c => !c);
   }
+  const jump = p => {
+    setPage(p);
+    if (!paged) requestAnimationFrame(() => body.current?.querySelector(`[data-i="${p}"]`)?.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  };
 
   const req = r?.req, chap = req?.chapter, prev = r && neighbour(-1), next = r && neighbour(1);
   const bookmarks = r?.info?.bookmarks || [];
-  const activeBookmark = bookmarks.find(mark => mark.page === r.page);
   const sourceUrl = r?.info?.source_url || (chap && cur?.urls?.[chap]);
   const title = req ? req.title || (chap ? `${cur?.title} · chapitre ${chap}` : cur?.title) : '';
-  const note = !r ? '' : !r.info && !r.error ? (r.req.kind === ReadKind.PREVIEW && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') : r.info?.partial ? 'Images enregistrées : le chapitre peut être incomplet si le téléchargement a été interrompu.'
-    : r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
+  const total = r?.info?.pages || 0;
+  const shown = r && total ? (double && paged ? spreadPages(r.page, total, r.cover) : [r.page]) : [];
+  const where = shown.length > 1 ? `${shown[0] + 1}–${shown[1] + 1}` : String(shown[0] + 1);
+  const note = !r ? '' : !r.info && !r.error ? (r.req.kind === ReadKind.PREVIEW && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') :
+    r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
+  const menu = !r ? [] : [
+    { heading: 'Mode de lecture' },
+    ...MODES.map(m => ({ label: m.label, checked: r.mode === m.value, onSelect: () => { setSetting('mode', m.value); setMode(m.value); } })),
+    ...(double ? [{ label: 'Couverture', checked: r.cover, toggle: true, onSelect: () => setCover(!r.cover) }] : []),
+    ...(chap ? [{ separator: true }, { label: '‹ Chapitre précédent', onSelect: () => openNeighbour(-1), disabled: !prev }, { label: 'Chapitre suivant ›', onSelect: () => openNeighbour(1), disabled: !next }].filter(i => !i.disabled) : []),
+    ...(bookmarks.length ? [{ separator: true }, { heading: 'Aller à' }, ...bookmarks.map(m => ({ label: m.title, onSelect: () => jump(m.page) }))] : []),
+    { separator: true },
+    { label: 'Plein écran', icon: 'fullscreen', onSelect: toggleFull },
+    ...(sourceUrl ? [{ label: 'Voir sur le site', icon: 'external', onSelect: () => window.open(sourceUrl, '_blank', 'noopener,noreferrer') }] : []),
+  ];
 
   return (
     <dialog ref={dlg} class="reader" aria-labelledby="reader-title" onClose={closeReader} onKeyDown={onKey}>
@@ -142,22 +167,10 @@ export function Reader() {
           <div class="reader__titles"><strong id="reader-title">{title}</strong><small>{KIND_LABEL[req.kind]}</small></div>
           <div class="reader__tools">
             {chap && <>
-              <Button variant="secondary" size="sm" disabled={!prev} aria-label="Chapitre précédent" onClick={() => openNeighbour(-1)}>‹ Chapitre</Button>
-              <Button variant="secondary" size="sm" disabled={!next} aria-label="Chapitre suivant" onClick={() => openNeighbour(1)}>Chapitre ›</Button>
+              <Button class="reader__chap" variant="secondary" size="sm" icon="back" disabled={!prev} aria-label="Chapitre précédent" onClick={() => openNeighbour(-1)}>Chapitre</Button>
+              <Button class="reader__chap" variant="secondary" size="sm" disabled={!next} aria-label="Chapitre suivant" onClick={() => openNeighbour(1)}>Chapitre<Icon name="next" size={16} /></Button>
             </>}
-            {bookmarks.length > 0 && <>
-              <label class="sr-only" for="rd-jump">Aller à</label>
-              <Select size="sm" id="rd-jump" class="reader__select" value={activeBookmark ? String(activeBookmark.page) : ''} onChange={e => {
-                if (!e.currentTarget.value) return;
-                const p = Number(e.currentTarget.value);
-                setPage(p);
-                if (!paged) requestAnimationFrame(() => body.current?.querySelector(`[data-i="${p}"]`)?.scrollIntoView({ block: 'start', behavior: 'instant' }));
-              }} options={[{ value: '', label: 'Aller à…' }, ...bookmarks.map(m => ({ value: String(m.page), label: m.title }))]} />
-            </>}
-            <label class="sr-only" for="rd-mode">Mode de lecture</label>
-            <Select size="sm" id="rd-mode" class="reader__select" value={r.mode} options={MODES} onChange={e => { setSetting('mode', e.currentTarget.value); setMode(e.currentTarget.value); }} />
-            <Button variant="secondary" size="sm" iconOnly icon="fullscreen" aria-label="Plein écran (touche F)" onClick={toggleFull} />
-            {sourceUrl && <Button variant="secondary" size="sm" href={sourceUrl} target="_blank" rel="noopener noreferrer" icon="external">Voir sur le site</Button>}
+            <Menu label="Réglages de lecture" icon="settings" items={menu} align="end" size="sm">Réglages</Menu>
           </div>
         </div>
         {fullscreenError && <p class="reader__note" role="status">{fullscreenError}</p>}
@@ -167,16 +180,22 @@ export function Reader() {
           onTouchEnd={e => { if (touchX.current === null || !paged) return; const dx = e.changedTouches[0].clientX - touchX.current; touchX.current = null; if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1); }}>
           {r.error && <p class="reader__missing" role="alert">{r.error}</p>}
           {r.info && !r.info.pages && (r.info.pdf ? <iframe class="reader__pdf" src={r.info.pdf} title="Lecteur PDF" /> : <p class="reader__note">Aucune page à afficher.</p>)}
-          {r.info?.pages > 0 && (paged ? <PagedView r={r} /> : <ScrollPages r={r} bodyRef={body} />)}
+          {r.info?.pages > 0 && (paged ? <PagedView r={r} /> : <>
+            <ScrollPages r={r} bodyRef={body} />
+            {next && <div class="reader__end"><strong>Chapitre terminé</strong><Button variant="accent" onClick={() => openNeighbour(1)}>Chapitre suivant ›</Button></div>}
+          </>)}
         </div>
-        {paged && (
+        {total > 0 && <>
+          <p class="reader__pill" aria-hidden="true">Page {where} / {total}</p>
+          <div class="reader__mini" aria-hidden="true" style={{ width: `${(shown[shown.length - 1] + 1) / total * 100}%` }} />
           <div class={'reader__pager' + (rtl ? ' reader__pager--rtl' : '')}>
-            <Button variant="secondary" size="sm" disabled={r.page === 0} onClick={() => setPage(r.page - 1)}>{rtl ? 'Page précédente ›' : '‹ Page précédente'}</Button>
-            <span role="status">Page {r.page + 1} / {r.info.pages}</span>
-            <Button variant="secondary" size="sm" disabled={r.page === r.info.pages - 1} onClick={() => setPage(r.page + 1)}>{rtl ? '‹ Page suivante' : 'Page suivante ›'}</Button>
+            <Button variant="secondary" size="sm" iconOnly icon={rtl ? 'next' : 'back'} aria-label="Page précédente" disabled={r.page === 0} onClick={() => (paged ? turn(-1) : setPage(r.page - 1))} />
+            <input type="range" class="reader__slider" min="0" max={total - 1} value={r.page} dir={rtl ? 'rtl' : 'ltr'} aria-label="Page"
+              aria-valuetext={`Page ${where} sur ${total}`} onInput={e => jump(Number(e.currentTarget.value))} />
+            <span class="reader__count" role="status">{where} / {total}</span>
+            <Button variant="secondary" size="sm" iconOnly icon={rtl ? 'back' : 'next'} aria-label="Page suivante" disabled={r.page >= total - 1 || (double && shown[shown.length - 1] >= total - 1)} onClick={() => (paged ? turn(1) : setPage(r.page + 1))} />
           </div>
-        )}
-        <p class="reader__keys"><kbd>←</kbd> <kbd>→</kbd> pages · <kbd>Espace</kbd> suite · <kbd>N</kbd>/<kbd>P</kbd> chapitre · <kbd>F</kbd> plein écran · <kbd>Échap</kbd> fermer</p>
+        </>}
       </div>}
     </dialog>
   );

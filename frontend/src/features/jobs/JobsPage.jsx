@@ -1,19 +1,13 @@
 import { memo } from 'preact/compat';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
-import { Alert, Button, EmptyState, FilterChips, Stack, StatGrid } from '../../components/ui/index.js';
+import { Alert, Button, EmptyState, Stack, StatusStrip } from '../../components/ui/index.js';
 import { ensureLibrary } from '../../state/app.js';
 import { JobStatus } from '../../lib/contracts.js';
 import { isActiveJob, isStoppedJob } from '../../lib/labels.js';
-import { applyFilter, filterCounts } from '../../lib/logic.js';
 import { dayLabel } from './format.js';
 import { JobCard, RunCard } from './JobCards.jsx';
 import { askNotifications, jobs, jobsError, notifPermission, refreshJobs } from './jobs.js';
-
-const HISTORY_FILTERS = [
-  { key: 'all', label: 'Toutes', test: () => true }, { key: 'done', label: 'Terminées', test: r => r.status === JobStatus.DONE },
-  { key: 'err', label: 'Erreurs', test: r => r.status === JobStatus.ERROR }, { key: 'stop', label: 'Annulées', test: isStoppedJob },
-];
 
 function NotificationsControl() {
   const perm = notifPermission.value;
@@ -25,22 +19,17 @@ function NotificationsControl() {
 
 // Historique regroupé par jour (mémoïsé pour ne pas redessiner pendant les rafales `job.progress`).
 const History = memo(function History({ rows }) {
-  const [filter, setFilter] = useState('all');
-  const shown = useMemo(() => applyFilter(HISTORY_FILTERS, filter, rows), [rows, filter]);
   const days = useMemo(() => {
     const out = [];
-    for (const r of shown) {
+    for (const r of rows) {
       const label = dayLabel(r.created);
       if (!out.length || out[out.length - 1].label !== label) out.push({ label, rows: [] });
       out[out.length - 1].rows.push(r);
     }
     return out;
-  }, [shown]);
+  }, [rows]);
   return (
-    <Section id="h-hist" title="Historique"
-      actions={<FilterChips label="Filtrer l’historique" value={filter} onChange={setFilter}
-        options={filterCounts(HISTORY_FILTERS, rows)} />}>
-      {!shown.length && <EmptyState title="Rien dans ce filtre">Essayez un autre filtre.</EmptyState>}
+    <Section id="h-hist" title="Historique" meta={`${rows.length} ${rows.length > 1 ? 'tâches' : 'tâche'}`}>
       {days.map(d => (
         <Stack key={d.label} gap={3}>
           <p class="job-day">{d.label}</p>
@@ -63,17 +52,24 @@ export function JobsPage() {
   const batchSeen = new Set();
   const linked = r => { const had = r.batch && (batchSeen.has(r.batch) || running.some(x => x.batch === r.batch)); if (r.batch) batchSeen.add(r.batch); return !!had; };
 
+  const summary = !rows.length ? '' : (
+    <span class="jobs-sum">
+      {running.length > 0 && <span class="jobs-sum__live">{running.length} en cours</span>}
+      <span><b>{queue.length}</b> en attente</span>
+      <span><b>{today}</b> {today > 1 ? 'terminées' : 'terminée'} aujourd’hui</span>
+      {errors > 0 && <span class="jobs-sum__bad">{errors} {errors > 1 ? 'erreurs' : 'erreur'}</span>}
+    </span>
+  );
+  // « Voir » amène à la première tâche en erreur de l’historique.
+  const goToErrors = e => { e.preventDefault(); document.querySelector('.job--error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+
   return (
-    <Page eyebrow="Suivre" title="Téléchargements" docTitle="Téléchargements — Bunko" actions={<NotificationsControl />}
-      description="Plusieurs tâches peuvent s’exécuter en même temps ; les autres attendent dans la file. Les images déjà enregistrées sont réutilisées à la reprise.">
+    <Page eyebrow="Suivre" title="Téléchargements" docTitle="Téléchargements — Bunko" actions={<NotificationsControl />} description={summary}>
       {jobsError.value && <Alert>{jobsError.value}</Alert>}
-      {rows.length > 0 && (
-        <StatGrid items={[
-          { value: running.length, label: running.length > 1 ? 'en cours en parallèle' : 'en cours', tone: running.length ? 'hot' : undefined },
-          { value: queue.length, label: 'en attente' },
-          { value: today, label: today > 1 ? 'terminées aujourd’hui' : 'terminée aujourd’hui' },
-          { value: errors, label: errors > 1 ? 'erreurs' : 'erreur', tone: errors ? 'bad' : undefined },
-        ]} />
+      {errors > 0 && (
+        <StatusStrip tone="warning" role="status" actions={<Button variant="ghost" size="sm" href="#h-hist" onClick={goToErrors}>Voir</Button>}>
+          <b>{errors} {errors > 1 ? 'tâches en erreur' : 'tâche en erreur'}</b> : le livre concerné peut être manquant ou incomplet.
+        </StatusStrip>
       )}
       {!rows.length && (
         <EmptyState title="Tout est calme" action={{ label: 'Choisir une série', href: '#/bibliotheque' }}>

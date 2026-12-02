@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   VOLUME_BASE, activeLibraryId, chapterName, chapterNumber, describe, isVolume, lowerName, matchesNumber, splitUnits, unitNoun, folderName, followLabel, followSummary,
   groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
-  quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, shouldFlushProgress, singlePageBooks, splitQuiet,
+  quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, spreadPages, spreadStart, spreadStep, shouldFlushProgress, singlePageBooks, splitQuiet,
 } from '../../frontend/src/lib/logic.js';
 import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
 
@@ -257,4 +257,29 @@ test('classes CSS, mot accordé et nombre décimal', async () => {
   assert.equal(fmtDecimal(1.25), '1,3');
   assert.equal(fmtDecimal(2, 1), '2,0');
   assert.equal(fmtSize(1.5e9), '1,5 Go');
+});
+
+test('double page : la couverture reste seule, puis les pages vont par deux', () => {
+  assert.deepEqual(spreadPages(0, 6, true), [0]);
+  assert.deepEqual(spreadPages(2, 6, true), [1, 2]);
+  assert.deepEqual(spreadPages(5, 6, true), [5]);  // dernière page seule quand le nombre est pair
+  assert.equal(spreadStart(4, true), 3);
+  assert.equal(spreadStep(0, 1, 6, true), 1);
+  assert.equal(spreadStep(1, 1, 6, true), 3);
+  assert.equal(spreadStep(3, -1, 6, true), 1);
+  assert.equal(spreadStep(1, -1, 6, true), 0);
+});
+
+test('double page sans couverture : les pages vont par deux dès la première', () => {
+  assert.deepEqual(spreadPages(0, 5, false), [0, 1]);
+  assert.deepEqual(spreadPages(3, 5, false), [2, 3]);
+  assert.deepEqual(spreadPages(4, 5, false), [4]);
+  assert.equal(spreadStep(0, 1, 5, false), 2);
+  assert.equal(spreadStep(4, 1, 5, false), 4);
+  assert.equal(spreadStep(2, -1, 5, false), 0);
+});
+
+test('resolveReaderMode adapte la double page à rtl', () => {
+  assert.equal(resolveReaderMode('double', true), 'double-rtl');
+  assert.equal(resolveReaderMode('double-rtl', false), 'double');
 });

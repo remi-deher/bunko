@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
-import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, Rail, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
+import { Button, EmptyState, ListToolbar, MediaCard, Menu, ProgressBar, Rail, StatusStrip, StatusText } from '../../components/ui/index.js';
 import { applyFilter, filterCounts } from '../../lib/logic.js';
 import { useBus } from '../../lib/useBus.js';
 import { EventType } from '../../lib/contracts.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
 import { fmtSize, norm, plural, word } from '../../lib/util.js';
-import { activeLibrary, chooseLibrary, fetchLibrary, invalidateLibrary, libRows, libraries, loadLibraries, twinOf } from '../../state/app.js';
+import { activeLibrary, chooseLibrary, fetchLibrary, invalidateLibrary, libRows, libraryName, libraries, loadLibraries, twinOf } from '../../state/app.js';
 import { linkSeries } from '../series/groups.js';
 import { FILTERS, SORTS, VIEWS, entryLink, libEntries, percentRead } from './entries.js';
 import { FollowPanel } from './FollowPanel.jsx';
@@ -15,15 +15,18 @@ import { LibrariesDialog } from './LibrariesDialog.jsx';
 import { ResumeButton, SeriesTile } from './SeriesTile.jsx';
 import './library.css';
 
-function LibrarySwitch() {
-  if (libraries.value.length < 2) return null;
-  return (
-    <>
-      <label class="sr-only" for="lib-select">Bibliothèque affichée</label>
-      <Select id="lib-select" value={String(activeLibrary.value)} onChange={e => chooseLibrary(e.currentTarget.value)}
-        options={[{ value: 'all', label: 'Toutes les bibliothèques' }, ...libraries.value.map(l => ({ value: String(l.id), label: `${l.name} (${l.series_count})` }))]} />
-    </>
-  );
+// Bibliothèque affichée et gestion des bibliothèques dans un seul menu.
+function LibraryMenu({ onManage }) {
+  const active = activeLibrary.value, libs = libraries.value;
+  const items = [
+    ...(libs.length > 1 ? [
+      { label: 'Toutes les bibliothèques', checked: active === 'all', onSelect: () => chooseLibrary('all') },
+      ...libs.map(l => ({ label: l.name, count: l.series_count, checked: active === l.id, onSelect: () => chooseLibrary(String(l.id)) })),
+      { separator: true },
+    ] : []),
+    { label: 'Gérer les bibliothèques…', icon: 'layers', onSelect: onManage },
+  ];
+  return <Menu label="Bibliothèque affichée" icon="folder" items={items}>{active === 'all' ? 'Toutes les bibliothèques' : libraryName(active) || 'Bibliothèque'}</Menu>;
 }
 
 function ResumeRail({ entries }) {
@@ -52,12 +55,12 @@ function MergeSuggestion({ entries }) {
     if (e.group || dismissed.has(e.primary.url)) continue;
     const twin = twinOf(e.primary); if (!twin) continue;
     return (
-      <Alert tone="info" role="status" action={<>
-        <Button variant="secondary" size="sm" onClick={() => linkSeries(e.primary, twin)}>Rassembler</Button>
+      <StatusStrip tone="info" role="status" actions={<>
+        <Button variant="ghost" size="sm" onClick={() => linkSeries(e.primary, twin)}>Rassembler</Button>
         <Button variant="ghost" size="sm" onClick={() => { dismissed.add(e.primary.url); redraw(n => n + 1); }}>Ignorer</Button>
       </>}>
-        🔗 <b>{e.title}</b> existe sur {e.primary.source} et {twin.source}. Voulez-vous rassembler ces deux fiches ?
-      </Alert>
+        🔗 <b>{e.title}</b> existe sur {e.primary.source} et {twin.source}. Rassembler ces deux fiches ?
+      </StatusStrip>
     );
   }
   return null;
@@ -104,40 +107,34 @@ export function LibraryPage() {
     [all]
   );
   const fresh = all.reduce((n, e) => n + e.fresh, 0);
-  const count = !total ? '' : items.length === total ? plural(total, 'série enregistrée', 'séries enregistrées') : `${items.length} sur ${plural(total, 'série', 'séries')}`;
+  const chapters = all.reduce((n, e) => n + e.chapters, 0), size = all.reduce((n, e) => n + e.size, 0);
+  const stats = !total ? '' : (
+    <span class="lib-stats">
+      <span>{items.length === total ? <b>{total}</b> : <><b>{items.length}</b> sur <b>{total}</b></>} {word(total, 'série', 'séries')}</span>
+      <span><b>{chapters.toLocaleString('fr-FR')}</b> {word(chapters, 'chapitre', 'chapitres')}</span>
+      {fresh > 0 && <span class="lib-stats__hot">{fresh} {word(fresh, 'nouveau chapitre', 'nouveaux chapitres')}</span>}
+      <span><b>{fmtSize(size)}</b> de livres</span>
+    </span>
+  );
 
   return (
-    <Page eyebrow="Votre collection" title="Bibliothèque" description={count} docTitle="Bibliothèque — Bunko" preserveScroll={savedView.scrollY > 0}
+    <Page eyebrow="Votre collection" title="Bibliothèque" description={stats} docTitle="Bibliothèque — Bunko" preserveScroll={savedView.scrollY > 0}
       actions={<>
-        <LibrarySwitch />
-        <Button variant="secondary" icon="layers" onClick={() => setManaging(true)}>Bibliothèques</Button>
+        <LibraryMenu onManage={() => setManaging(true)} />
         <Button href="#/decouvrir" icon="plus">Ajouter une série</Button>
       </>}>
       <StatusText>{status}</StatusText>
-      {loaded && total > 0 && (
-        <StatGrid items={[
-          { value: total, label: total > 1 ? 'séries' : 'série' },
-          { value: all.reduce((n, e) => n + e.chapters, 0).toLocaleString('fr-FR'), label: 'chapitres' },
-          { value: fresh, label: fresh > 1 ? 'nouveaux chapitres' : 'nouveau chapitre', tone: 'hot' },
-          { value: fmtSize(all.reduce((n, e) => n + e.size, 0)), label: 'de livres créés' },
-        ]} />
-      )}
-      {loaded && total > 0 && <ResumeRail entries={all} />}
       {loaded && libRows.value.length > 0 && <FollowPanel />}
       {loaded && total > 0 && <MergeSuggestion entries={all} />}
+      {loaded && total > 0 && <ResumeRail entries={all} />}
       {loaded && (
         <Section id="h-series" title={total ? 'Toutes les séries' : null}>
           {total > 0 && (
-            <div class="lib-toolbar">
-              <div class="lib-toolbar__row">
-                <SearchField id="lib-search" label="Rechercher dans la bibliothèque" type="search" placeholder="Rechercher dans la bibliothèque…"
-                  value={query} onInput={setQuery} onClear={() => setQuery('')} kbd="/" inputRef={searchRef} />
-                <label class="sr-only" for="lib-sort">Trier par</label>
-                <Select id="lib-sort" value={sort.value} onChange={e => setSetting('sort', e.currentTarget.value)} options={SORTS} />
-                <Segmented label="Affichage" iconOnly options={VIEWS} value={view} onChange={v => setSetting('view', v)} />
-              </div>
-              <FilterChips label="Filtrer les séries" value={filter} onChange={setFilter} options={filterOptions} />
-            </div>
+            <ListToolbar
+              search={{ id: 'lib-search', label: 'Rechercher dans la bibliothèque', type: 'search', placeholder: 'Rechercher dans la bibliothèque…', value: query, onInput: setQuery, onClear: () => setQuery(''), kbd: '/', inputRef: searchRef }}
+              sort={{ id: 'lib-sort', label: 'Trier par', value: sort.value, options: SORTS, onChange: v => setSetting('sort', v) }}
+              view={{ label: 'Affichage', options: VIEWS, value: view, onChange: v => setSetting('view', v) }}
+              filters={{ label: 'Filtrer les séries', value: filter, onChange: setFilter, options: filterOptions }} />
           )}
           <div class={'tiles tiles--' + view}>
             {!total && (libRows.value.length

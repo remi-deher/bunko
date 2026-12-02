@@ -1,4 +1,4 @@
-import { Button, Cover, ProgressBar, Tag, TagList } from '../../components/ui/index.js';
+import { Button, Cover, Icon, ProgressBar } from '../../components/ui/index.js';
 import { fmtSize, plural } from '../../lib/util.js';
 import { activeLibrary, libraries, libraryName, pending } from '../../state/app.js';
 import { navigate } from '../../state/router.js';
@@ -28,23 +28,20 @@ export function SeriesTile({ entry: e }) {
       <div class={'tile__cover' + (stack ? ' tile__cover--stack' : '')}>
         <Cover title={e.title} src={e.cover} size="fill">
           {e.fresh > 0 && <span class="tile__new">+{e.fresh}</span>}
+          {e.follow && <span class="tile__bell" title="Série suivie"><Icon name="bell" size={14} label="Série suivie" /></span>}
           {e.prog && e.read > 0 && <span class="tile__progress"><i style={{ width: pct + '%' }} /></span>}
         </Cover>
         {e.prog && <div class="tile__overlay"><ResumeButton entry={e} class="tile__resume" /></div>}
       </div>
       <div class="tile__info">
         <h2 class="tile__title"><a href={entryLink(e)}>{e.title}</a></h2>
-        <TagList>
-          {e.sources.map(s => <Tag key={s}>{s}</Tag>)}
-          {e.follow && <Tag>🔔 Suivie</Tag>}
-          {activeLibrary.value === 'all' && libraries.value.length > 1 && <Tag>{libraryName(e.primary.library_id)}</Tag>}
-        </TagList>
-        <p>{(e.chapters ? plural(e.chapters, 'chapitre', 'chapitres') : 'Chapitres à charger') + (e.fresh ? ` · ${plural(e.fresh, 'nouveau', 'nouveaux')}` : '')}</p>
-        <p>{e.books ? `${plural(e.books, 'livre', 'livres')} · ${fmtSize(e.size)}` : 'Aucun livre créé'}</p>
+        <p>{(e.chapters ? plural(e.chapters, 'chapitre', 'chapitres') : 'Chapitres à charger')}{e.fresh > 0 && <b class="tile__fresh">{plural(e.fresh, 'nouveau', 'nouveaux')}</b>}</p>
+        <p class="tile__src">{[...e.sources, ...(activeLibrary.value === 'all' && libraries.value.length > 1 ? [libraryName(e.primary.library_id)] : [])].join(' · ')}</p>
       </div>
       <div class="tile__read">
         <ProgressBar value={pct} label={`${pct} % lu`} />
         <span>{pct} % lu</span>
+        <span class="tile__books">{e.books ? `${plural(e.books, 'livre', 'livres')} · ${fmtSize(e.size)}` : 'Aucun livre'}</span>
       </div>
     </article>
   );

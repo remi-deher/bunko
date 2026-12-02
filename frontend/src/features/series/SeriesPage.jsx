@@ -63,7 +63,6 @@ export function SeriesPage({ url, groupId }) {
     <div class="series-page">
       {ready ? <>
         <div class="series-page__top">
-          {BACK}
           <SeriesHero />
         </div>
         <SourcesPanel />

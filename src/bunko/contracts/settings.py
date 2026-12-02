@@ -81,7 +81,8 @@ REGISTRY: dict[str, Setting] = {
     for s in (
         Setting('theme', 'auto', choices=('auto', 'light', 'dark'), interface=True),
         Setting('sort', 'recent', choices=('recent', 'az', 'unread', 'chapters'), interface=True),
-        Setting('mode', 'scroll', choices=('scroll', 'page', 'page-rtl'), interface=True),
+        Setting('mode', 'scroll', choices=('scroll', 'page', 'page-rtl', 'double', 'double-rtl'), interface=True),
+        Setting('cover', 'on', choices=('on', 'off'), interface=True),  # double page : la couverture reste seule
         Setting('view', 'grid', choices=('grid', 'list', 'compact'), interface=True),
         # « all » ou l'identifiant d'une bibliothèque existante : l'identifiant est vérifié par `services.state`.
         Setting('library', 'all', choices=('all',), interface=True),

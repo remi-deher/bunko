@@ -1,4 +1,9 @@
+/* Dans une barre d’outils (ListToolbar), les filtres défilent sur une ligne, sans barre de défilement. */
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.list-toolbar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.list-toolbar .chips::-webkit-scrollbar { display: none; }
+.list-toolbar .chip { flex: none; }
+.chip--hot:not([aria-pressed=true]) .chip__count { background: var(--brand); color: var(--brand-fg); }
 .chip {
   display: inline-flex; align-items: center; gap: var(--space-2);
   min-height: var(--control-sm); padding: 0 var(--space-3);

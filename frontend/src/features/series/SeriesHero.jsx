@@ -1,13 +1,13 @@
 import { useRef, useState } from 'preact/hooks';
 import { useRouteFocus } from '../../components/layout/Page.jsx';
-import { Button, Cover, ProgressBar, StatGrid, StatusText, Tag } from '../../components/ui/index.js';
+import { Button, Cover, Menu, ProgressBar, StatusStrip, StatusText, Tag } from '../../components/ui/index.js';
 import { ChapterState } from '../../lib/contracts.js';
 import { isToCheck } from '../../lib/labels.js';
 import { lowerName } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { fmtDate, word } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
-import { GroupActions, GroupMembers, useDeleteSeries, useFollow, useSeriesLibrary } from './SeriesActions.jsx';
+import { useDeleteSeries, useFollow, useGroupItems, useSeriesLibrary } from './SeriesActions.jsx';
 import { current, curProgress, curReadSet, stateOf } from './store.js';
 import { useRefresh } from './useRefresh.js';
 
@@ -25,22 +25,28 @@ export function chapterCounts(cur) {
   return counts;
 }
 
-/** En-tête de la fiche : couverture, titre, progression de lecture, actions et chiffres clés. */
+/** En-tête de la fiche : couverture, titre, progression de lecture, actions principales (le reste dans « Plus ») et chiffres clés. */
 export function SeriesHero() {
   const d = current.value, h1 = useRef(null), [status, setStatus] = useState('');
   useRouteFocus(h1, d.group ? 'g' + d.id : d.url);
   revision.value;  // progression de lecture
   const prog = curProgress(), rs = curReadSet(), total = d.chapters.length, read = d.chapters.filter(n => rs[n]).length;
   const follow = useFollow(), lib = useSeriesLibrary(setStatus), delSeries = useDeleteSeries(setStatus), refresh = useRefresh(), counts = chapterCounts(d);
+  const linkItems = useGroupItems();
+  const items = [
+    ...linkItems, lib.item,
+    { label: 'Voir sur le site', icon: 'external', onSelect: () => window.open(d.url, '_blank', 'noopener,noreferrer') },
+    delSeries.item && { separator: true }, delSeries.item,
+  ].filter(Boolean);
   return (
+    <>
     <section class="hero" aria-labelledby="serie-title">
       <Cover title={d.title} src={d.cover} size="xl" />
       <div class="hero__info">
         <div class="hero__meta">
-          <Tag tone="outline">{d.source}</Tag>
+          {d.group ? d.members.map(m => <Tag key={m.url} tone="outline">{m.source}</Tag>) : <Tag tone="outline">{d.source}</Tag>}
           {lib.tag && <Tag tone="outline" title="Bibliothèque">{lib.tag}</Tag>}
           <span>{d.updated ? `Liste mise à jour le ${fmtDate(d.updated)}` : 'Liste non actualisée'}</span>
-          <GroupMembers />
         </div>
         <h1 id="serie-title" ref={h1} tabIndex={-1}>{d.title}</h1>
         {(prog || read > 0) && (
@@ -55,27 +61,34 @@ export function SeriesHero() {
         <div class="hero__actions">
           {prog && <Button variant="accent" size="lg" icon="play" onClick={e => resumeReading(e.currentTarget)}>
             {prog.chapter ? `Reprendre · ${lowerName(prog.chapter)}` : 'Reprendre la lecture'}</Button>}
-          <Button variant="outline-dark" icon="refresh" disabled={refresh.running || refresh.cooling} onClick={refresh.refresh}>Actualiser la liste</Button>
+          <Button variant="secondary" icon="refresh" disabled={refresh.running || refresh.cooling} onClick={refresh.refresh}>Actualiser</Button>
           {follow.button}
-          {lib.button}
-          {refresh.running && <Button variant="outline-dark" onClick={refresh.cancel}>Annuler l’attente</Button>}
-          {!refresh.running && refresh.retryIn !== null && <Button variant="outline-dark" disabled={refresh.retryIn > 0} onClick={refresh.refresh}>
+          <Menu label="Plus d’actions" items={items} align="end">Plus</Menu>
+          {refresh.running && <Button variant="secondary" onClick={refresh.cancel}>Annuler l’attente</Button>}
+          {!refresh.running && refresh.retryIn !== null && <Button variant="secondary" disabled={refresh.retryIn > 0} onClick={refresh.refresh}>
             {refresh.retryIn > 0 ? `Réessayer (dans ${refresh.retryIn} s)` : 'Réessayer'}</Button>}
-          <GroupActions />
-          <Button variant="outline-dark" href={d.url} target="_blank" rel="noopener noreferrer" icon="external">Voir sur le site</Button>
-          {delSeries.button}
         </div>
+        <ul class="hero__stats" aria-label="Chiffres clés">
+          <li><b>{counts.all}</b> disponibles</li>
+          <li><b>{counts.done}</b> téléchargés</li>
+          <li class={counts.new ? 'hero__stat--hot' : ''}><b>{counts.new}</b> à télécharger</li>
+          <li><b>{counts.check}</b> à vérifier</li>
+        </ul>
         <div class="hero__notes">
-          <StatusText live={false}>{follow.status}</StatusText>
-          {follow.auto}
           <StatusText live={false}>{refresh.status || status}</StatusText>
           <p class="sr-only" role="status">{refresh.live}</p>
         </div>
-        <StatGrid variant="hero" items={[
-          { value: counts.all, label: 'Disponibles' }, { value: counts.done, label: 'Téléchargés' },
-          { value: counts.new, label: 'À télécharger', tone: 'hot' }, { value: counts.check, label: 'À vérifier' },
-        ]} />
       </div>
     </section>
+    <FollowStrip follow={follow} />
+    </>
   );
+}
+
+/** Bandeau de suivi : état du suivi automatique et téléchargement automatique des nouveautés. */
+function FollowStrip({ follow }) {
+  if (!follow.followed && !follow.status) return null;
+  return follow.followed
+    ? <StatusStrip tone="ok" actions={follow.auto}>{follow.status}</StatusStrip>
+    : <StatusStrip tone="info">{follow.status}</StatusStrip>;
 }

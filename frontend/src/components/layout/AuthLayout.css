@@ -1,5 +1,9 @@
 #app:has(> .auth) { display: grid; place-items: center; min-height: 100vh; padding: var(--space-4); }
-.auth { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); width: min(380px, 100%); }
-.auth--wide { width: min(520px, 100%); }
-.auth .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-.auth h1 { font-size: var(--text-xl); }
+.auth { width: min(420px, 100%); }
+.auth--wide { width: min(480px, 100%); }
+.auth__card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-6); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+.auth__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.auth h1 { font-size: var(--text-2xl, var(--text-xl)); }
+@media (max-width: 480px) { .auth__card { padding: var(--space-4); } }
+.auth__lead { margin: 0; color: var(--muted); }
+.auth__card .brand { justify-content: flex-start; }

@@ -30,7 +30,7 @@ export function libEntries(rows, library) {
 }
 
 export const FILTERS = [
-  { key: 'all', label: 'Toutes', test: () => true }, { key: 'new', label: 'Nouveautés', test: x => x.fresh > 0 },
+  { key: 'all', label: 'Toutes', test: () => true }, { key: 'new', label: 'Nouveautés', tone: 'hot', test: x => x.fresh > 0 },
   { key: 'reading', label: 'En cours', test: x => !!x.prog }, { key: 'follow', label: 'Suivies', test: x => x.follow },
   { key: 'books', label: 'Avec livres', test: x => x.books > 0 }, { key: 'nobooks', label: 'Sans livre', test: x => !x.books },
 ];

@@ -20,6 +20,7 @@ export function warmSearch() { if (Date.now() - lastWarm < 120000) return; lastW
 /* Recherches récentes (mémorisées dans ce navigateur) */
 const RECENT_KEY = 'bunko-recent';
 export function readRecent() { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 6) : []; } catch { return []; } }
+export function clearRecent() { try { localStorage.removeItem(RECENT_KEY); } catch { /* stockage indisponible */ } }
 function remember(q) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...readRecent().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch { /* stockage indisponible */ } }
 
 const searchSources = () => sources.value.map(s => [s.id, s.name]);

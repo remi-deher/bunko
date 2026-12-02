@@ -12,17 +12,17 @@ import './jobs.css';
 
 const coverOf = row => (libRows.value.find(r => r.url === row.url) || {}).cover || null;
 
-/** Tâche en cours : grande carte sombre avec barre de progression. */
+/** Tâche en cours : carte claire avec barre de progression, chapitre en cours et temps restant. */
 export function RunCard({ row, compact }) {
   const p = row.progress || {}, frac = fractionOf(row), pct = frac === null ? null : Math.round(frac * 100);
   const eta = frac === null ? '' : etaText(row, frac);
   return (
-    <MediaCard tone="dark" cover={{ title: row.title, src: coverOf(row) }} coverSize={compact ? 'sm' : 'lg'} title={row.title} href={seriesLink(row.url)}
+    <MediaCard cover={{ title: row.title, src: coverOf(row) }} coverSize={compact ? 'sm' : 'md'} title={row.title} href={seriesLink(row.url)}
       eyebrow={<span class="live">En cours</span>}
-      tags={<TagList><Tag tone="dark">{row.source}</Tag><span class="job-id">n°{row.id}</span></TagList>}
-      actions={<Button variant="outline-dark" size="sm" title="Les images déjà enregistrées sont conservées." onClick={() => jobAction('cancel', row.id)}>Annuler</Button>}>
+      tags={<TagList><Tag>{row.source}</Tag><span class="job-id">n°{row.id}</span></TagList>}
+      actions={<Button variant="secondary" size="sm" title="Les images déjà enregistrées sont conservées." onClick={() => jobAction('cancel', row.id)}>Annuler</Button>}>
       <p>{jobSummary(row)}</p>
-      <ProgressBar size="lg" tone="brand" value={pct} minVisible={3} label={pct === null ? 'Progression inconnue' : `Progression estimée : ${pct} %`} />
+      <ProgressBar size="md" value={pct} minVisible={3} label={pct === null ? 'Progression inconnue' : `Progression estimée : ${pct} %`} />
       <div class="run-nums">
         {frac === null
           ? <span>Préparation…</span>

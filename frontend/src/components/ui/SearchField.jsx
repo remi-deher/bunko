@@ -4,7 +4,7 @@ import './SearchField.css';
 
 /**
  * Champ avec icône, bouton d’effacement facultatif et raccourci clavier affiché.
- * size : md | xl (grand champ du héros) ; icon : search | link.
+ * size : md | lg (grand champ de page) | xl (grand champ du héros) ; icon : search | link.
  */
 export function SearchField({ id, label, icon = 'search', size = 'md', value, onInput, onClear, kbd, inputRef, ...rest }) {
   const localRef = useRef(null);
@@ -16,7 +16,7 @@ export function SearchField({ id, label, icon = 'search', size = 'md', value, on
   return (
     <div class={`search search--${size}`}>
       <label class="sr-only" for={id}>{label}</label>
-      <Icon name={icon} size={size === 'xl' ? 22 : 18} class="search__icon" />
+      <Icon name={icon} size={size === 'xl' ? 22 : size === 'lg' ? 20 : 18} class="search__icon" />
       <input id={id} ref={setRef} class="search__input" value={value} onInput={e => onInput(e.currentTarget.value)} autocomplete="off" {...rest} />
       {onClear && value && (
         <button type="button" class="search__clear" aria-label="Effacer" onClick={() => { onClear(); localRef.current?.focus(); }}><Icon name="close" size={16} /></button>

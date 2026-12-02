@@ -2,8 +2,8 @@ import { signal } from '@preact/signals';
 import { api, withQuery } from '../../lib/api.js';
 import { ReadKind } from '../../lib/contracts.js';
 import { hasLocalImages } from '../../lib/labels.js';
-import { chapterName, resolveReaderMode } from '../../lib/logic.js';
-import { flushProgress, recordProgress, S } from '../../lib/store.js';
+import { chapterName, isDoubleMode, resolveReaderMode, spreadStart } from '../../lib/logic.js';
+import { flushProgress, recordProgress, S, setSetting } from '../../lib/store.js';
 import { sourceByName } from '../../state/app.js';
 import { current, previewOf, stateOf } from '../series/store.js';
 
@@ -19,7 +19,7 @@ export async function openReader(req, from) {
   req = { ...req, url: req.url || current.value?.url };
   opener = from || null;
   const saved = S.settings.mode;
-  reader.value = { req, info: null, error: '', page: req.page || 0, mode: saved || 'scroll' };
+  reader.value = { req, info: null, error: '', page: req.page || 0, mode: saved || 'scroll', cover: S.settings.cover !== 'off' };
   try {
     const info = await api(rq('info', req));
     if (reader.value?.req !== req) return;
@@ -60,7 +60,16 @@ export function setPage(i) {
   reader.value = { ...r, page };
   saveProgress();
 }
-export const setMode = mode => { reader.value = { ...reader.value, mode }; };
+export function setMode(mode) {
+  const r = reader.value; if (!r) return;
+  const page = isDoubleMode(mode) && r.info?.pages ? spreadStart(r.page, r.cover) : r.page;
+  reader.value = { ...r, mode, page };
+}
+export function setCover(on) {
+  const r = reader.value; if (!r) return;
+  setSetting('cover', on ? 'on' : 'off');
+  reader.value = { ...r, cover: on, page: isDoubleMode(r.mode) && r.info?.pages ? spreadStart(r.page, on) : r.page };
+}
 
 // Façon de lire un chapitre depuis une source d’une fiche unifiée : fichier téléchargé, images enregistrées ou aperçu en ligne.
 function optionFor(chapter, source, entry) {
