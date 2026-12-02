@@ -46,13 +46,13 @@ Tous s'importent depuis `src/components/ui/index.js`.
 | `Rail` | Rangée d'éléments qui défile horizontalement (volumes d'une série, reprise de lecture). Les enfants directs sont les éléments, de largeur `itemWidth` ; « Afficher tout » (visible seulement si la rangée déborde) la déploie en grille, `expandable={false}` retire le bouton. Focalisable et annoncée comme un groupe. |
 | `Stack`, `Cluster`, `Grid` | Primitives de mise en page : pile verticale, ligne avec retour, grille adaptative. |
 
-La mise en page commune est dans `src/components/layout/` : `AppShell` (barre latérale, en bas sur mobile, et zone de contenu alignée en haut), `Page` (surtitre, titre, description, actions), `Section`, et `AuthLayout` pour les écrans hors application (connexion, assistant de premier lancement).
+La mise en page commune est dans `src/components/layout/` : `AppShell` (barre latérale repliable en rail d'icônes, rail permanent sur tablette, onglets en bas sur mobile ; barre haute `Topbar` avec fil d'Ariane, recherche globale, téléchargements en cours et menu du compte ; zone de contenu alignée en haut), `Page` (surtitre, titre, description, actions), `Section`, et `AuthLayout` pour les écrans hors application (connexion, assistant de premier lancement).
 
 ## Ajouter une page
 
 1. Créer un dossier `src/features/<nom>/` avec un composant `<Nom>Page.jsx` qui retourne une `Page`.
 2. Découper le contenu en `Section` et en composants de base ; ne créer un composant propre à la fonctionnalité que pour ce qui n'existe pas déjà.
-3. Ajouter la route dans `src/state/router.js` (`ROUTES`) et dans `src/App.jsx`, puis le lien dans `src/components/layout/Sidebar.jsx`.
+3. Ajouter la route dans `src/state/router.js` (`ROUTES`) et dans `src/App.jsx`, puis le lien dans `LINKS` de `src/components/layout/Sidebar.jsx`.
 4. Mettre l'état partagé dans un module de signaux du dossier (voir `features/jobs/jobs.js`) et la logique pure dans un fichier sans dépendance, testable par `node --test`.
 
 ## Commandes

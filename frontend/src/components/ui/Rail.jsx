@@ -3,6 +3,13 @@ import { Button } from './Button.jsx';
 import './Rail.css';
 import { cx } from '../../lib/util.js';
 
+// Dégradé sur le bord où il reste des éléments à découvrir (à la place de la barre de défilement).
+function fade(el) {
+  const max = el.scrollWidth - el.clientWidth;
+  el.dataset.fadeStart = el.scrollLeft > 4 ? '1' : '';
+  el.dataset.fadeEnd = max - el.scrollLeft > 4 ? '1' : '';
+}
+
 /**
  * Rangée d'éléments qui défile horizontalement. « Afficher tout » la déploie en grille qui passe à la ligne ;
  * le bouton n'apparaît que si la rangée déborde. Les enfants directs sont les éléments : ils prennent la largeur
@@ -17,7 +24,7 @@ export function Rail({ label, children, itemWidth, expandable = true, expandLabe
   useEffect(() => {
     const el = ref.current;
     if (!el || !expandable) return;
-    const measure = () => { if (!expanded) setOverflow(el.scrollWidth > el.clientWidth + 1); };
+    const measure = () => { if (!expanded) setOverflow(el.scrollWidth > el.clientWidth + 1); fade(el); };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -28,7 +35,7 @@ export function Rail({ label, children, itemWidth, expandable = true, expandLabe
   return (
     <div class={cx('rail-wrap', cls)}>
       <div ref={ref} id={id} class={'rail' + (expanded ? ' rail--open' : '')} role="group" aria-label={label}
-        tabIndex={expanded ? undefined : 0} style={itemWidth ? { '--rail-item-w': itemWidth } : undefined}>
+        tabIndex={expanded ? undefined : 0} onScroll={e => fade(e.currentTarget)} style={itemWidth ? { '--rail-item-w': itemWidth } : undefined}>
         {children}
       </div>
       {expandable && (overflow || expanded) && (

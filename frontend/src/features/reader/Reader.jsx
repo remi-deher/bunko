@@ -77,7 +77,8 @@ export function Reader() {
 
   const cur = current.value, paged = Boolean(r?.info?.pages && r.mode !== 'scroll'), rtl = r?.mode === 'page-rtl';
   const step = d => setPage(r.page + (rtl ? -d : d));
-  const [fullscreenError, setFullscreenError] = useState('');
+  const [fullscreenError, setFullscreenError] = useState(''), [chrome, setChrome] = useState(true);
+  useEffect(() => { setChrome(true); }, [r?.req]);
   async function toggleFull() {
     try {
       if (document.fullscreenElement === surface.current) await document.exitFullscreen();
@@ -116,6 +117,15 @@ export function Reader() {
     });
   }
 
+  // Mode immersif (tactile ou petit écran) : un toucher au centre masque ou affiche les commandes ; les bords tournent les pages.
+  function onTap(e) {
+    if (!r?.info?.pages || !matchMedia('(max-width: 800px), (pointer: coarse)').matches || e.target.closest('button, a, select, input, iframe')) return;
+    const b = e.currentTarget.getBoundingClientRect(), x = (e.clientX - b.left) / b.width;
+    if (paged && x < .3) step(-1);
+    else if (paged && x > .7) step(1);
+    else setChrome(c => !c);
+  }
+
   const req = r?.req, chap = req?.chapter, prev = r && neighbour(-1), next = r && neighbour(1);
   const bookmarks = r?.info?.bookmarks || [];
   const activeBookmark = bookmarks.find(mark => mark.page === r.page);
@@ -126,7 +136,7 @@ export function Reader() {
 
   return (
     <dialog ref={dlg} class="reader" aria-labelledby="reader-title" onClose={closeReader} onKeyDown={onKey}>
-      {r && <div ref={surface} class="reader__surface">
+      {r && <div ref={surface} class={'reader__surface' + (chrome ? '' : ' reader__surface--immersive')}>
         <div class="reader__bar">
           <Button variant="secondary" size="sm" icon="close" onClick={closeReader}>Fermer</Button>
           <div class="reader__titles"><strong id="reader-title">{title}</strong><small>{KIND_LABEL[req.kind]}</small></div>
@@ -152,7 +162,7 @@ export function Reader() {
         </div>
         {fullscreenError && <p class="reader__note" role="status">{fullscreenError}</p>}
         {note && <p class="reader__note" role="status">{note}</p>}
-        <div ref={body} class={'reader__body' + (paged ? ' reader__body--paged' : ' reader__body--scroll')} tabIndex={0} onScroll={onScroll}
+        <div ref={body} class={'reader__body' + (paged ? ' reader__body--paged' : ' reader__body--scroll')} tabIndex={0} onScroll={onScroll} onClick={onTap}
           onTouchStart={e => { touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
           onTouchEnd={e => { if (touchX.current === null || !paged) return; const dx = e.changedTouches[0].clientX - touchX.current; touchX.current = null; if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1); }}>
           {r.error && <p class="reader__missing" role="alert">{r.error}</p>}
