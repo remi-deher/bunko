@@ -1,13 +1,16 @@
-import { memo } from 'preact/compat';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
-import { Alert, Button, EmptyState, Stack, StatusStrip } from '../../components/ui/index.js';
-import { ensureLibrary } from '../../state/app.js';
+import { Alert, Button, Cover, EmptyState, Icon, StatusBadge, StatusStrip } from '../../components/ui/index.js';
+import { ensureLibrary, libRows } from '../../state/app.js';
 import { JobStatus } from '../../lib/contracts.js';
-import { isActiveJob, isStoppedJob } from '../../lib/labels.js';
-import { dayLabel } from './format.js';
+import { JOB_STATUS_LABEL, isActiveJob } from '../../lib/labels.js';
+import { plural } from '../../lib/util.js';
+import { dayLabel, hourOf } from './format.js';
+import { history, loadHistory, openSeries, refreshHistory, toggleSeries } from './history.js';
 import { JobCard, RunCard } from './JobCards.jsx';
 import { askNotifications, jobs, jobsError, notifPermission, refreshJobs } from './jobs.js';
+
+const coverOf = g => (libRows.value.find(r => r.url === g.url) || {}).cover || null;
 
 function NotificationsControl() {
   const perm = notifPermission.value;
@@ -17,37 +20,62 @@ function NotificationsControl() {
   return null;
 }
 
-// Historique regroupé par jour (mémoïsé pour ne pas redessiner pendant les rafales `job.progress`).
-const History = memo(function History({ rows }) {
-  const days = useMemo(() => {
-    const out = [];
-    for (const r of rows) {
-      const label = dayLabel(r.created);
-      if (!out.length || out[out.length - 1].label !== label) out.push({ label, rows: [] });
-      out[out.length - 1].rows.push(r);
-    }
-    return out;
-  }, [rows]);
+// Une série de l’historique : en-tête cliquable (dernier téléchargement, nombre, erreurs) qui déplie ses tâches.
+function HistoryGroup({ g }) {
+  const open = g.url in openSeries.value, rows = openSeries.value[g.url];
+  const [label, tone] = g.errors ? [plural(g.errors, 'erreur', 'erreurs'), 'err'] : JOB_STATUS_LABEL[g.last_status] || [g.last_status, 'wait'];
+  const body = `history-${g.id}`;
   return (
-    <Section id="h-hist" title="Historique" meta={`${rows.length} ${rows.length > 1 ? 'tâches' : 'tâche'}`}>
-      {days.map(d => (
-        <Stack key={d.label} gap={3}>
-          <p class="job-day">{d.label}</p>
-          <div class="job-list">{d.rows.map(r => <JobCard key={r.id} row={r} />)}</div>
-        </Stack>
-      ))}
+    <div class={'job-group' + (g.errors ? ' job-group--error' : '') + (open ? ' job-group--open' : '')}>
+      <button type="button" class="job-group__head" aria-expanded={String(open)} aria-controls={body} onClick={() => toggleSeries(g.url)}>
+        <Cover title={g.title} src={coverOf(g)} size="xs" />
+        <span class="job-group__titles">
+          <b>{g.title}</b>
+          <span>{g.source} · {plural(g.count, 'téléchargement', 'téléchargements')} · dernier : {dayLabel(g.last).toLowerCase()} à {hourOf({ created: g.last })}</span>
+        </span>
+        <StatusBadge tone={tone}>{label}</StatusBadge>
+        <Icon name="chevron" class="job-group__chevron" />
+      </button>
+      {open && (
+        <div id={body} class="job-list job-group__body">
+          {rows === null ? <p class="job-group__note">Chargement…</p>
+            : rows.error ? <Alert>{rows.error}</Alert>
+            : rows.map(r => <JobCard key={r.id} row={r} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function History() {
+  const h = history.value;
+  if (!h.total && !h.error) return null;
+  const left = (h.total || 0) - h.items.length;
+  return (
+    <Section id="h-hist" title="Historique" meta={h.total ? plural(h.total, 'série', 'séries') + ' · la plus récente d’abord' : null}>
+      {h.error && <Alert>{h.error}</Alert>}
+      <div class="job-groups">{h.items.map((g, i) => <HistoryGroup key={g.url} g={{ ...g, id: i }} />)}</div>
+      {left > 0 && (
+        <Button variant="secondary" onClick={() => loadHistory(false)} disabled={h.loading}>
+          {h.loading ? 'Chargement…' : `Afficher plus (${plural(left, 'série restante', 'séries restantes')})`}
+        </Button>
+      )}
     </Section>
   );
-}, (prev, next) => prev.rows.length === next.rows.length && prev.rows.every((r, i) => r === next.rows[i]));
+}
 
 export function JobsPage() {
-  useEffect(() => { refreshJobs(true); ensureLibrary(); }, []);
+  useEffect(() => { refreshJobs(true); ensureLibrary(); loadHistory(true); }, []);
   const rows = jobs.value;
+  // Une tâche vient de finir (ou d’être relancée) : l’historique est relu.
+  const finished = rows.filter(r => !isActiveJob(r)).map(r => r.id + r.status).join();
+  const firstRun = useRef(true);
+  useEffect(() => { if (firstRun.current) { firstRun.current = false; return; } refreshHistory(); }, [finished]);
   const running = rows.filter(r => r.status === JobStatus.RUNNING).sort((a, b) => a.id - b.id);
   const queue = rows.filter(r => r.status === JobStatus.PENDING).sort((a, b) => a.id - b.id);
-  const history = rows.filter(r => !isActiveJob(r));
-  const today = history.filter(r => r.status === JobStatus.DONE && dayLabel(r.created) === 'Aujourd’hui').length;
-  const errors = history.filter(r => r.status === JobStatus.ERROR).length;
+  const ended = rows.filter(r => !isActiveJob(r));
+  const today = ended.filter(r => r.status === JobStatus.DONE && dayLabel(r.created) === 'Aujourd’hui').length;
+  const errors = ended.filter(r => r.status === JobStatus.ERROR).length;
   // Tâches d’un même lot : les suivantes sont rattachées visuellement à la première.
   const batchSeen = new Set();
   const linked = r => { const had = r.batch && (batchSeen.has(r.batch) || running.some(x => x.batch === r.batch)); if (r.batch) batchSeen.add(r.batch); return !!had; };
@@ -60,8 +88,10 @@ export function JobsPage() {
       {errors > 0 && <span class="jobs-sum__bad">{errors} {errors > 1 ? 'erreurs' : 'erreur'}</span>}
     </span>
   );
-  // « Voir » amène à la première tâche en erreur de l’historique.
-  const goToErrors = e => { e.preventDefault(); document.querySelector('.job--error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  // « Voir » amène à la première série en erreur de l’historique.
+  const goToErrors = e => { e.preventDefault(); document.querySelector('.job-group--error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  const idle = !running.length && !queue.length;
+  const hasHistory = history.value.total === null ? rows.length > 0 : history.value.total > 0;
 
   return (
     <Page eyebrow="Suivre" title="Téléchargements" docTitle="Téléchargements — Bunko" actions={<NotificationsControl />} description={summary}>
@@ -71,10 +101,13 @@ export function JobsPage() {
           <b>{errors} {errors > 1 ? 'tâches en erreur' : 'tâche en erreur'}</b> : le livre concerné peut être manquant ou incomplet.
         </StatusStrip>
       )}
-      {!rows.length && (
+      {idle && !hasHistory && (
         <EmptyState title="Tout est calme" action={{ label: 'Choisir une série', href: '#/bibliotheque' }}>
           Les tâches apparaîtront ici dès que vous lancerez un téléchargement.
         </EmptyState>
+      )}
+      {idle && hasHistory && (
+        <StatusStrip tone="info" role="status">Aucun téléchargement en cours. Lancez-en un depuis la fiche d’une série.</StatusStrip>
       )}
       {running.length > 0 && (
         <Section id="h-running" title="En cours" meta={running.length > 1 ? `${running.length} tâches en parallèle` : null}>
@@ -88,7 +121,7 @@ export function JobsPage() {
           <div class="job-list">{queue.map((r, i) => <JobCard key={r.id} row={r} position={i + 1} linked={linked(r)} />)}</div>
         </Section>
       )}
-      {history.length > 0 && <History rows={history} />}
+      <History />
     </Page>
   );
 }

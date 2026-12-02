@@ -397,6 +397,30 @@ def list_jobs(c, limit=100):
     return c.execute('SELECT * FROM jobs ORDER BY id DESC LIMIT ?', (limit,)).fetchall()
 
 
+def job_history_series(c, offset, limit):
+    """Séries ayant des tâches finies (ni en attente ni en cours), la plus récemment téléchargée d'abord : (lignes, total).
+    Chaque ligne donne l'adresse, le nombre de tâches, d'erreurs, et la date et le statut de la dernière."""
+    active = ','.join('?' * len(ACTIVE_JOB_STATUSES))
+    rows = c.execute(
+        f"""SELECT g.url, g.count, g.errors, j.created AS last, j.status AS last_status
+            FROM (SELECT url, COUNT(*) AS count, SUM(status=?) AS errors, MAX(id) AS last_id
+                  FROM jobs WHERE status NOT IN ({active}) GROUP BY url) g
+            JOIN jobs j ON j.id = g.last_id
+            ORDER BY g.last_id DESC LIMIT ? OFFSET ?""",
+        (JobStatus.ERROR, *ACTIVE_JOB_STATUSES, limit, offset),
+    ).fetchall()
+    total = c.execute(f'SELECT COUNT(DISTINCT url) FROM jobs WHERE status NOT IN ({active})', ACTIVE_JOB_STATUSES).fetchone()[0]
+    return rows, total
+
+
+def job_history_of(c, url):
+    """Tâches finies d'une série, la plus récente d'abord."""
+    active = ','.join('?' * len(ACTIVE_JOB_STATUSES))
+    return c.execute(
+        f'SELECT * FROM jobs WHERE url=? AND status NOT IN ({active}) ORDER BY id DESC', (url, *ACTIVE_JOB_STATUSES)
+    ).fetchall()
+
+
 def series_jobs(c, url):
     """Tâches d'une série (id, sélection, statut), dans l'ordre de création."""
     return c.execute('SELECT id,selection,status FROM jobs WHERE url=? ORDER BY id', (url,)).fetchall()

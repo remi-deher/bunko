@@ -1,6 +1,15 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
-from bunko.contracts import GroupJobsCreatedOut, GroupPlanIn, GroupPlanOut, JobCreatedOut, JobIn, JobOut, JobStatusOut
+from bunko.contracts import (
+    GroupJobsCreatedOut,
+    GroupPlanIn,
+    GroupPlanOut,
+    JobCreatedOut,
+    JobHistoryOut,
+    JobIn,
+    JobOut,
+    JobStatusOut,
+)
 from bunko.services import jobs as service
 
 router = APIRouter(prefix='/api/jobs', tags=['jobs'])
@@ -20,6 +29,18 @@ def plan(b: GroupPlanIn):
 @router.get('', response_model=list[JobOut])
 def jobs():
     return service.list_jobs()
+
+
+@router.get('/history', response_model=JobHistoryOut)
+def history(offset: int = Query(0, ge=0), limit: int = Query(service.HISTORY_PAGE, ge=1, le=100)):
+    """Historique regroupé par série, paginé : la série au téléchargement le plus récent d'abord."""
+    return service.history(offset, limit)
+
+
+@router.get('/history/series', response_model=list[JobOut])
+def history_of(url: str):
+    """Tâches finies d'une série (adresse en paramètre : elle contient des « / »), la plus récente d'abord."""
+    return service.history_of(url)
 
 
 @router.post('/{job}/cancel', response_model=JobStatusOut)

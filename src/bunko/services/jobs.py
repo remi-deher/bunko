@@ -51,6 +51,9 @@ def _emit_job(job: int) -> None:
     bus.publish(EventType.JOB_UPDATED, view)
 
 
+HISTORY_PAGE = 20
+
+
 def _title(series_title: str | None, url: str) -> str:
     """Titre affiché pour une tâche : celui de sa série, à défaut son adresse."""
     return series_title or url
@@ -334,6 +337,34 @@ def list_jobs() -> list[dict[str, Any]]:
     for d in out:
         d['title'] = _title(titles.get(d['url']), d['url'])
     return out
+
+
+def history(offset: int = 0, limit: int = HISTORY_PAGE) -> dict[str, Any]:
+    """Historique regroupé par série (une page), la série au téléchargement le plus récent d'abord."""
+    with connect() as c:
+        titles = db.series_titles(c)
+        rows, total = db.job_history_series(c, offset, limit)
+    items = [
+        {
+            'url': r['url'],
+            'title': _title(titles.get(r['url']), r['url']),
+            'source': source_name(r['url']),
+            'count': r['count'],
+            'errors': r['errors'] or 0,
+            'last': r['last'],
+            'last_status': r['last_status'],
+        }
+        for r in rows
+    ]
+    return {'items': items, 'total': total, 'offset': offset}
+
+
+def history_of(url: str) -> list[dict[str, Any]]:
+    """Tâches finies d'une série, la plus récente d'abord."""
+    with connect() as c:
+        title = _title(db.series_titles(c).get(url), url)
+        rows = db.job_history_of(c, url)
+    return [{**job_view(r), 'title': title} for r in rows]
 
 
 def cancel_job(job: int) -> dict[str, JobStatus]:
