@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Checkbox, ask } from '../../components/ui/index.js';
+import { Checkbox, Button, ask } from '../../components/ui/index.js';
 import { del, put, withQuery } from '../../lib/api.js';
 import { followLabel } from '../../lib/logic.js';
 import { forgetSeries } from '../../lib/store.js';
 import { ensureLibrary, invalidateLibrary, libRows, libraries, libraryName, loadLibraries, pending, sources, twinOf } from '../../state/app.js';
 import { groupLink, navigate, seriesLink } from '../../state/router.js';
-import { addCandidates, addToGroup, linkCandidates, linkSeries, removeMember, unlinkSeries } from './groups.js';
+import { addCandidates, addToGroup, linkCandidates, linkSeries, unlinkSeries } from './groups.js';
 import { current } from './store.js';
 
 const rowsOf = cur => cur.group ? cur.members : [cur];
@@ -32,10 +32,11 @@ export function useFollow() {
     update(() => ({ follow: true, auto_download: want }), 'Impossible de modifier le téléchargement automatique : ');
   }
   return {
-    button: <Button variant="outline-dark" icon="bell" aria-pressed={String(followed)} disabled={busy} onClick={toggle}
+    followed,
+    button: <Button variant="secondary" icon="bell" aria-pressed={String(followed)} disabled={busy} onClick={toggle}
       title={followed ? 'Ne plus suivre cette série' : 'Vérifier automatiquement les nouveaux chapitres'}>{followed ? 'Suivie' : 'Suivre'}</Button>,
     status: error || followLabel(rows, Date.now() / 1000),
-    auto: followed && <Checkbox class="hero__check" label="Télécharger automatiquement les nouveaux chapitres" disabled={busy}
+    auto: followed && <Checkbox label="Télécharger automatiquement les nouveaux chapitres" disabled={busy}
       checked={rows.every(r => r.auto_download)} onChange={e => setAuto(e.currentTarget.checked)} />,
   };
 }
@@ -54,7 +55,7 @@ export function useSeriesLibrary(setStatus) {
   }
   return {
     tag: known ? libraryName(d.library_id) : null,
-    button: known && !(d.book_count > 0) && <Button variant="outline-dark" onClick={change}>Changer de bibliothèque</Button>,
+    item: known && !(d.book_count > 0) ? { label: 'Changer de bibliothèque', onSelect: change } : null,
   };
 }
 
@@ -84,57 +85,36 @@ export function useDeleteSeries(setStatus) {
       setBusy(false);
     }
   }
-  return {
-    button: d && !d.group && <Button variant="outline-dark" disabled={busy} onClick={remove}>Retirer…</Button>,
-  };
+  return { item: d && !d.group && !busy ? { label: 'Retirer de la bibliothèque…', onSelect: remove, danger: true } : null };
 }
 
 // Noms des autres sources (celles qui ne portent pas déjà cette fiche), pour le lien « Chercher sur … ».
 const otherSources = data => sources.value.filter(s => s.name !== data.source).map(s => s.name).join(' · ') || 'une autre source';
 
-/** Liens entre fiches : fiche unifiée, autre source, rassembler, dissocier. */
-export function GroupActions() {
+/** Liens entre fiches (entrées du menu « Plus ») : fiche unifiée, autre source, rassembler, dissocier. */
+export function useGroupItems() {
   const data = current.value;
   useEffect(() => { ensureLibrary(); }, [data && (data.group ? 'g' + data.id : data.url)]);
   libRows.value;  // se redessine quand la bibliothèque est chargée
-  if (!data) return null;
+  if (!data) return [];
   if (data.group) {
-    return <>
-      {addCandidates(data).length > 0 && <Button variant="outline-dark" title="Relier une fiche d’une autre source à ce groupe (réversible)" onClick={() => addToGroup(data)}>Ajouter une fiche…</Button>}
-      <Button variant="outline-dark" onClick={() => unlinkSeries(data.id, data)}>Dissocier</Button>
-    </>;
+    return [
+      addCandidates(data).length > 0 && { label: 'Ajouter une fiche…', onSelect: () => addToGroup(data) },
+      { label: 'Dissocier le groupe', onSelect: () => unlinkSeries(data.id, data) },
+    ].filter(Boolean);
   }
   if (data.group_id) {
-    const names = libRows.value.filter(r => r.group_id === data.group_id).map(r => r.source);
-    return <>
-      <Button variant="outline-dark" href={groupLink(data.group_id)} title={`Fiche réunissant ${names.length ? names.join(', ') : data.source}`}>Fiche unifiée →</Button>
-      <Button variant="outline-dark" onClick={() => unlinkSeries(data.group_id, data)}>Dissocier</Button>
-    </>;
+    return [
+      { label: 'Ouvrir la fiche unifiée', onSelect: () => navigate(groupLink(data.group_id)) },
+      { label: 'Dissocier', onSelect: () => unlinkSeries(data.group_id, data) },
+    ];
   }
   const twin = twinOf(data), cands = linkCandidates(data);
-  return <>
-    {twin
-      ? <Button variant="outline-dark" href={seriesLink(twin.url)} title="Même titre dans votre bibliothèque">Voir {twin.source} →</Button>
-      : <Button variant="outline-dark" href="#/decouvrir" title={`Lance une recherche de « ${data.title} »`} onClick={() => { pending.search = data.title; }}>Chercher sur {otherSources(data)}</Button>}
-    {cands.length > 0 && <Button variant="outline-dark" title="Relier cette fiche à celle de l’autre source (réversible)" onClick={() => linkSeries(data, twin, true)}>
-      {twin ? `Rassembler avec ${twin.source}` : 'Rassembler avec une fiche d’une autre source…'}</Button>}
-  </>;
+  return [
+    twin
+      ? { label: `Voir la fiche ${twin.source}`, onSelect: () => navigate(seriesLink(twin.url)) }
+      : { label: `Chercher sur ${otherSources(data)}`, onSelect: () => { pending.search = data.title; navigate('#/decouvrir'); } },
+    cands.length > 0 && { label: twin ? `Rassembler avec ${twin.source}` : 'Rassembler avec une fiche d’une autre source…', onSelect: () => linkSeries(data, twin, true) },
+  ].filter(Boolean);
 }
 
-/** Fiche unifiée : liens vers chaque fiche liée (et retrait d’une fiche quand il y en a plus de deux). */
-export function GroupMembers() {
-  const data = current.value;
-  if (!data?.group) return null;
-  return (
-    <span class="hero__members">Fiches liées :{' '}
-      {data.members.map((m, i) => (
-        <span key={m.url} class="hero__member">
-          {i > 0 && <span aria-hidden="true">·</span>}
-          <a href={seriesLink(m.url)} title="Ouvrir la fiche de cette source seule">{m.source} ({m.chapters})</a>
-          {data.members.length > 2 && <button type="button" class="hero__remove" title={`Retirer la fiche ${m.source} du groupe (rien n’est supprimé)`}
-            aria-label={`Retirer la fiche ${m.source} du groupe`} onClick={() => removeMember(data, m)}>retirer</button>}
-        </span>
-      ))}
-    </span>
-  );
-}

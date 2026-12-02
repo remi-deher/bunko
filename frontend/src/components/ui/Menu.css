@@ -16,3 +16,4 @@
 .menu__item small + .menu__check { margin-left: 0; }
 .menu__sep { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
 @media (max-width: 800px) { .menu__list--start { right: auto; } }
+.menu__item--danger { color: var(--danger, var(--err)); }

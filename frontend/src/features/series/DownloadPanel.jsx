@@ -46,7 +46,7 @@ function summarize(cur, form, list, gp) {
 export function DownloadPanel() {
   const cur = current.value, list = [...selected.value];
   const [form, setForm] = useState(() => initialPrefs(cur.url).form), [note, setNote] = useState(() => initialPrefs(cur.url).note);
-  const [redo, setRedo] = useState(false), [busy, setBusy] = useState(false), [status, setStatus] = useState(null);
+  const [open, setOpen] = useState(false), [redo, setRedo] = useState(false), [busy, setBusy] = useState(false), [status, setStatus] = useState(null);
   useEffect(() => { const p = initialPrefs(cur.url); setForm(p.form); setNote(p.note); setRedo(false); setStatus(null); }, [cur.url]);
 
   const update = (key, value) => {
@@ -110,6 +110,14 @@ export function DownloadPanel() {
           <small class="dl__hint">{missingPlan ? `${planText(missingPlan)}. ` : ''}Réglages ci-dessous.</small>
         </div>
       )}
+      <div class="dl__prefs">
+        <div class="dl__prefs-line">
+          <b>{FORMAT_TEXT[form.format]} · {LECTURE_OPTIONS.find(o => o.value === form.lecture)?.title || form.lecture}</b>
+          <button type="button" class="dl__link" aria-expanded={String(open)} onClick={() => setOpen(o => !o)}>{open ? 'Fermer' : 'Modifier'}</button>
+        </div>
+        <small>{GROUPING_OPTIONS.find(o => o.value === form.grouping)?.label}{form.grouping === Grouping.BATCHES ? ` · ${form.size} chapitres par livre` : ''}</small>
+      </div>
+      {open && <div class="dl__settings">
       <Fieldset legend="Sens de lecture" hint="Webtoon : défilement vertical · Manga : pages, de droite à gauche">
         <Segmented name="lecture" value={form.lecture} onChange={v => update('lecture', v)} options={LECTURE_OPTIONS} />
       </Fieldset>
@@ -125,6 +133,7 @@ export function DownloadPanel() {
           </div>
         )}
       </Fieldset>
+      </div>}
       {redoVisible && <Checkbox label="Refaire les chapitres déjà téléchargés depuis l’autre source" checked={redo} onChange={e => setRedo(e.currentTarget.checked)} />}
       <div class="dl__summary" aria-live="polite">
         <strong>Résumé</strong>
