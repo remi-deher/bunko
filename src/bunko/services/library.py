@@ -3,6 +3,7 @@
 import shutil
 import stat
 import zipfile
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,14 @@ from bunko.sources import canon, canon_with_slug, source_name, source_of
 __all__ = ['canon', 'canon_with_slug', 'source_name', 'source_of']
 
 BOOK_SUFFIXES = ('.cbz', '.pdf')
+
+# Branchements des autres services sur le retrait d'une série (comme `refresh.after_save`) : la bibliothèque ne connaît pas
+# leur état interne.
+# - `removal_checks` : appelés avec l'adresse avant tout retrait ; lèvent ConflictError pour le refuser.
+# - `series_removing` : appelés avec (adresse, fichiers supprimés ?) une fois la série retirée de la base, avant ses
+#   fichiers ; ils oublient ce qu'ils gardaient pour elle.
+removal_checks: list[Callable[[str], None]] = []
+series_removing: list[Callable[[str, bool], None]] = []
 
 
 def _row_root(d: dict[str, Any]) -> Path | None:
@@ -372,13 +381,9 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
 
 def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
     """Retire une série de la base (et ses fichiers si `delete_files=True`), hors tâche ou actualisation en cours."""
-    from bunko.services import follow as follow_service
-    from bunko.services import reader as reader_service
-    from bunko.services import refresh as refresh_service
-
     url, slug = canon_with_slug(raw_url)
-    if refresh_service.is_refreshing(url):
-        raise ConflictError('Une actualisation est en cours pour cette série ; annulez-la d’abord.')
+    for check in removal_checks:
+        check(url)
     with connect() as c:
         row = db.get_series_with_library(c, url)
         if not row:
@@ -399,14 +404,12 @@ def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
         root = _row_root(row_dict)
         db.delete_series_records(c, url, slug)
         remove_cover = covers_service.is_local(cover_val) and not db.is_cover_referenced(c, cover_val)
-    follow_service.NOTES.pop(url, None)
-    with refresh_service.rlock:
-        refresh_service.FAILS.pop(url, None)
+    for hook in series_removing:
+        hook(url, delete_files)
     if remove_cover:
         remove_cached_cover(cover_val)
     if delete_files:
         paths = series_paths(url, root)
-        reader_service.close_zip_pool()
         for folder in paths.folders:
             if folder.is_dir() and not folder.is_symlink():
                 shutil.rmtree(folder, ignore_errors=True)

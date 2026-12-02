@@ -33,6 +33,7 @@ from bunko.errors import (
 )
 from bunko.image_fetch import fetch_image
 from bunko.media import IMG_EXT, image_extension
+from bunko.services import library as library_service
 from bunko.services.libraries import series_paths
 from bunko.services.library import book_formats, canon, source_of
 from bunko.sources.contracts import CapturePreviewSource
@@ -321,3 +322,12 @@ def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     if not ext:
         raise SourceUnavailableError("La source n'a pas renvoyé une image.")
     return data, ext
+
+
+def _release_files(_url: str, delete_files: bool) -> None:
+    """Ferme les CBZ ouverts avant la suppression des fichiers d'une série."""
+    if delete_files:
+        close_zip_pool()
+
+
+library_service.series_removing.append(_release_files)

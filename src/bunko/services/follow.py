@@ -20,6 +20,7 @@ from bunko.db import connect
 from bunko.errors import ConflictError, CooldownError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.services import jobs as jobs_service
+from bunko.services import library as library_service
 from bunko.services import refresh as refresh_service
 from bunko.services import settings as settings_service
 from bunko.services.library import canon
@@ -183,6 +184,11 @@ class Scheduler:
             self.stopping.wait(self.poll)
         return None
 
+    def forget(self, url: str) -> None:
+        """Oublie les échecs, délais et alertes d'une série (qui n'est plus suivie ou plus enregistrée)."""
+        for table in (self.failures, self.retry_at, self.abandoned, self.alerts):
+            table.pop(url, None)
+
     def trigger(self) -> int:
         """Demande la vérification de toutes les séries suivies maintenant ; renvoie leur nombre."""
         with connect() as c:
@@ -245,6 +251,14 @@ def auto_download(url: str, added: list[str]) -> None:
 refresh_service.after_save.append(auto_download)
 
 
+def _forget_series(url: str, _delete_files: bool) -> None:
+    NOTES.pop(url, None)
+    scheduler.forget(url)
+
+
+library_service.series_removing.append(_forget_series)
+
+
 def _quiet_text(quiet: tuple[int, int] | None) -> str:
     return f'{quiet[0]}-{quiet[1]}' if quiet else ''
 
@@ -285,8 +299,7 @@ def set_follow(b: FollowIn) -> dict[str, Any]:
         db.set_follow(c, url, b.follow, b.auto_download)
         row = db.get_series(c, url)
     if not b.follow:
-        for table in (scheduler.failures, scheduler.retry_at, scheduler.abandoned, scheduler.alerts):
-            table.pop(url, None)
+        scheduler.forget(url)
     bus.publish(EventType.LIBRARY_UPDATED, {'reason': 'series', 'url': url})
     return {'url': url, 'follow': bool(row['follow']), 'auto_download': bool(row['auto_download'])}
 

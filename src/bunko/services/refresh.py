@@ -15,6 +15,7 @@ from bunko.errors import ConflictError, CooldownError, NotFoundError
 from bunko.events import bus
 from bunko.processes import run_json_worker, stop_proc
 from bunko.services import libraries
+from bunko.services import library as library_service
 from bunko.services import lookup as lookup_service
 from bunko.services.library import canon, is_registered, save_series
 
@@ -209,26 +210,36 @@ def refresh_state(rid: int) -> dict[str, Any]:
 
 
 def cancel_refresh(rid: int) -> dict[str, Any]:
-    cancelled_now = False
     with rlock:
         st = _get(rid)
-        proc = None
-        worker = None
-        if st['status'] == RefreshStatus.RUNNING:
-            st['cancelled'] = True
-            st['status'] = RefreshStatus.CANCELLED
-            st['ended'] = time.time()
-            proc = st['proc']
-            worker = st.get('worker')
-            cancelled_now = True
+        stoppers = _mark_cancelled(st)
         view = refresh_view(st)
+    _stop(stoppers)
+    if stoppers is not None:
+        bus.publish(EventType.REFRESH_UPDATED, view)
+    return view
+
+
+def _mark_cancelled(st: dict[str, Any]) -> tuple[Any, Any] | None:
+    """Marque une actualisation en cours comme annulée (sous `rlock`) ; renvoie (processus, worker) à arrêter, ou None si
+    elle était déjà terminée."""
+    if st['status'] != RefreshStatus.RUNNING:
+        return None
+    st['cancelled'] = True
+    st['status'] = RefreshStatus.CANCELLED
+    st['ended'] = time.time()
+    return st['proc'], st.get('worker')
+
+
+def _stop(stoppers: tuple[Any, Any] | None) -> None:
+    """Arrête, hors du verrou, ce que `_mark_cancelled` a renvoyé."""
+    if stoppers is None:
+        return
+    proc, worker = stoppers
     if worker is not None:
         worker.cancel()
     if proc:
         stop_proc(proc)
-    if cancelled_now:
-        bus.publish(EventType.REFRESH_UPDATED, view)
-    return view
 
 
 def is_refreshing(url: str) -> bool:
@@ -240,18 +251,20 @@ def is_refreshing(url: str) -> bool:
 def stop_all() -> None:
     """Arrête toute actualisation en cours lors de l'extinction du serveur."""
     with rlock:
-        procs = []
-        workers = []
-        for st in REFRESH.values():
-            if st['status'] == RefreshStatus.RUNNING:
-                st['cancelled'] = True
-                st['status'] = RefreshStatus.CANCELLED
-                st['ended'] = time.time()
-                if st['proc']:
-                    procs.append(st['proc'])
-                if st.get('worker') is not None:
-                    workers.append(st['worker'])
-    for worker in workers:
-        worker.cancel()
-    for proc in procs:
-        stop_proc(proc)
+        stoppers = [_mark_cancelled(st) for st in REFRESH.values()]
+    for s in stoppers:
+        _stop(s)
+
+
+def _refuse_if_refreshing(url: str) -> None:
+    if is_refreshing(url):
+        raise ConflictError('Une actualisation est en cours pour cette série ; annulez-la d’abord.')
+
+
+def _forget(url: str, _delete_files: bool) -> None:
+    with rlock:
+        FAILS.pop(url, None)
+
+
+library_service.removal_checks.append(_refuse_if_refreshing)
+library_service.series_removing.append(_forget)
