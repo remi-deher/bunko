@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, Grid, Panel, SearchField, Segmented } from '../../components/ui/index.js';
+import { applyFilter, filterCounts } from '../../lib/logic.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
 import { plural } from '../../lib/util.js';
 import { pending, sources } from '../../state/app.js';
@@ -89,14 +90,14 @@ function Results({ s }) {
   useEffect(() => setFilter('all'), [s.q]);
   const ids = sources.value.map(x => x.id), done = ids.every(id => s.state[id]);
   const failed = sources.value.filter(src => s.state[src.id] === 'ko');
-  const groups = sortedGroups(s), shown = groups.filter(RESULT_FILTERS.find(f => f[0] === filter)[2]);
+  const groups = sortedGroups(s), shown = applyFilter(RESULT_FILTERS, filter, groups);
   const multi = groups.filter(g => g.sources.length > 1).length;
   const summary = (done ? '' : 'Recherche en cours… ') + plural(groups.length, 'série', 'séries')
     + (multi ? ` · ${multi} sur plusieurs sources` : '') + (failed.length ? ` ; ${plural(failed.length, 'source n’a', 'sources n’ont')} pas répondu` : '') + '.';
   return (
     <Section id="results-title" title={done ? `${plural(groups.length, 'série', 'séries')} pour « ${s.q} »` : `Recherche de « ${s.q} »…`}
       actions={<FilterChips label="Filtrer les résultats" value={filter} onChange={setFilter}
-        options={RESULT_FILTERS.map(([key, label, fn]) => ({ key, label, count: groups.filter(fn).length }))} />}>
+        options={filterCounts(RESULT_FILTERS, groups)} />}>
       <p class="sr-only" role="status">{summary}</p>
       <div class="results" aria-busy={String(!done)}>
         {failed.map(src => (

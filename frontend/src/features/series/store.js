@@ -4,7 +4,8 @@ import { emit, on } from '../../lib/bus.js';
 import { ChapterState, EventType, RefreshStatus } from '../../lib/contracts.js';
 import { S, markSeen, progressOf, readSet } from '../../lib/store.js';
 import { sseConnected } from '../../lib/sse.js';
-import { num, plural } from '../../lib/util.js';
+import { newChaptersText } from '../../lib/logic.js';
+import { num } from '../../lib/util.js';
 import { invalidateLibrary, newSeriesLibrary, pageTitle, pending, sourceByName } from '../../state/app.js';
 
 /* ---------- Fiche affichée (une seule à la fois) ---------- */
@@ -197,7 +198,7 @@ on('groups:changed', () => {
 on(EventType.SERIES_NEW_CHAPTERS, d => {
   invalidateLibrary();
   reloadCurrent();
-  const n = d.chapters.length, text = `${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ')})`;
+  const text = newChaptersText(d);
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
     try { new Notification('Nouveaux chapitres', { body: text }); } catch { /* notification refusée */ }
   }

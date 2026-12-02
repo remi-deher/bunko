@@ -4,7 +4,7 @@ import { api, post, put } from '../../lib/api.js';
 import { useBus } from '../../lib/useBus.js';
 import { EventType, LIMITS } from '../../lib/contracts.js';
 import { withinLimits } from '../../lib/labels.js';
-import { followSummary, quietValue, splitQuiet } from '../../lib/logic.js';
+import { followSummary, newChaptersText, quietValue, splitQuiet } from '../../lib/logic.js';
 import { plural } from '../../lib/util.js';
 import './FollowPanel.css';
 
@@ -34,10 +34,7 @@ export function FollowPanel() {
   }, []);
   useBus({
     [EventType.FOLLOW_NOTE]: d => { setMsg(`${d.title} : ${d.message}`); load(); },
-    [EventType.SERIES_NEW_CHAPTERS]: d => {
-      const n = d.chapters.length;
-      setMsg(`${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ')})`);
-    },
+    [EventType.SERIES_NEW_CHAPTERS]: d => setMsg(newChaptersText(d)),
   });
 
   async function save(patch) {

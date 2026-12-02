@@ -236,3 +236,15 @@ test('matchesNumber filtre sur le numéro affiché, jamais sur la clé interne d
   assert.equal(matchesNumber('12.5', '12'), true);
   assert.equal(matchesNumber('7', ''), true);
 });
+
+test('filtres à pastilles, nouveaux chapitres et tâches ajoutées', async () => {
+  const { applyFilter, filterCounts, jobsAddedText, newChaptersText } = await import('../../frontend/src/lib/logic.js');
+  const filters = [{ key: 'all', label: 'Toutes', test: () => true }, { key: 'even', label: 'Paires', test: n => n % 2 === 0 }];
+  assert.deepEqual(filterCounts(filters, [1, 2, 3, 4]), [{ key: 'all', label: 'Toutes', count: 4 }, { key: 'even', label: 'Paires', count: 2 }]);
+  assert.deepEqual(applyFilter(filters, 'even', [1, 2, 3, 4]), [2, 4]);
+  assert.deepEqual(applyFilter(filters, 'inconnu', [1, 2]), [1, 2]);  // clé inconnue : premier filtre
+  assert.equal(newChaptersText({ title: 'Ma série', chapters: ['12', '13'] }), 'Ma série : 2 nouveaux chapitres (12, 13)');
+  assert.equal(newChaptersText({ title: 'S', chapters: ['1', '2', '3', '4'] }), 'S : 4 nouveaux chapitres (1, 2, 3…)');
+  assert.equal(jobsAddedText([5]), 'Tâche n°5 ajoutée.');
+  assert.equal(jobsAddedText([5, 6], 2), '2 tâches ajoutées (n°5, n°6). 2 chapitres ignorés.');
+});

@@ -4,7 +4,8 @@ import { Alert, Button, EmptyState, StatusText, ask } from '../../components/ui/
 import { post, withQuery } from '../../lib/api.js';
 import { BookKind, Format, Grouping, JOB_DEFAULTS, ReadKind } from '../../lib/contracts.js';
 import { chapterName, describe, rebuildJobs, singlePageBooks } from '../../lib/logic.js';
-import { S } from '../../lib/store.js';
+import { prefsFor } from '../../lib/store.js';
+import { JobsAdded } from '../jobs/JobsAdded.jsx';
 import { fmtDate, fmtSize, num, plural } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
 import { current, notifyJobsChanged, reloadCurrent } from './store.js';
@@ -27,11 +28,11 @@ async function recreate(books, cur, setStatus) {
   try {
     const ids = [];
     for (const j of jobs) {
-      const prefs = S.prefs[j.url] || S.prefs['*'] || {};
+      const prefs = prefsFor(j.url) || {};
       const res = await post('/api/jobs', { url: j.url, chapters: j.chapters, format: j.format, lecture: prefs.lecture || JOB_DEFAULTS.lecture, grouping: Grouping.CHAPTER, replace: true });
       ids.push(res.id);
     }
-    setStatus(<>{plural(ids.length, 'Tâche ajoutée', 'Tâches ajoutées')} (n°{ids.join(', n°')}). <a href="#/telechargements">Suivre dans Téléchargements</a></>);
+    setStatus(<JobsAdded ids={ids} />);
     notifyJobsChanged(); reloadCurrent();
   } catch (err) { setStatus(err.message); }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, Rail, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
+import { applyFilter, filterCounts } from '../../lib/logic.js';
 import { useBus } from '../../lib/useBus.js';
 import { EventType } from '../../lib/contracts.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
@@ -93,13 +94,13 @@ export function LibraryPage() {
   const all = useMemo(() => libEntries(rows, lib), [rows, lib, rev]), total = all.length;
   const view = VIEWS.some(v => v.value === setting('view')) ? setting('view') : VIEWS[0].value;
   const sort = SORTS.find(s => s.value === setting('sort')) || SORTS[0];
-  const q = norm(query.trim()), fn = FILTERS.find(f => f[0] === filter)[2];
+  const q = norm(query.trim());
   const items = useMemo(
-    () => all.filter(x => fn(x) && (!q || x.normTitle.includes(q))).sort(sort.cmp),
+    () => applyFilter(FILTERS, filter, all).filter(x => !q || x.normTitle.includes(q)).sort(sort.cmp),
     [all, filter, q, sort.value]
   );
   const filterOptions = useMemo(
-    () => FILTERS.map(([key, label, f]) => ({ key, label, count: all.filter(f).length })),
+    () => filterCounts(FILTERS, all),
     [all]
   );
   const fresh = all.reduce((n, e) => n + e.fresh, 0);

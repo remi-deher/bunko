@@ -168,3 +168,21 @@ export function shouldFlushProgress(pending, url, rec) {
   if (!pending) return false;
   return pending.url !== url || pending.chapter !== rec.chapter || pending.name !== rec.name || pending.kind !== rec.kind;
 }
+
+/* ---------- Textes et filtres partagés ---------- */
+
+// Filtres à pastilles ([{ key, label, test }]) : options avec leur compteur, puis éléments du filtre choisi.
+export const filterCounts = (filters, items) => filters.map(f => ({ key: f.key, label: f.label, count: items.filter(f.test).length }));
+export const applyFilter = (filters, key, items) => items.filter((filters.find(f => f.key === key) || filters[0]).test);
+
+// « Titre : 2 nouveaux chapitres (12, 13) » pour l'événement `series.new_chapters` ; au plus trois numéros cités.
+export function newChaptersText(d) {
+  const n = d.chapters.length, list = n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ');
+  return `${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${list})`;
+}
+
+// « Tâche n°5 ajoutée. » ou « 2 tâches ajoutées (n°5, n°6). », suivi des chapitres ignorés s'il y en a.
+export function jobsAddedText(ids, skipped = 0) {
+  const added = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}).` : `Tâche n°${ids[0]} ajoutée.`;
+  return skipped ? `${added} ${plural(skipped, 'chapitre ignoré', 'chapitres ignorés')}.` : added;
+}

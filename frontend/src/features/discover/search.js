@@ -85,6 +85,6 @@ export function sortedGroups(s) {
     || a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
 }
 export const RESULT_FILTERS = [
-  ['all', 'Toutes', () => true], ['multi', 'Plusieurs sources', g => g.sources.length > 1],
-  ['new', 'Pas encore ajoutées', g => !g.inLib.some(Boolean)], ['lib', 'Déjà en bibliothèque', g => g.inLib.some(Boolean)],
+  { key: 'all', label: 'Toutes', test: () => true }, { key: 'multi', label: 'Plusieurs sources', test: g => g.sources.length > 1 },
+  { key: 'new', label: 'Pas encore ajoutées', test: g => !g.inLib.some(Boolean) }, { key: 'lib', label: 'Déjà en bibliothèque', test: g => g.inLib.some(Boolean) },
 ];

@@ -4,7 +4,8 @@ import { post } from '../../lib/api.js';
 import { ChapterState, Grouping, JOB_DEFAULTS, LIMITS } from '../../lib/contracts.js';
 import { FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, LECTURE_OPTIONS, isToCheck, validBatchSize as validSize } from '../../lib/labels.js';
 import { describe, planText, unitNoun } from '../../lib/logic.js';
-import { S, savePrefs } from '../../lib/store.js';
+import { S, prefsFor, savePrefs } from '../../lib/store.js';
+import { JobsAdded } from '../jobs/JobsAdded.jsx';
 import { plural } from '../../lib/util.js';
 import { current, notifyJobsChanged, refetch, reloadCurrent, selected, stateOf } from './store.js';
 import { useGroupPlan } from './useGroupPlan.js';
@@ -13,7 +14,7 @@ const DEFAULTS = JOB_DEFAULTS, BATCH = LIMITS.batchSize;
 
 // Réglages par série, avec repli sur le dernier choix.
 function initialPrefs(url) {
-  const p = S.prefs[url] || S.prefs['*'];
+  const p = prefsFor(url);
   return {
     form: p ? { lecture: p.lecture || DEFAULTS.lecture, format: p.format || DEFAULTS.format, grouping: p.grouping || DEFAULTS.grouping, size: validSize(p.size) ? String(p.size) : String(DEFAULTS.size) } : { ...DEFAULTS, size: String(DEFAULTS.size) },
     note: p ? (S.prefs[url] ? 'Réglages repris de votre dernier téléchargement de cette série.' : 'Réglages repris de votre dernier choix.') : '',
@@ -94,10 +95,8 @@ export function DownloadPanel() {
       const body = cur.group
         ? { ...base, group: cur.id, prefer: cur.preferred, redo: redoList }
         : { ...base, url: cur.url };
-      const r = await post('/api/jobs', body), ids = r.ids || [r.id];
-      let msg = ids.length > 1 ? `${ids.length} tâches ajoutées (n°${ids.join(', n°')}). ` : `Tâche n°${r.id} ajoutée. `;
-      if (r.skipped && r.skipped.length) msg += `${plural(r.skipped.length, 'chapitre ignoré', 'chapitres ignorés')}. `;
-      setStatus(<>{msg}<a href="#/telechargements">Suivre dans Téléchargements</a></>);
+      const r = await post('/api/jobs', body);
+      setStatus(<JobsAdded ids={r.ids || [r.id]} skipped={r.skipped?.length || 0} />);
       notifyJobsChanged(); reloadCurrent();
     } catch (err) { setStatus(err.message); } finally { setBusy(false); }
   }

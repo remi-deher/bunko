@@ -92,6 +92,15 @@ export function recordProgress(url, rec) {
   if (!progTimer) progTimer = setTimeout(flushProgress, 800);
 }
 
+// Réglages de téléchargement d'une série, à défaut ceux du dernier choix, sinon null.
+export const prefsFor = url => S.prefs[url] || S.prefs['*'] || null;
+
+// Oublie la progression, les chapitres lus, les nouveautés vues et les réglages d'une série retirée.
+export function forgetSeries(url) {
+  for (const table of [S.progress, S.read, S.seen, S.prefs]) delete table[url];
+  touch();
+}
+
 export function savePrefs(url, prefs) {
   S.prefs[url] = prefs; S.prefs['*'] = prefs;
   prefsQueue[url] = prefs;

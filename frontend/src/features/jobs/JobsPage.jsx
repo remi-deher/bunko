@@ -5,13 +5,14 @@ import { Alert, Button, EmptyState, FilterChips, Stack, StatGrid } from '../../c
 import { ensureLibrary } from '../../state/app.js';
 import { JobStatus } from '../../lib/contracts.js';
 import { isActiveJob, isStoppedJob } from '../../lib/labels.js';
+import { applyFilter, filterCounts } from '../../lib/logic.js';
 import { dayLabel } from './format.js';
 import { JobCard, RunCard } from './JobCards.jsx';
 import { askNotifications, jobs, jobsError, notifPermission, refreshJobs } from './jobs.js';
 
 const HISTORY_FILTERS = [
-  ['all', 'Toutes', () => true], ['done', 'Terminées', r => r.status === JobStatus.DONE],
-  ['err', 'Erreurs', r => r.status === JobStatus.ERROR], ['stop', 'Annulées', isStoppedJob],
+  { key: 'all', label: 'Toutes', test: () => true }, { key: 'done', label: 'Terminées', test: r => r.status === JobStatus.DONE },
+  { key: 'err', label: 'Erreurs', test: r => r.status === JobStatus.ERROR }, { key: 'stop', label: 'Annulées', test: isStoppedJob },
 ];
 
 function NotificationsControl() {
@@ -25,7 +26,7 @@ function NotificationsControl() {
 // Historique regroupé par jour (mémoïsé pour ne pas redessiner pendant les rafales `job.progress`).
 const History = memo(function History({ rows }) {
   const [filter, setFilter] = useState('all');
-  const shown = useMemo(() => rows.filter(HISTORY_FILTERS.find(h => h[0] === filter)[2]), [rows, filter]);
+  const shown = useMemo(() => applyFilter(HISTORY_FILTERS, filter, rows), [rows, filter]);
   const days = useMemo(() => {
     const out = [];
     for (const r of shown) {
@@ -38,7 +39,7 @@ const History = memo(function History({ rows }) {
   return (
     <Section id="h-hist" title="Historique"
       actions={<FilterChips label="Filtrer l’historique" value={filter} onChange={setFilter}
-        options={HISTORY_FILTERS.map(([key, label, fn]) => ({ key, label, count: rows.filter(fn).length }))} />}>
+        options={filterCounts(HISTORY_FILTERS, rows)} />}>
       {!shown.length && <EmptyState title="Rien dans ce filtre">Essayez un autre filtre.</EmptyState>}
       {days.map(d => (
         <Stack key={d.label} gap={3}>
