@@ -11,7 +11,7 @@ def wait_for_canvas_group(browser, timeout=20):
         groups = browser.closed_canvas_groups()
         return groups[0] if len(groups) == 1 and groups[0] else None
 
-    return poll_until(single_group, timeout, 'images du lecteur introuvables ou structure ambiguë', interval=1)
+    return poll_until(single_group, timeout, 'images du lecteur introuvables ou structure ambiguë', interval=0.25)
 
 
 def save_canvas_pages(browser, folder, nodes, viewport_height=2400, progress=None):

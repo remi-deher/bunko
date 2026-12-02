@@ -498,16 +498,20 @@ class BrowserSession:
             part = min(step, height - top)
             result, error = self.driver.run_cdp_command(
                 self.cdp.runtime.call_function_on(
-                    'function(top){scrollBy(0,this.getBoundingClientRect().top+top-100);'
+                    # Attend que le navigateur ait peint la nouvelle position (deux images) plutôt qu'une pause fixe ;
+                    # le délai de 300 ms borne l'attente si l'onglet ne reçoit plus d'images.
+                    'async function(top){scrollBy(0,this.getBoundingClientRect().top+top-100);'
+                    'await Promise.race([new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))),'
+                    'new Promise(done=>setTimeout(done,300))]);'
                     'let r=this.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY+top}}',
                     object_id=obj.object_id,
                     arguments=[call_argument(value=top)],
                     return_by_value=True,
+                    await_promise=True,
                 )
             )
             if error or not result.value:
                 raise RuntimeError('Impossible de défiler jusqu’à la tranche à capturer')
-            time.sleep(0.3)
             clip = self.cdp.page.Viewport(x=result.value['x'], y=result.value['y'], width=width, height=part, scale=1)
             raw = base64.b64decode(
                 self.driver.run_cdp_command(
