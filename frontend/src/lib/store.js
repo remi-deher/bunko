@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { api, post, quiet, sendOnLeave } from './api.js';
+import { deferredQueue } from './deferred.js';
 import { shouldFlushProgress } from './logic.js';
 
 /* ---------- État persistant (stocké dans la base de données) ---------- */
@@ -38,33 +39,16 @@ async function migrateLocalStorage() {
 export const setting = (key, fallback) => S.settings[key] ?? fallback;
 export const setSetting = (key, value) => { S.settings[key] = value; touch(); quiet(post('/api/state/settings', { key, value })); };
 
-const postKeepalive = sendOnLeave;
-
 // Les nouveautés vues, la progression et les préréglages sont envoyés de façon différée et vidés à la fermeture.
-let seenQueue = {}, seenTimer = null, progTimer = null, progPending = null, prefsQueue = {}, prefsTimer = null;
-
-export function flushSeen() {
-  clearTimeout(seenTimer); seenTimer = null;
-  if (!Object.keys(seenQueue).length) return;
-  const items = seenQueue; seenQueue = {};
-  postKeepalive('/api/state/seen', { items });
-}
-function queueSeen(url, n) { S.seen[url] = n; seenQueue[url] = n; if (!seenTimer) seenTimer = setTimeout(flushSeen, 400); }
-
-export function flushProgress() {
-  clearTimeout(progTimer); progTimer = null;
-  if (!progPending) return;
-  const body = progPending; progPending = null;
-  postKeepalive('/api/state/progress', body);
-}
-
-export function flushPrefs() {
-  clearTimeout(prefsTimer); prefsTimer = null;
-  const entries = Object.entries(prefsQueue);
-  if (!entries.length) return;
-  prefsQueue = {};
-  for (const [url, prefs] of entries) postKeepalive('/api/state/prefs', { url, ...prefs });
-}
+const seenQueue = deferredQueue(400, items => sendOnLeave('/api/state/seen', { items }));
+const progressQueue = deferredQueue(800, ({ last }) => sendOnLeave('/api/state/progress', last));  // seule la dernière position compte
+const prefsQueue = deferredQueue(500, items => {
+  for (const [url, prefs] of Object.entries(items)) sendOnLeave('/api/state/prefs', { url, ...prefs });
+});
+export const flushSeen = seenQueue.flush;
+export const flushProgress = progressQueue.flush;
+export const flushPrefs = prefsQueue.flush;
+function queueSeen(url, n) { S.seen[url] = n; seenQueue.add(url, n); }
 
 function flushAll() { flushProgress(); flushSeen(); flushPrefs(); }
 if (typeof addEventListener === 'function') addEventListener('pagehide', flushAll);
@@ -82,14 +66,11 @@ export function seedSeen(rows) {
 
 // Progression de lecture : mémorisée tout de suite, vidée immédiatement si l'on change de chapitre ou de série.
 export function recordProgress(url, rec) {
-  if (shouldFlushProgress(progPending, url, rec)) {
-    flushProgress();
-  }
+  if (shouldFlushProgress(progressQueue.peek('last'), url, rec)) flushProgress();
   S.progress[url] = { ...rec, ts: Date.now() };
   if (rec.chapter) (S.read[url] = S.read[url] || {})[rec.chapter] = 1;
   touch();
-  progPending = { url, ...rec };
-  if (!progTimer) progTimer = setTimeout(flushProgress, 800);
+  progressQueue.add('last', { url, ...rec });
 }
 
 // Réglages de téléchargement d'une série, à défaut ceux du dernier choix, sinon null.
@@ -103,6 +84,5 @@ export function forgetSeries(url) {
 
 export function savePrefs(url, prefs) {
   S.prefs[url] = prefs; S.prefs['*'] = prefs;
-  prefsQueue[url] = prefs;
-  if (!prefsTimer) prefsTimer = setTimeout(flushPrefs, 500);
+  prefsQueue.add(url, prefs);
 }
