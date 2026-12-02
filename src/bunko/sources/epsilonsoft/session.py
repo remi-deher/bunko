@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 from bunko.browser.session import BrowserSession
 from bunko.readers import save_canvas_pages, save_decoded_images, wait_for_canvas_group
+from bunko.sources.base import add_unique
 
 
 class EpsilonSession:
@@ -128,10 +129,7 @@ class EpsilonSession:
                 match = re.search(r'(?:chapitre|chapter)-(\d+(?:[.-]\d+)?)(?=$|[^0-9])', parsed.path, re.I)
                 if not match:
                     raise RuntimeError('numéro de chapitre EpsilonSoft non reconnu')
-                number = Decimal(match.group(1).replace('-', '.'))
-                if number in result and result[number] != link:
-                    raise RuntimeError(f'chapitre {number} ambigu')
-                result[number] = link
+                add_unique(result, Decimal(match.group(1).replace('-', '.')), link, 'le chapitre')
             if not state.get('buttons') or state.get('nextDisabled'):
                 self._chapter_lists[url] = result.copy()
                 return result

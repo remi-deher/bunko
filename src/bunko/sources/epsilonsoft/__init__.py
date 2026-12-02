@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from bunko.http import AccessDenied, FetchError, RemoteNotFound
 from bunko.sources import register
-from bunko.sources.base import Source, safe_cover
+from bunko.sources.base import Source, safe_cover, squash
 from bunko.sources.contracts import empty_meta
 
 BASE = 'https://epsilonsoft.to'
@@ -122,16 +122,11 @@ class EpsilonSoft(Source):
                     if target.scheme != 'https' or target.netloc not in self.hosts:
                         continue
                     parsed = self.parse_url(target)
-                    title = ' '.join(link['title'].split())
+                    title = squash(link['title'])
                     if parsed and title:
                         canonical, _ = parsed
-                        hit = {'url': canonical, 'title': title[:120], 'source': self.name}
-                        cover = safe_cover(link.get('cover'), canonical)
-                        if cover:
-                            hit['cover'] = cover
-                        if str(link.get('chapters') or '').isdigit():
-                            hit['chapters'] = int(link['chapters'])
-                        results.setdefault(canonical, hit)
+                        count = int(link['chapters']) if str(link.get('chapters') or '').isdigit() else None
+                        results.setdefault(canonical, self.hit(canonical, title, link.get('cover'), chapters=count))
                 if results or state.get('empty'):
                     return list(results.values())
             if time.monotonic() >= end:

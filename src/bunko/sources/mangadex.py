@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from bunko import http
 
 from . import register
-from .base import Source, safe_cover
+from .base import Source, safe_cover, squash
 from .contracts import DiscoveryMap, ProgressCallback, SearchHit, SeriesMeta, StopCallback, empty_meta
 
 SITE = 'https://mangadex.org'
@@ -52,7 +52,7 @@ def pick_title(attributes: dict) -> str:
         next(iter(alternatives.values()), None),
     ):
         if candidate:
-            return ' '.join(candidate.split())[:200]
+            return squash(candidate)[:200]
     return ''
 
 
@@ -136,11 +136,7 @@ class MangaDex(Source):
             title = pick_title(manga.get('attributes') or {})
             if not title or not re.fullmatch(UUID, manga.get('id', ''), re.I) or not has_chapters(manga['id'].lower()):
                 continue
-            hit: SearchHit = {'url': f'{SITE}/title/{manga["id"].lower()}', 'title': title[:120], 'source': self.name}
-            cover = safe_cover(cover_url(manga), SITE)
-            if cover:
-                hit['cover'] = cover
-            hits.append(hit)
+            hits.append(self.hit(f'{SITE}/title/{manga["id"].lower()}', title, cover_url(manga), cover_base=SITE))
         return hits
 
     def meta(self, url: str) -> SeriesMeta:

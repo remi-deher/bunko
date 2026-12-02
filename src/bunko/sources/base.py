@@ -5,6 +5,7 @@ uniquement l'identité du site, la reconnaissance d'URL, la recherche et la déc
 ainsi que ses capacités optionnelles (voir `bunko.sources.contracts`).
 """
 
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import ParseResult, urljoin, urlparse
 
@@ -27,6 +28,39 @@ def safe_cover(url: str | None, base: str) -> str | None:
         return None
     resolved = urljoin(base, url.strip())
     return resolved if urlparse(resolved).scheme in ('http', 'https') and len(resolved) < 2000 else None
+
+
+# --- Aides communes aux adaptateurs -------------------------------------------------------------------------------------
+SEARCH_TITLE_MAX = 120
+
+
+def squash(text: str | None) -> str:
+    """Texte sur une ligne, espaces multiples réduits à un seul."""
+    return ' '.join((text or '').split())
+
+
+def has_class(attrs: dict, name: str) -> bool:
+    """Vrai si la balise HTML (attributs de `HTMLParser`) porte la classe CSS `name`."""
+    return name in (attrs.get('class') or '').split()
+
+
+def on_domains(url: str, domains: tuple[str, ...]) -> bool:
+    """Vrai si l'adresse appartient à l'un de ces domaines ou à l'un de leurs sous-domaines."""
+    host = (urlparse(url).hostname or '').lower()
+    return any(host == d or host.endswith('.' + d) for d in domains)
+
+
+def unit_number(whole: str, fraction: str | None = None) -> Decimal:
+    """Numéro de chapitre ou de volume lu en deux parties (« 12 » et « 5 » → 12.5)."""
+    return Decimal(whole + ('.' + fraction if fraction else ''))
+
+
+def add_unique(found: dict[Decimal, str], number: Decimal, url: str, what: str = 'le numéro') -> None:
+    """Range `url` sous `number` ; RuntimeError si ce numéro désigne déjà une autre adresse (variantes ambiguës d'un même
+    chapitre : on refuse plutôt que de mélanger deux chapitres)."""
+    if number in found and found[number] != url:
+        raise RuntimeError(f'plusieurs URL trouvées pour {what} {number}')
+    found[number] = url
 
 
 class Source:
@@ -85,13 +119,26 @@ class Source:
     # --- Images ---
     def serves_image(self, url: str) -> bool:
         """Vrai si l'adresse appartient à un domaine d'images de cette source (ou à l'un de ses sous-domaines)."""
-        host = (urlparse(url).hostname or '').lower()
-        return any(host == d or host.endswith('.' + d) for d in self.image_hosts or self.hosts)
+        return on_domains(url, self.image_hosts or self.hosts)
 
     def image_referer(self, url: str, page: str | None = None) -> str | None:
         """Referer à envoyer pour récupérer une image : la page qui la contient, à défaut l'accueil du site (beaucoup de
         sites refusent une image demandée sans Referer)."""
         return page or (f'https://{self.hosts[0]}/' if self.hosts else None)
+
+    # --- Recherche ---
+    def hit(
+        self, url: str, title: str, cover: str | None = None, cover_base: str | None = None, chapters: int | None = None
+    ) -> SearchHit:
+        """Résultat de recherche de cette source : titre sur une ligne et tronqué, couverture rendue absolue (par rapport à
+        `cover_base`, à défaut `url`) et gardée seulement si elle est valide, nombre de chapitres s'il est connu."""
+        hit: SearchHit = {'url': url, 'title': squash(title)[:SEARCH_TITLE_MAX], 'source': self.name}
+        image = safe_cover(cover, cover_base or url)
+        if image:
+            hit['cover'] = image
+        if chapters is not None:
+            hit['chapters'] = chapters
+        return hit
 
     # --- Dossiers locaux (basés sur la racine configurable `config.library_root()`) ---
     def local_slug(self, slug: str) -> str:

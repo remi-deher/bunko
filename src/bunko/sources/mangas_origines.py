@@ -4,7 +4,6 @@ import html
 import json
 import re
 from collections.abc import Callable
-from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlencode, urljoin, urlparse
@@ -13,7 +12,7 @@ from bunko import http
 from bunko.config import library_root, series_override
 
 from . import register
-from .base import safe_cover
+from .base import add_unique, has_class, squash, unit_number
 from .contracts import DiscoveryMap, SearchHit, VolumeMap
 from .web import HttpSource, PageMeta, lazy_src
 
@@ -54,7 +53,7 @@ class Parser(HTMLParser):
                 self.cover = None
                 self.in_title = False
         elif self.href:
-            if tag == 'span' and 'ori-card-title' in (a.get('class') or '').split():
+            if tag == 'span' and has_class(a, 'ori-card-title'):
                 self.in_title = True
             elif tag == 'img':
                 if a.get('alt') and self.alt is None:
@@ -72,7 +71,7 @@ class Parser(HTMLParser):
         if tag == 'span' and self.in_title:
             self.in_title = False
         if tag == 'a' and self.href:
-            norm = lambda t: ' '.join(t.split())
+            norm = squash
             u = self.href
             full = re.sub(r'^\d(?:[.,]\d)?\s+', '', norm(' '.join(self.text)))
             best = (
@@ -163,12 +162,7 @@ class ChapterParser(HTMLParser):
         ):
             match = re.fullmatch(base + pattern + r'/?', parsed.path, re.I)
             if match:
-                whole, fraction = match.groups()
-                number = Decimal(whole + ('.' + fraction if fraction else ''))
-                # Refuse les variantes numériques ambiguës au lieu de mélanger deux chapitres.
-                if number in target and target[number] != clean:
-                    raise RuntimeError(f'plusieurs URL trouvées pour le numéro {number}')
-                target[number] = clean
+                add_unique(target, unit_number(*match.groups()), clean)
                 return
 
     def result(self):
@@ -214,11 +208,7 @@ class MangasOrigines(HttpSource):
         for u, name in p.links.items():
             if q.casefold() not in name.casefold():
                 continue
-            hit: SearchHit = {'url': u, 'title': name[:120], 'source': self.name}
-            cover = safe_cover(p.covers.get(u), u)
-            if cover:
-                hit['cover'] = cover
-            hits.append(hit)
+            hits.append(self.hit(u, name, p.covers.get(u)))
         return hits
 
     def parse_listing(self, series_url: str, page: str) -> tuple[DiscoveryMap, VolumeMap]:

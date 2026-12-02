@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from bunko import http
 from bunko.cache import TTLCache
 
-from .base import Source, safe_cover
+from .base import Source, has_class, on_domains, safe_cover, squash
 from .contracts import DiscoveryMap, ProgressCallback, SeriesMeta, StopCallback, VolumeMap, empty_meta
 
 HTML_TYPES = ('text/html', 'application/xhtml+xml')
@@ -36,9 +36,7 @@ def lazy_src(attrs: dict) -> str | None:
 
 def on_site(url: str, hosts: tuple[str, ...]) -> bool:
     """Vrai pour une adresse HTTPS d'un de ces domaines ou de leurs sous-domaines."""
-    parsed = urlparse(url)
-    host = (parsed.hostname or '').lower()
-    return parsed.scheme == 'https' and any(host == d or host.endswith('.' + d) for d in hosts)
+    return urlparse(url).scheme == 'https' and on_domains(url, hosts)
 
 
 class PageMeta(HTMLParser):
@@ -62,7 +60,7 @@ class PageMeta(HTMLParser):
                 self.cover = self.cover or a['content']
             elif a.get('property') == 'og:title':
                 self.og_title = self.og_title or a['content']
-        if tag == 'h1' and not self.seen_h1 and (self.h1_class is None or self.h1_class in (a.get('class') or '').split()):
+        if tag == 'h1' and not self.seen_h1 and (self.h1_class is None or has_class(a, self.h1_class)):
             self.in_h1 = True
 
     def handle_data(self, data):
@@ -74,9 +72,9 @@ class PageMeta(HTMLParser):
             self.in_h1, self.seen_h1 = False, True
 
     def title(self) -> str | None:
-        title = ' '.join(''.join(self.parts).split())
+        title = squash(''.join(self.parts))
         if not title and self.og_title_suffix is not None:
-            title = self.og_title_suffix.sub('', ' '.join((self.og_title or '').split()))
+            title = self.og_title_suffix.sub('', squash(self.og_title))
         return title[:200] or None
 
 
