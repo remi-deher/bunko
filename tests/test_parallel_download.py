@@ -38,9 +38,7 @@ class SavePagesParallel(unittest.TestCase):
             time.sleep(0.05 * (5 - page))  # la dernière planche finit la première
             return png()
 
-        images, skipped = save_pages(
-            folder, [1, 2, 3, 4], read, progress=lambda **kw: events.append(kw['image']), workers=4
-        )
+        images, skipped = save_pages(folder, [1, 2, 3, 4], read, progress=lambda **kw: events.append(kw['image']), workers=4)
         self.assertEqual([p.name for p in images], ['001.png', '002.png', '003.png', '004.png'])
         self.assertEqual(events, [1, 2, 3, 4])
         self.assertEqual(skipped, 0)
@@ -122,7 +120,7 @@ class HostPacing(unittest.TestCase):
         [t.join() for t in threads]
         a = sorted(t - t0 for u, t in starts if 'a.example' in u)
         b = [t - t0 for u, t in starts if 'b.example' in u]
-        self.assertTrue(all(y - x >= 0.08 for x, y in zip(a, a[1:])), a)
+        self.assertTrue(all(y - x >= 0.08 for x, y in zip(a, a[1:], strict=False)), a)
         self.assertLess(b[0], 0.05)  # un autre hôte n'attend pas
 
     def test_zero_pause_never_sleeps(self):

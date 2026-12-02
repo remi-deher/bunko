@@ -46,7 +46,9 @@ def save_pages(folder, pages, read_page, *, extensions=IMG_EXT, ignore_error=Fal
     futures = {}
     try:
         if pool is not None:
-            futures = {index: pool.submit(fetch_and_write, prefix, page) for index, prefix, page, available in jobs if not available}
+            futures = {
+                index: pool.submit(fetch_and_write, prefix, page) for index, prefix, page, available in jobs if not available
+            }
         for index, prefix, page, available in jobs:
             if available:
                 print(f'  {prefix}/{total:03d} : déjà présente', flush=True)
