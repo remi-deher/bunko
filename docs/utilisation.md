@@ -4,7 +4,7 @@ Le parcours de l'interface, la recherche et la lecture.
 
 ## Parcours
 
-Découvrir (recherche sur les deux sources, avec l'état de chaque source) → fiche série (couverture, chapitres, filtre, plage « 1-20 », « Nouveaux chapitres », résumé des choix) → Téléchargements (progression, Annuler / Reprendre / Réessayer, détails techniques) → Livres créés (sur la fiche et dans la bibliothèque).
+Découvrir (recherche sur les deux sources, avec l'état de chaque source) → fiche série (couverture, chapitres, filtre, plage « 1-20 », « Nouveaux chapitres », résumé des choix) → Téléchargements (en cours et file d’attente, puis historique regroupé par série — la plus récemment téléchargée d’abord, chaque série se déplie, « Afficher plus » pour la suite ; Annuler / Reprendre / Réessayer, détails techniques) → Livres créés (sur la fiche et dans la bibliothèque).
 
 L'état d'un chapitre n'est « Téléchargé » que si le suivi enregistré le confirme **et** que le fichier existe ; un fichier seul est signalé « À vérifier ». Deux colonnes sont ajoutées automatiquement à SQLite au premier lancement (`series.cover`, `jobs.progress`), sans toucher aux données existantes.
 

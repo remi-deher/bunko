@@ -240,6 +240,22 @@ class JobOut(BaseModel):
     title: str
 
 
+class JobHistorySeriesOut(BaseModel):
+    url: str
+    title: str
+    source: str
+    count: int
+    errors: int
+    last: float
+    last_status: JobStatus
+
+
+class JobHistoryOut(BaseModel):
+    items: list[JobHistorySeriesOut]
+    total: int
+    offset: int
+
+
 class SkippedChapterOut(BaseModel):
     chapter: str
     reason: str
