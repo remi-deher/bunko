@@ -4,18 +4,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, Response
 
 from bunko.contracts import BookOut, ReaderInfoOut, ReadKind
+from bunko.media import mime_type
 from bunko.services import covers, library, reader
 
 router = APIRouter(prefix='/api', tags=['reader'])
-
-MIME = {
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-    '.gif': 'image/gif',
-    '.avif': 'image/avif',
-}
 
 
 @router.get('/books', response_model=list[BookOut])
@@ -34,7 +26,7 @@ def book_download(url: str, name: str, inline: bool = False):
 @router.get('/covers/{name}')
 def cover_file(name: str):
     p = covers.resolve_cover_file(name)
-    return FileResponse(p, media_type=MIME[p.suffix.lower()], headers={'Cache-Control': 'private, max-age=86400'})
+    return FileResponse(p, media_type=mime_type(p.suffix), headers={'Cache-Control': 'private, max-age=86400'})
 
 
 @router.get('/cover/{key}')
@@ -66,7 +58,7 @@ def reader_page(url: str, kind: str, name: str, i: int, request: Request):
         if _etag_matches(request.headers.get('if-none-match'), etag):
             return Response(status_code=304, headers=headers)
         data, ext = reader.read_book_page_bytes(path, mtime_ns, size, entry_name)
-        return Response(data, media_type=MIME.get(ext, 'application/octet-stream'), headers=headers)
+        return Response(data, media_type=mime_type(ext), headers=headers)
     if parsed_kind == ReadKind.IMAGES:
         path = reader.image_page(u, name, i)
         st = path.stat()
@@ -74,6 +66,6 @@ def reader_page(url: str, kind: str, name: str, i: int, request: Request):
         headers = {'Cache-Control': 'private, max-age=86400', 'ETag': etag}
         if _etag_matches(request.headers.get('if-none-match'), etag):
             return Response(status_code=304, headers=headers)
-        return FileResponse(path, media_type=MIME[path.suffix.lower()], headers=headers)
+        return FileResponse(path, media_type=mime_type(path.suffix), headers=headers)
     data, ext = reader.preview_page(u, name, i)
-    return Response(data, media_type=MIME[ext], headers={'Cache-Control': 'private, max-age=600'})
+    return Response(data, media_type=mime_type(ext), headers={'Cache-Control': 'private, max-age=600'})

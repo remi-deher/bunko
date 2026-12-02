@@ -22,7 +22,6 @@ from bunko.cache import TTLCache
 from bunko.config import DATA
 from bunko.contracts import NUM_RE, ReadKind
 from bunko.db import connect
-from bunko.download.images import IMG_EXT, image_extension
 from bunko.download.selection import chapter_label
 from bunko.errors import (
     CorruptedDataError,
@@ -33,6 +32,7 @@ from bunko.errors import (
     UnsupportedCapabilityError,
 )
 from bunko.image_fetch import fetch_image
+from bunko.media import IMG_EXT, image_extension
 from bunko.services.libraries import series_paths
 from bunko.services.library import book_formats, canon, source_of
 from bunko.sources.contracts import CapturePreviewSource

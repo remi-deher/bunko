@@ -6,22 +6,6 @@ from pathlib import Path
 
 from PIL import Image
 
-IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif')
-
-
-def image_extension(data):
-    if data.startswith(b'\xff\xd8\xff'):
-        return '.jpg'
-    if data.startswith(b'\x89PNG\r\n\x1a\n'):
-        return '.png'
-    if data.startswith((b'GIF87a', b'GIF89a')):
-        return '.gif'
-    if data.startswith(b'RIFF') and data[8:12] == b'WEBP':
-        return '.webp'
-    if len(data) >= 12 and data[4:8] == b'ftyp' and data[8:12] in (b'avif', b'avis'):
-        return '.avif'
-    return None
-
 
 def atomic_target(destination, writer):
     destination.parent.mkdir(parents=True, exist_ok=True)

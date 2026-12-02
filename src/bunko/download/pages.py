@@ -5,9 +5,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from bunko.download.images import IMG_EXT, atomic_target, image_extension, valid_image
+from bunko.download.images import atomic_target, valid_image
 from bunko.download.progress import noop
 from bunko.http import AccessDenied, caused_by
+from bunko.media import IMG_EXT, image_extension
 
 
 def save_pages(folder, pages, read_page, *, extensions=IMG_EXT, ignore_error=False, progress=None):

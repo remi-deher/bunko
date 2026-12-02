@@ -12,12 +12,12 @@ from urllib.parse import urlparse
 
 from bunko import http
 from bunko.cache import TTLCache
+from bunko.media import is_image_name
 
 from .base import Source, has_class, on_domains, safe_cover, squash
 from .contracts import DiscoveryMap, ProgressCallback, SeriesMeta, StopCallback, VolumeMap, empty_meta
 
 HTML_TYPES = ('text/html', 'application/xhtml+xml')
-IMAGE_EXT = re.compile(r'\.(?:jpe?g|png|webp|gif|avif)$', re.I)
 
 
 def fetch_page(url: str, pause: float = 0) -> bytes:
@@ -140,5 +140,5 @@ class HttpSource(Source):
             parsed.scheme == 'https'
             and self.serves_image(url)
             and parsed.path.startswith(self.image_path_prefix)
-            and bool(IMAGE_EXT.search(parsed.path))
+            and is_image_name(parsed.path)
         )

@@ -20,10 +20,10 @@ from bunko.contracts import (
     JobStatus,
 )
 from bunko.db import connect
-from bunko.download.images import IMG_EXT
 from bunko.download.selection import chapter_label
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
+from bunko.media import IMG_EXT
 from bunko.naming import clean_title, legacy_slug_title, num, slug_title, volume_key
 from bunko.services import covers as covers_service
 from bunko.services import libraries
@@ -257,10 +257,7 @@ def series_row(row, tracked_data=None, with_books: bool = False, root: Path | No
     effective_root = root if root is not None else row_root
     d['source'] = source_name(d['url'])
     d['urls'] = d.pop('chapter_urls', None) or {}
-    cover = d.get('cover') or ''
-    d['cover'] = (
-        ('/api/covers/' + cover[6:]) if cover.startswith('local:') else (covers_service.proxy_url(cover) if cover else None)
-    )
+    d['cover'] = covers_service.public_url(d.get('cover'))
     books = list_books(d['url'], tracked_data, root=effective_root)
     d['book_count'] = len(books)
     d['book_size'] = sum(x['size'] for x in books)
@@ -402,7 +399,7 @@ def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
         row_dict = dict(row)
         root = _row_root(row_dict)
         db.delete_series_records(c, url, slug)
-        remove_cover = bool(cover_val and cover_val.startswith('local:') and not db.is_cover_referenced(c, cover_val))
+        remove_cover = covers_service.is_local(cover_val) and not db.is_cover_referenced(c, cover_val)
     follow_service.NOTES.pop(url, None)
     with refresh_service.rlock:
         refresh_service.FAILS.pop(url, None)
