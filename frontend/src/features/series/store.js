@@ -96,12 +96,21 @@ function reset() {
   current.value = null; selected.value = new Set(); freshList.value = [];
 }
 
-export async function openSeries(url) {
+// Début d'ouverture d'une fiche : null si `target` est déjà affichée (seul le titre de l'onglet est remis), sinon le jeton
+// qui identifie cette ouverture (une ouverture plus récente l'invalide) et le signal qui annule sa requête.
+function beginOpening(target) {
   const cur = current.value;
-  if (cur && !cur.group && cur.url === url && loadState.value.kind === 'ready') { pageTitle.value = `${cur.title} — Bunko`; return; }
-  const token = ++loadToken, signal = nextDetailSignal();
+  if (cur && sameSeries(target, cur) && loadState.value.kind === 'ready') { pageTitle.value = `${cur.title} — Bunko`; return null; }
+  const opening = { token: ++loadToken, signal: nextDetailSignal() };
   reset();
   loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
+  return opening;
+}
+
+export async function openSeries(url) {
+  const opening = beginOpening({ url });
+  if (!opening) return;
+  const { token, signal } = opening;
   try {
     let data;
     try { data = await api(detailPath({ url }), { signal }); }
@@ -118,11 +127,9 @@ export async function openSeries(url) {
 }
 
 export async function openGroup(id) {
-  const cur = current.value;
-  if (cur && cur.group && cur.id === id && loadState.value.kind === 'ready') { pageTitle.value = `${cur.title} — Bunko`; return; }
-  const token = ++loadToken, signal = nextDetailSignal();
-  reset();
-  loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
+  const opening = beginOpening({ group: true, id });
+  if (!opening) return;
+  const { token, signal } = opening;
   try {
     const data = await api(detailPath({ group: true, id }), { signal });
     if (token === loadToken) showSeries(data);
@@ -172,13 +179,17 @@ export function showSeries(data, keepSelection) {
   loadState.value = { kind: 'ready' };
 }
 
-// Recharge la fiche affichée sans perdre la sélection (fin d’une tâche, nouveaux chapitres, changement de groupe).
+// Relit la fiche `target` et l'affiche si elle l'est toujours, sans perdre la sélection ; renvoie ses données.
+export async function refetch(target) {
+  const d = await api(detailPath(target));
+  if (current.value && sameSeries(current.value, d)) showSeries(d, true);
+  return d;
+}
+
+// Recharge la fiche affichée (fin d’une tâche, nouveaux chapitres, changement de groupe) ; une erreur est ignorée.
 export async function reloadCurrent() {
-  const cur = current.value; if (!cur) return;
-  try {
-    const d = await api(detailPath(cur));
-    if (current.value && sameSeries(current.value, d)) showSeries(d, true);
-  } catch { /* silencieux : sera retenté */ }
+  if (!current.value) return;
+  try { await refetch(current.value); } catch { /* silencieux : sera retenté */ }
 }
 
 on('series:refresh', reloadCurrent);

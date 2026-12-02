@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Checkbox, Input, OptionList, Panel, Segmented, StatusText } from '../../components/ui/index.js';
-import { api, post } from '../../lib/api.js';
+import { post } from '../../lib/api.js';
 import { ChapterState, Grouping, JOB_DEFAULTS, LIMITS } from '../../lib/contracts.js';
 import { FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, LECTURE_OPTIONS, isToCheck, validBatchSize as validSize } from '../../lib/labels.js';
 import { describe, planText, unitNoun } from '../../lib/logic.js';
 import { S, savePrefs } from '../../lib/store.js';
 import { plural } from '../../lib/util.js';
-import { current, detailPath, notifyJobsChanged, reloadCurrent, sameSeries, selected, showSeries, stateOf } from './store.js';
+import { current, notifyJobsChanged, refetch, reloadCurrent, selected, stateOf } from './store.js';
 import { useGroupPlan } from './useGroupPlan.js';
 
 const DEFAULTS = JOB_DEFAULTS, BATCH = LIMITS.batchSize;
@@ -75,8 +75,7 @@ export function DownloadPanel() {
     if (!cur.group || url === cur.preferred) return;
     try {
       await post(`/api/groups/${cur.id}/preferred`, { url });
-      const d = await api(detailPath(cur));
-      if (current.value && sameSeries(current.value, d)) showSeries(d, true);
+      await refetch(cur);
     } catch (err) { setStatus(err.message); }
   }
 

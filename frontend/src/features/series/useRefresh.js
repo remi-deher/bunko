@@ -1,33 +1,27 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { api } from '../../lib/api.js';
+import { useRef, useState } from 'preact/hooks';
 import { RefreshStatus } from '../../lib/contracts.js';
+import { useCountdown } from '../../lib/useCountdown.js';
 import { plural } from '../../lib/util.js';
-import { cancelRefresh, current, detailPath, failText, runRefresh, sameSeries, showSeries } from './store.js';
+import { cancelRefresh, current, failText, refetch, runRefresh } from './store.js';
 
 /**
  * Actualisation de la liste des chapitres depuis les sources (une source après l’autre pour une fiche unifiée).
  * Renvoie { running, status, live, retryIn, cooling, refresh(), cancel() }.
  */
 export function useRefresh() {
-  const [s, setS] = useState({ running: false, status: '', live: '', retryIn: null, cooling: false });
-  const stop = useRef(false), phase = useRef(''), timer = useRef(null);
+  const [s, setS] = useState({ running: false, status: '', live: '' });
+  const [retry, setRetry] = useState(null);  // { seconds } : pause demandée par la source avant de réessayer
+  const retryIn = useCountdown(retry);
+  const stop = useRef(false), phase = useRef('');
   const patch = p => setS(x => ({ ...x, ...p }));
-  useEffect(() => () => clearInterval(timer.current), []);
-
-  // Compte à rebours avant de pouvoir réessayer (la source a demandé une pause).
-  function countdown(seconds) {
-    clearInterval(timer.current);
-    patch({ retryIn: seconds, cooling: seconds > 0 });
-    if (seconds <= 0) return;
-    let left = seconds;
-    timer.current = setInterval(() => { left--; patch({ retryIn: left, cooling: left > 0 }); if (left <= 0) clearInterval(timer.current); }, 1000);
-  }
+  const countdown = seconds => setRetry({ seconds });
 
   async function refresh() {
     const target = current.value; if (!target) return;
     const group = !!target.group, members = group ? target.members : [{ url: target.url, source: target.source }];
     stop.current = false; phase.current = '';
-    patch({ running: true, status: 'Ouverture de la série…', retryIn: null });
+    patch({ running: true, status: 'Ouverture de la série…' });
+    setRetry(null);
     const before = target.chapters.length, problems = []; let retryAfter = 0;
     try {
       for (const m of members) {
@@ -42,8 +36,7 @@ export function useRefresh() {
       }
       if (stop.current) { patch({ status: 'Attente annulée. La liste précédente est conservée.' }); return; }
       if (problems.length < members.length) {  // au moins une liste a été actualisée
-        const d = await api(detailPath(target));
-        if (current.value && sameSeries(current.value, d)) showSeries(d, true);
+        const d = await refetch(target);
         const diff = d.chapters.length - before;
         const ok = diff > 0 ? `${plural(diff, 'nouveau chapitre trouvé', 'nouveaux chapitres trouvés')}.` : 'Liste à jour, aucun nouveau chapitre.';
         patch({ status: problems.length ? `${ok} Actualisation impossible : ${problems.join(' · ')} La liste précédente de cette source est conservée.` : ok });
@@ -56,5 +49,5 @@ export function useRefresh() {
   }
 
   async function cancel() { stop.current = true; patch({ status: 'Annulation…' }); await cancelRefresh(); }
-  return { ...s, refresh, cancel };
+  return { ...s, retryIn, cooling: retryIn > 0, refresh, cancel };
 }
