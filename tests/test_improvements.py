@@ -334,20 +334,23 @@ class SecurityCoversReaderAndDeleteTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'non publique'):
                 http.fetch('http://internal.example/secret', retries=1)
 
+        class FakeHeaders(dict):
+            def get_content_type(self):
+                return 'image/png'
+
         class FakeResp:
-            headers = {'Content-Length': '999999'}
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                pass
+            status = 200
+            reason = 'OK'
+            headers = FakeHeaders({'Content-Length': '999999'})
 
             def read(self, n=-1):
                 return b'x' * 200
 
-            def get_content_type(self):
-                return 'image/png'
+            def _bunko_release(self):
+                pass
+
+            def _bunko_discard(self):
+                pass
 
         with (
             patch.object(
@@ -355,7 +358,7 @@ class SecurityCoversReaderAndDeleteTests(unittest.TestCase):
                 'getaddrinfo',
                 return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))],
             ),
-            patch('bunko.http.build_opener', return_value=type('Op', (), {'open': lambda *a, **k: FakeResp()})()),
+            patch('bunko.http._request', return_value=FakeResp()),
         ):
             with self.assertRaisesRegex(RuntimeError, 'trop volumineuse'):
                 http.fetch('https://example.com/big.png', retries=1, max_bytes=100)

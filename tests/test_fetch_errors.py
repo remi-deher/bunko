@@ -21,16 +21,15 @@ from bunko.download.pages import save_pages
 
 
 def refused(code):
-    class Opener:
-        def open(self, request, timeout=0):
-            raise HTTPError(request.full_url, code, 'refus', Message(), io.BytesIO())
+    def request(url, headers):
+        raise HTTPError(url, code, 'refus', Message(), io.BytesIO())
 
-    return Opener()
+    return request
 
 
 class FetchErrors(unittest.TestCase):
     def fetch_with(self, code):
-        with patch.object(http, 'build_opener', return_value=refused(code)), patch.object(http, '_validate_public_url'):
+        with patch.object(http, '_request', side_effect=refused(code)), patch.object(http, '_validate_public_url'):
             http.fetch('https://site.example/x', retries=1)
 
     def test_status_codes_become_types_and_stay_runtime_errors(self):
