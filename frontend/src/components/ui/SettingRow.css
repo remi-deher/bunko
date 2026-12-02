@@ -1,0 +1,12 @@
+.settings-group { display: grid; gap: var(--space-2); scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }
+.settings-group__title { font-size: var(--text-xl); }
+.settings-group__desc { color: var(--muted); font-size: var(--text-sm); }
+.settings-group__card { margin-top: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; }
+.setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--line); }
+.setting-row:first-child { border-top: 0; }
+.setting-row__text { flex: 1 1 260px; min-width: 0; display: grid; gap: 2px; }
+.setting-row__text b { font-size: var(--text-base); }
+.setting-row__text span { color: var(--muted); font-size: var(--text-sm); }
+.setting-row__control { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.setting-row__extra { flex: 0 0 100%; }
+@media (max-width: 800px) { .setting-row { padding: var(--space-3) var(--space-4); } }

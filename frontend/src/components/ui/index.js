@@ -15,6 +15,7 @@ export { Panel } from './Panel.jsx';
 export { PasswordField } from './PasswordField.jsx';
 export { ProgressBar } from './ProgressBar.jsx';
 export { Rail } from './Rail.jsx';
+export { SettingRow, SettingsGroup } from './SettingRow.jsx';
 export { SearchField } from './SearchField.jsx';
 export { OptionList, Segmented } from './Segmented.jsx';
 export { StatGrid } from './Stat.jsx';

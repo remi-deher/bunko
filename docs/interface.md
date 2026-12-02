@@ -47,6 +47,7 @@ Tous s'importent depuis `src/components/ui/index.js`.
 | `ListToolbar` | Barre d'outils d'une liste, collée en haut : recherche, tri (menu à icône sur mobile), affichage, filtres à compteurs qui défilent sans barre de défilement. |
 | `Menu` | Menu déroulant accessible : actions ou choix exclusifs (`checked`), fermé par Échap ou un clic ailleurs. |
 | `StatusStrip` | Bandeau d'état d'une ligne (tons `ok`, `info`, `warning`) avec actions discrètes : suivi automatique, suggestion de fusion. |
+| `SettingsGroup` / `SettingRow` | Groupe de réglages en carte, et ligne de réglage (titre + explication à gauche, contrôle à droite, contenu déplié dessous) : page Paramètres. |
 | `Stack`, `Cluster`, `Grid` | Primitives de mise en page : pile verticale, ligne avec retour, grille adaptative. |
 
 La mise en page commune est dans `src/components/layout/` : `AppShell` (barre latérale repliable en rail d'icônes, rail permanent sur tablette, onglets en bas sur mobile ; barre haute `Topbar` avec fil d'Ariane, recherche globale, téléchargements en cours et menu du compte ; zone de contenu alignée en haut), `Page` (surtitre, titre, description, actions), `Section`, et `AuthLayout` pour les écrans hors application (connexion, assistant de premier lancement).
