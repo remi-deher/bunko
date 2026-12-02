@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Checkbox, Input, Select, StatusText } from '../../components/ui/index.js';
 import { api, post, put } from '../../lib/api.js';
-import { on } from '../../lib/bus.js';
+import { useBus } from '../../lib/useBus.js';
 import { EventType, LIMITS } from '../../lib/contracts.js';
 import { withinLimits } from '../../lib/labels.js';
 import { followSummary, quietValue, splitQuiet } from '../../lib/logic.js';
@@ -31,15 +31,14 @@ export function FollowPanel() {
   }
   useEffect(() => {
     load();
-    const offs = [
-      on(EventType.FOLLOW_NOTE, d => { setMsg(`${d.title} : ${d.message}`); load(); }),
-      on(EventType.SERIES_NEW_CHAPTERS, d => {
-        const n = d.chapters.length;
-        setMsg(`${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ')})`);
-      }),
-    ];
-    return () => offs.forEach(off => off());
   }, []);
+  useBus({
+    [EventType.FOLLOW_NOTE]: d => { setMsg(`${d.title} : ${d.message}`); load(); },
+    [EventType.SERIES_NEW_CHAPTERS]: d => {
+      const n = d.chapters.length;
+      setMsg(`${d.title} : ${plural(n, 'nouveau chapitre', 'nouveaux chapitres')} (${n > 3 ? d.chapters.slice(0, 3).join(', ') + '…' : d.chapters.join(', ')})`);
+    },
+  });
 
   async function save(patch) {
     try { await put('/api/follow/settings', patch); setMsg(''); }

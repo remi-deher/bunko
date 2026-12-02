@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-import { api, post, withQuery } from '../../lib/api.js';
+import { api, latestRequest, post, withQuery } from '../../lib/api.js';
 import { emit, on } from '../../lib/bus.js';
 import { ChapterState, EventType, RefreshStatus } from '../../lib/contracts.js';
 import { S, markSeen, progressOf, readSet } from '../../lib/store.js';
@@ -14,17 +14,12 @@ export const selected = signal(new Set());   // chapitres cochés
 export const freshList = signal([]);         // chapitres ajoutés depuis la dernière visite
 export const chapterCount = computed(() => current.value ? current.value.chapters.length : 0);
 
-let loadToken = 0, detailCtrl = null, openingRefresh = false;
-
-function nextDetailSignal() {
-  detailCtrl?.abort();
-  detailCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  return detailCtrl?.signal;
-}
+let loadToken = 0, openingRefresh = false;
+const detailRequests = latestRequest();  // lecture de la fiche en cours d'ouverture
 
 export function leaveSeries() {
   loadToken++;
-  detailCtrl?.abort(); detailCtrl = null;
+  detailRequests.cancel();
   if (openingRefresh) { openingRefresh = false; cancelRefresh(); }
 }
 
@@ -101,7 +96,7 @@ function reset() {
 function beginOpening(target) {
   const cur = current.value;
   if (cur && sameSeries(target, cur) && loadState.value.kind === 'ready') { pageTitle.value = `${cur.title} — Bunko`; return null; }
-  const opening = { token: ++loadToken, signal: nextDetailSignal() };
+  const opening = { token: ++loadToken, signal: detailRequests.next() };
   reset();
   loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
   return opening;
@@ -152,7 +147,7 @@ async function fetchChapters(url, token) {
     if (token === loadToken) openingRefresh = false;
   }
   if (token !== loadToken || st.superseded) return null;
-  const signal = nextDetailSignal();
+  const signal = detailRequests.next();
   if (st.status === RefreshStatus.DONE) return api(detailPath({ url }), { signal });
   if (st.status === RefreshStatus.ERROR) loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + failText(st), retryAfter: st.retry_after || 0 };
   return null;

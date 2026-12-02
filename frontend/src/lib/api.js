@@ -51,3 +51,14 @@ export const sendOnLeave = (url, body) => quiet(request(url, { method: 'POST', b
 
 // État de la session ({ auth, authenticated, setup_required, … }) ou null si le serveur ne répond pas.
 export const getSession = () => request('/api/auth/session').then(r => (r.ok ? r.data : null)).catch(() => null);
+
+// Requête « la plus récente seulement » : `next()` annule la précédente et renvoie le signal de la nouvelle ;
+// `isCurrent(signal)` dit si une réponse arrivée est encore attendue ; `cancel()` annule tout.
+export function latestRequest() {
+  let ctrl = null;
+  return {
+    next() { ctrl?.abort(); ctrl = new AbortController(); return ctrl.signal; },
+    isCurrent: signal => ctrl !== null && ctrl.signal === signal,
+    cancel() { ctrl?.abort(); ctrl = null; },
+  };
+}

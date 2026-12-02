@@ -42,9 +42,9 @@ export function runSearch(q) {
 
 function fetchSource(id, name, mySeq, fresh) {
   sourceCtrls.get(id)?.abort();
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  if (ctrl) sourceCtrls.set(id, ctrl);
-  return api(withQuery(`/api/search/${id}`, { q: search.value.q, fresh: fresh || undefined }), { signal: ctrl?.signal })
+  const ctrl = new AbortController();
+  sourceCtrls.set(id, ctrl);
+  return api(withQuery(`/api/search/${id}`, { q: search.value.q, fresh: fresh || undefined }), { signal: ctrl.signal })
     .catch(err => err?.name === 'AbortError' ? null : ({ name, ok: false, count: 0, results: [], error: err.message }))
     .then(d => {
       if (sourceCtrls.get(id) === ctrl) sourceCtrls.delete(id);

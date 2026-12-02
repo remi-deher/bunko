@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Page, Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, FilterChips, MediaCard, ProgressBar, Rail, SearchField, Segmented, Select, StatGrid, StatusText } from '../../components/ui/index.js';
-import { on } from '../../lib/bus.js';
+import { useBus } from '../../lib/useBus.js';
 import { EventType } from '../../lib/contracts.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
@@ -81,16 +81,13 @@ export function LibraryPage() {
     const restoreY = savedView.scrollY;
     if (restoreY > 0) requestAnimationFrame(() => scrollTo(0, restoreY));
     load();
-    const offs = [
-      on(EventType.LIBRARY_UPDATED, () => { invalidateLibrary(); load(); loadLibraries(); }),
-      on(EventType.SERIES_NEW_CHAPTERS, () => { invalidateLibrary(); load(); }),
-      on('groups:changed', load),
-    ];
-    return () => {
-      savedView.scrollY = window.scrollY;
-      offs.forEach(off => off());
-    };
+    return () => { savedView.scrollY = window.scrollY; };
   }, []);
+  useBus({
+    [EventType.LIBRARY_UPDATED]: () => { invalidateLibrary(); load(); loadLibraries(); },
+    [EventType.SERIES_NEW_CHAPTERS]: () => { invalidateLibrary(); load(); },
+    'groups:changed': load,
+  });
 
   const rev = revision.value, rows = libRows.value, lib = activeLibrary.value;
   const all = useMemo(() => libEntries(rows, lib), [rows, lib, rev]), total = all.length;
