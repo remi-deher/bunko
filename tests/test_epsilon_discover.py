@@ -4,6 +4,7 @@ import sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
+from bunko import waiting as W
 from bunko.sources.epsilonsoft import session as E
 
 
@@ -53,7 +54,7 @@ class FakeBrowser:
 
 def make(**kw):
     clock = Clock()
-    E.time = clock
+    E.time = W.time = clock  # la session et ses attentes (bunko.waiting) suivent l'horloge simulée
     sess = E.EpsilonSession.__new__(E.EpsilonSession)
     sess._chapter_lists = {}
     sess.browser = FakeBrowser(clock, **kw)
@@ -65,7 +66,7 @@ class T(unittest.TestCase):
     def tearDown(self):
         import time
 
-        E.time = time
+        E.time = W.time = time
 
     def test_challenge_longer_than_35s_then_ok_same_session(self):
         s, c = make(challenge_for=50)

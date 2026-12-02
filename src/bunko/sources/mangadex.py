@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 from bunko import http
+from bunko.waiting import CANCELLED
 
 from . import register
 from .base import Source, safe_cover, squash
@@ -159,7 +160,7 @@ class MangaDex(Source):
         now = datetime.now(UTC)
         while True:
             if stop and stop():
-                raise RuntimeError('actualisation annulée')
+                raise RuntimeError(CANCELLED)
             data = api_json(
                 f'/manga/{manga_id}/feed',
                 [

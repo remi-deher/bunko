@@ -20,6 +20,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 from bunko.config import DATA, env
+from bunko.waiting import poll_until
 
 
 def find_chrome() -> str:
@@ -268,14 +269,13 @@ class BrowserSession:
                 stderr=self.log,
                 env={**os.environ, 'XDG_RUNTIME_DIR': runtime},
             )
-            for _ in range(100):
+
+            def weston_ready() -> bool:
                 if self.weston.poll() is not None:
                     raise RuntimeError('Weston hors écran a quitté')
-                if (Path(runtime) / self.socket).exists():
-                    break
-                time.sleep(0.1)
-            else:
-                raise RuntimeError('Weston hors écran ne répond pas')
+                return (Path(runtime) / self.socket).exists()
+
+            poll_until(weston_ready, 10, 'Weston hors écran ne répond pas', interval=0.1)
             old_wayland, old_display = os.environ.get('WAYLAND_DISPLAY'), os.environ.pop('DISPLAY', None)
             old_runtime = os.environ.get('XDG_RUNTIME_DIR')
             os.environ['XDG_RUNTIME_DIR'] = runtime

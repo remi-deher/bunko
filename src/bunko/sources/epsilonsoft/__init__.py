@@ -11,6 +11,7 @@ from bunko.http import AccessDenied, FetchError, RemoteNotFound
 from bunko.sources import register
 from bunko.sources.base import Source, safe_cover, squash
 from bunko.sources.contracts import empty_meta
+from bunko.waiting import poll_until
 
 BASE = 'https://epsilonsoft.to'
 
@@ -186,14 +187,12 @@ class EpsilonSoft(Source):
         if browser.evaluate('return location.origin') != BASE:
             self.warm()  # le `fetch` doit partir d'une page du site (même origine, cookie de la vérification)
         browser.evaluate(IMAGE_START % {'url': json.dumps(url), 'max': max_bytes})
-        end = time.monotonic() + timeout
-        while True:
-            result = browser.evaluate(IMAGE_READ % {'url': json.dumps(url)})
-            if result:
-                break
-            if time.monotonic() >= end:
-                raise RuntimeError('l’image EpsilonSoft n’est pas arrivée à temps')
-            time.sleep(0.05)
+        result = poll_until(
+            lambda: browser.evaluate(IMAGE_READ % {'url': json.dumps(url)}),
+            timeout,
+            'l’image EpsilonSoft n’est pas arrivée à temps',
+            interval=0.05,
+        )
         if result.get('error'):
             raise RuntimeError(f'image EpsilonSoft illisible : {result["error"]}')
         status = result.get('status')

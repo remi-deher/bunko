@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from bunko.browser.session import BrowserSession
 from bunko.readers import save_canvas_pages, save_decoded_images, wait_for_canvas_group
 from bunko.sources.base import add_unique
+from bunko.waiting import CANCELLED, pause, poll_until
 
 
 class EpsilonSession:
@@ -79,7 +80,7 @@ class EpsilonSession:
         # affichée un moment : contrôle régulier sans recharger la page.
         while True:
             if stop():
-                raise RuntimeError('actualisation annulée')
+                raise RuntimeError(CANCELLED)
             try:
                 state = self.browser.evaluate("""return {count: [...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/')).length,
                     title: document.title, text: document.body ? document.body.innerText.slice(0, 1000) : ''}""")
@@ -101,7 +102,7 @@ class EpsilonSession:
                         f'l’accès n’a pas été obtenu : la vérification de sécurité est toujours affichée après {timeout} secondes'
                     )
                 raise RuntimeError(f'la liste des chapitres ne s’est pas chargée après {timeout} secondes')
-            self._wait(interval, stop)
+            pause(interval, stop)
         result, previous = {}, None
         for _ in range(200):
             state = self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
@@ -135,28 +136,20 @@ class EpsilonSession:
                 return result
             self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
               let b=a.at(-1).parentElement.nextElementSibling.querySelectorAll('button');b[b.length-1].click()""")
-            for _ in range(50):
-                if stop():
-                    raise RuntimeError('actualisation annulée')
-                time.sleep(0.2)
-                current = self.browser.evaluate(
-                    'return [...document.querySelectorAll("a")].filter(x=>x.href.includes("/chapter/")).map(x=>x.href)'
-                )
-                if tuple(current) != previous:
-                    break
-            else:
-                raise RuntimeError('échec du chargement de la page suivante')
+            poll_until(
+                lambda: (
+                    tuple(
+                        self.browser.evaluate(
+                            'return [...document.querySelectorAll("a")].filter(x=>x.href.includes("/chapter/")).map(x=>x.href)'
+                        )
+                    )
+                    != previous
+                ),
+                10,
+                'échec du chargement de la page suivante',
+                stop=stop,
+            )
         raise RuntimeError('limite de pagination atteinte')
-
-    def _wait(self, seconds, stop):
-        end = time.monotonic() + seconds
-        while True:
-            if stop():
-                raise RuntimeError('actualisation annulée')
-            left = end - time.monotonic()
-            if left <= 0:
-                return
-            time.sleep(min(0.2, left))
 
     def capture(self, url, folder, limit=None, progress=None):
         """Lit les fichiers déchiffrés avant qu'ils soient dessinés sur le canevas.
