@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Dialog, Input, StatusText } from '../../components/ui/index.js';
-import { api, post } from '../../lib/api.js';
+import { api, post, withQuery } from '../../lib/api.js';
 import { pathCrumbs } from '../../lib/logic.js';
 import './FolderPicker.css';
 
@@ -18,7 +18,7 @@ export function FolderPicker({ open, start = '/', onPick, onClose }) {
     ctrlRef.current = ctrl;
     setStatus('Chargement…');
     try {
-      const d = await api('/api/libraries/browse' + (path ? '?' + new URLSearchParams({ path }) : ''), ctrl ? { signal: ctrl.signal } : undefined);
+      const d = await api(withQuery('/api/libraries/browse', { path: path || undefined }), { signal: ctrl?.signal });
       if (ctrlRef.current !== ctrl) return;
       if (!d.path && d.entries.length === 1) return load(d.entries[0].path);  // une seule racine : on l'ouvre
       show(d);

@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { getSession, loginUrl } from './api.js';
 import { emit } from './bus.js';
 import { EventType } from './contracts.js';
 
@@ -12,11 +13,9 @@ function checkExpiredSession() {
   const now = Date.now();
   if (now - lastAuthProbe < 10000) return;
   lastAuthProbe = now;
-  fetch('/api/auth/session').then(r => r.ok ? r.json() : null).then(s => {
-    if (s && s.auth && !s.authenticated) {
-      location.assign('/login.html?next=' + encodeURIComponent(location.pathname + location.search + location.hash));
-    }
-  }).catch(() => { /* serveur momentanément indisponible */ });
+  getSession().then(s => {  // null : serveur momentanément indisponible
+    if (s && s.auth && !s.authenticated) location.assign(loginUrl());
+  });
 }
 
 export function connectEvents() {

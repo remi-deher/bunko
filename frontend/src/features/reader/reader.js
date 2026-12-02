@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { api } from '../../lib/api.js';
+import { api, withQuery } from '../../lib/api.js';
 import { ReadKind } from '../../lib/contracts.js';
 import { hasLocalImages } from '../../lib/labels.js';
 import { chapterName, resolveReaderMode } from '../../lib/logic.js';
@@ -13,7 +13,7 @@ export const reader = signal(null);  // { req, info, error, page, mode }
 let opener = null;
 
 export const pageUrl = (req, i, retry = 0) => rq('page', req, retry ? { i, retry } : { i });
-const rq = (path, req, extra) => `/api/reader/${path}?` + new URLSearchParams({ url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
+const rq = (path, req, extra) => withQuery(`/api/reader/${path}`, { url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
 
 export async function openReader(req, from) {
   req = { ...req, url: req.url || current.value?.url };

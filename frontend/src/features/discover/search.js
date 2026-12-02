@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { api, post, quiet } from '../../lib/api.js';
+import { api, post, quiet, withQuery } from '../../lib/api.js';
 import { plural, titleKey } from '../../lib/util.js';
 import { ensureLibrary, libRows, sources } from '../../state/app.js';
 
@@ -44,8 +44,7 @@ function fetchSource(id, name, mySeq, fresh) {
   sourceCtrls.get(id)?.abort();
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   if (ctrl) sourceCtrls.set(id, ctrl);
-  const s = search.value, params = { q: s.q, ...(fresh ? { fresh: 'true' } : {}) };
-  return api(`/api/search/${id}?` + new URLSearchParams(params), ctrl ? { signal: ctrl.signal } : undefined)
+  return api(withQuery(`/api/search/${id}`, { q: search.value.q, fresh: fresh || undefined }), { signal: ctrl?.signal })
     .catch(err => err?.name === 'AbortError' ? null : ({ name, ok: false, count: 0, results: [], error: err.message }))
     .then(d => {
       if (sourceCtrls.get(id) === ctrl) sourceCtrls.delete(id);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Checkbox, ask } from '../../components/ui/index.js';
-import { del, put } from '../../lib/api.js';
+import { del, put, withQuery } from '../../lib/api.js';
 import { followLabel } from '../../lib/logic.js';
 import { S, revision } from '../../lib/store.js';
 import { ensureLibrary, invalidateLibrary, libRows, libraries, libraryName, loadLibraries, pending, sources, twinOf } from '../../state/app.js';
@@ -73,8 +73,7 @@ export function useDeleteSeries(setStatus) {
     if (!r.ok) return;
     setBusy(true); setStatus('');
     try {
-      const params = new URLSearchParams({ url: d.url, ...(r.checked ? { delete_files: 'true' } : {}) });
-      await del('/api/series?' + params);
+      await del(withQuery('/api/series', { url: d.url, delete_files: r.checked || undefined }));
       delete S.progress[d.url]; delete S.read[d.url]; delete S.seen[d.url]; delete S.prefs[d.url];
       revision.value++;
       current.value = null;

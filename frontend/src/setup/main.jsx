@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
 import { Alert, Button, Panel, PasswordField, Steps } from '../components/ui/index.js';
+import { getSession, request } from '../lib/api.js';
 import { MISMATCH, MIN_LENGTH, passwordProblem } from '../lib/password.js';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -39,13 +40,11 @@ function ChoosePassword({ min, done }) {
     if (problem) return;
     setBusy(true);
     try {
-      const r = await fetch('/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+      const r = await request('/api/auth/setup', { method: 'POST', body: { password } });
       if (r.ok) { done(); return; }
-      let detail = null;
-      try { detail = (await r.json()).detail; } catch { /* réponse non JSON */ }
       if (r.status === 409) { location.replace('/login.html'); return; }  // quelqu’un l’a déjà défini
-      setError(detail || `Erreur ${r.status}.`);
-    } catch { setError('Le serveur ne répond pas.'); } finally { setBusy(false); }
+      setError(r.detail);
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
 
   return (
@@ -78,11 +77,11 @@ function Finished() {
 function SetupWizard() {
   const [step, setStep] = useState(0), [min, setMin] = useState(MIN_LENGTH), [ready, setReady] = useState(false);
   useEffect(() => {
-    fetch('/api/auth/session').then(r => r.ok ? r.json() : null).then(s => {
+    getSession().then(s => {
       if (!s) { setReady(true); return; }
       if (!s.setup_required) { location.replace(s.authenticated ? '/' : '/login.html'); return; }  // déjà configuré
       setMin(s.min_length || MIN_LENGTH); setReady(true);
-    }).catch(() => setReady(true));
+    });
   }, []);
   if (!ready) return null;
   return (

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Section } from '../../components/layout/Page.jsx';
 import { Alert, Button, EmptyState, StatusText, ask } from '../../components/ui/index.js';
-import { post } from '../../lib/api.js';
+import { post, withQuery } from '../../lib/api.js';
 import { BookKind, Format, Grouping, JOB_DEFAULTS, ReadKind } from '../../lib/contracts.js';
 import { chapterName, describe, rebuildJobs, singlePageBooks } from '../../lib/logic.js';
 import { S } from '../../lib/store.js';
@@ -58,7 +58,7 @@ export function BooksSection() {
           const meta = [b.files.map(f => f.format.toUpperCase()).join(' + '), fmtSize(b.size), fmtDate(b.modified)];
           if (b.source && cur.group) meta.unshift(b.source);
           if (b.kind === BookKind.GROUPED) meta.push('regroupement personnel, pas un tome officiel');
-          const q = extra => '/api/books/download?' + new URLSearchParams({ url: b.url || cur.url, ...extra });
+          const q = extra => withQuery('/api/books/download', { url: b.url || cur.url, ...extra });
           return (
             <article key={b.name + (b.url || '')} class="book">
               <div class="book__info">

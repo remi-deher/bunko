@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-import { api, post } from '../../lib/api.js';
+import { api, post, withQuery } from '../../lib/api.js';
 import { emit, on } from '../../lib/bus.js';
 import { ChapterState, EventType, RefreshStatus } from '../../lib/contracts.js';
 import { S, markSeen, progressOf, readSet } from '../../lib/store.js';
@@ -28,7 +28,7 @@ export function leaveSeries() {
   if (openingRefresh) { openingRefresh = false; cancelRefresh(); }
 }
 
-export const detailPath = cur => cur.group ? '/api/group/detail?' + new URLSearchParams({ id: cur.id }) : '/api/series/detail?' + new URLSearchParams({ url: cur.url });
+export const detailPath = cur => cur.group ? withQuery('/api/group/detail', { id: cur.id }) : withQuery('/api/series/detail', { url: cur.url });
 export const sameSeries = (a, b) => a.group ? !!b.group && a.id === b.id : !b.group && a.url === b.url;
 export const memberUrls = cur => !cur ? [] : cur.group ? cur.members.map(m => m.url) : [cur.url];
 export const stateOf = n => (current.value && current.value.states && current.value.states[n]) || { state: ChapterState.NONE };
@@ -104,7 +104,7 @@ export async function openSeries(url) {
   loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
   try {
     let data;
-    try { data = await api('/api/series/detail?' + new URLSearchParams({ url }), signal ? { signal } : undefined); }
+    try { data = await api(detailPath({ url }), { signal }); }
     catch (err) { if (err?.name === 'AbortError') return; data = null; }
     if (token !== loadToken) return;
     if (!data || !data.chapters.length) data = await fetchChapters(url, token);
@@ -124,7 +124,7 @@ export async function openGroup(id) {
   reset();
   loadState.value = { kind: 'loading', message: 'Chargement de la fiche…' };
   try {
-    const data = await api('/api/group/detail?' + new URLSearchParams({ id }), signal ? { signal } : undefined);
+    const data = await api(detailPath({ group: true, id }), { signal });
     if (token === loadToken) showSeries(data);
   } catch (err) {
     if (err?.name === 'AbortError') return;
@@ -146,7 +146,7 @@ async function fetchChapters(url, token) {
   }
   if (token !== loadToken || st.superseded) return null;
   const signal = nextDetailSignal();
-  if (st.status === RefreshStatus.DONE) return api('/api/series/detail?' + new URLSearchParams({ url }), signal ? { signal } : undefined);
+  if (st.status === RefreshStatus.DONE) return api(detailPath({ url }), { signal });
   if (st.status === RefreshStatus.ERROR) loadState.value = { kind: 'error', url, message: 'Impossible de charger cette série : ' + failText(st), retryAfter: st.retry_after || 0 };
   return null;
 }

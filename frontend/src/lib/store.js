@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { api, post, quiet } from './api.js';
+import { api, post, quiet, sendOnLeave } from './api.js';
 import { shouldFlushProgress } from './logic.js';
 
 /* ---------- État persistant (stocké dans la base de données) ---------- */
@@ -38,9 +38,7 @@ async function migrateLocalStorage() {
 export const setting = (key, fallback) => S.settings[key] ?? fallback;
 export const setSetting = (key, value) => { S.settings[key] = value; touch(); quiet(post('/api/state/settings', { key, value })); };
 
-const postKeepalive = (url, body) => quiet(fetch(url, {
-  method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-}));
+const postKeepalive = sendOnLeave;
 
 // Les nouveautés vues, la progression et les préréglages sont envoyés de façon différée et vidés à la fermeture.
 let seenQueue = {}, seenTimer = null, progTimer = null, progPending = null, prefsQueue = {}, prefsTimer = null;
