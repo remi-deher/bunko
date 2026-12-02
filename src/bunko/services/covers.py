@@ -102,13 +102,14 @@ def remove_cached_cover(cover_value: str | None) -> None:
 
 
 def resolve_cover_file(name: str) -> Path:
-    """Valide le nom et renvoie le chemin local d'une couverture mise en cache."""
+    """Valide le nom et renvoie le chemin local d'une couverture mise en cache. Le chemin est retrouvé en parcourant le
+    dossier (comme pour les couvertures distantes) : il vient du disque, jamais de la requête, qui ne sert qu'à comparer."""
     if not COVER_NAME_RE.fullmatch(name):
         raise NotFoundError('Couverture introuvable.')
-    p = COVERS / name
-    if p.is_symlink() or not p.is_file():
+    found = next((p for p in COVERS.iterdir() if p.name == name), None) if COVERS.is_dir() else None
+    if found is None or found.is_symlink() or not found.is_file():
         raise NotFoundError('Couverture introuvable.')
-    return p
+    return found
 
 
 def proxy_url(url: str | None) -> str | None:
