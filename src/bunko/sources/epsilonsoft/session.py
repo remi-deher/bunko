@@ -11,6 +11,8 @@ from bunko.readers import save_canvas_pages, save_decoded_images, wait_for_canva
 from bunko.sources.base import add_unique
 from bunko.waiting import CANCELLED, pause, poll_until
 
+CANVAS_LOAD_TIMEOUT = 30
+
 
 class EpsilonSession:
     """Navigation, découverte et capture propres à EpsilonSoft."""
@@ -161,10 +163,17 @@ class EpsilonSession:
         images = self.browser.collect_decoded_images(limit=limit, viewport_height=capture_height())
         if images:
             return save_decoded_images(folder, images, progress)
-        time.sleep(6)
+        # Plus de pauses fixes de 6 s et 3 s : on attend que la page soit chargée et qu'un canevas existe.
+        poll_until(
+            lambda: self.browser.evaluate(
+                "return document.readyState==='complete' && document.querySelectorAll('canvas').length>0"
+            ),
+            CANVAS_LOAD_TIMEOUT,
+            'le lecteur EpsilonSoft ne s’est pas chargé',
+            interval=0.25,
+        )
         height = 2400
         self.browser.set_viewport(1280, height)
-        time.sleep(3)
         self.browser.hide_fixed_overlays()
         nodes = wait_for_canvas_group(self.browser)
         return save_canvas_pages(self.browser, folder, nodes[:limit], height, progress)

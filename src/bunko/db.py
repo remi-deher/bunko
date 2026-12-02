@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS prefs(url TEXT PRIMARY KEY,lecture TEXT NOT NULL,form
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tracked_chapters(slug TEXT NOT NULL,chapter TEXT NOT NULL,formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,chapter));
 CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));
+CREATE TABLE IF NOT EXISTS refresh_failures(url TEXT PRIMARY KEY,count INTEGER NOT NULL,last REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,path TEXT NOT NULL UNIQUE,is_default INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);"""
 
 _INDEXES = """CREATE INDEX IF NOT EXISTS idx_jobs_url_id ON jobs(url, id);
@@ -32,7 +33,7 @@ CREATE INDEX IF NOT EXISTS idx_series_library ON series(library_id);
 CREATE INDEX IF NOT EXISTS idx_series_group ON series(group_id);
 CREATE INDEX IF NOT EXISTS idx_series_follow_check ON series(follow, last_check);"""
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
@@ -615,3 +616,27 @@ def list_tracked_books(c, slug=None):
     if slug is None:
         return c.execute('SELECT slug,name,chapters,formats FROM tracked_books').fetchall()
     return c.execute('SELECT slug,name,chapters,formats FROM tracked_books WHERE slug=?', (slug,)).fetchall()
+
+
+# --- Échecs d'actualisation (délai d'attente conservé après un redémarrage) -----------------------------------------
+def list_refresh_failures(c):
+    return c.execute('SELECT url,count,last FROM refresh_failures').fetchall()
+
+
+def get_refresh_failure(c, url):
+    return c.execute('SELECT count,last FROM refresh_failures WHERE url=?', (url,)).fetchone()
+
+
+def set_refresh_failure(c, url, count, last):
+    c.execute(
+        'INSERT INTO refresh_failures(url,count,last) VALUES(?,?,?) ON CONFLICT(url) DO UPDATE SET count=excluded.count,last=excluded.last',
+        (url, count, last),
+    )
+
+
+def delete_refresh_failure(c, url):
+    c.execute('DELETE FROM refresh_failures WHERE url=?', (url,))
+
+
+def clear_refresh_failures(c):
+    c.execute('DELETE FROM refresh_failures')
