@@ -12,11 +12,11 @@ fi
 
 mkdir -p "$MANGA_DATA" "$MANGA_LIBRARY_DIR" "$HOME"
 
-# Données de l'application et dossier personnel (profil du navigateur) : toujours à l'utilisateur choisi.
+# Données de l'application et dossier personnel : toujours à l'utilisateur choisi. Tout fichier de /data qui ne lui
+# appartient pas (ancienne version, changement de PUID) est repris, et pas seulement le dossier lui-même : un profil du
+# navigateur laissé à un autre utilisateur empêche Chrome de démarrer (« Failed to connect to Chrome URL »).
 chown "$PUID:$PGID" "$HOME"
-if [ "$(stat -c '%u:%g' "$MANGA_DATA")" != "$PUID:$PGID" ]; then
-  chown -R "$PUID:$PGID" "$MANGA_DATA"
-fi
+find "$MANGA_DATA" \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
 
 # La bibliothèque peut être énorme et partagée avec d'autres applications : jamais modifiée sans demande explicite.
 if [ "${BUNKO_CHOWN_LIBRARY:-0}" = 1 ] && [ "$(stat -c '%u:%g' "$MANGA_LIBRARY_DIR")" != "$PUID:$PGID" ]; then
