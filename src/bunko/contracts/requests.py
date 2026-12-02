@@ -3,7 +3,14 @@
 from pydantic import BaseModel, Field
 
 from bunko.contracts.enums import Format, Grouping, Lecture, ReadKind
-from bunko.contracts.limits import BATCH_SIZE, FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS, PASSWORD_LENGTH, READER_PAGE
+from bunko.contracts.limits import (
+    BATCH_SIZE,
+    FOLLOW_INTERVAL_HOURS,
+    FOLLOW_MAX_CHAPTERS,
+    PASSWORD_LENGTH,
+    READER_PAGE,
+    URL_LENGTH,
+)
 
 NUM_RE = r'\d+(?:\.\d+)?'
 
@@ -74,7 +81,7 @@ class MemberIn(BaseModel):
 
 
 class ProgressIn(BaseModel):
-    url: str = Field(max_length=2000)
+    url: str = Field(max_length=URL_LENGTH)
     kind: ReadKind
     name: str = Field(max_length=300)
     chapter: str | None = Field(default=None, pattern=NUM_RE)
@@ -83,11 +90,11 @@ class ProgressIn(BaseModel):
 
 
 class SeenItemsIn(BaseModel):
-    items: dict[str, int] = Field(max_length=2000)
+    items: dict[str, int] = Field(max_length=2000)  # nombre de séries par envoi
 
 
 class PrefsIn(BaseModel):
-    url: str = Field(max_length=2000)
+    url: str = Field(max_length=URL_LENGTH)
     lecture: Lecture
     format: Format
     grouping: Grouping

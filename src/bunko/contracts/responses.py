@@ -123,7 +123,9 @@ class GroupChapterStateOut(ChapterStateOut):
 
 
 # --- Séries, groupes et actualisation ----------------------------------------
-class SeriesSummaryOut(BaseModel):
+class _SeriesOut(BaseModel):
+    """Champs communs à la liste des séries et à la fiche d'une série."""
+
     url: str
     slug: str
     title: str
@@ -139,6 +141,9 @@ class SeriesSummaryOut(BaseModel):
     source: str
     book_count: int
     book_size: int
+
+
+class SeriesSummaryOut(_SeriesOut):
     group_title: str | None = None
     group_preferred: str | None = None
 
@@ -151,23 +156,8 @@ class SeriesSummaryOut(BaseModel):
         return data
 
 
-class SeriesDetailOut(BaseModel):
-    url: str
-    slug: str
-    title: str
-    chapters: list[str]
-    updated: float
-    cover: str | None = None
-    group_id: int | None = None
-    library_id: int | None = None
-    follow: bool = False
-    auto_download: bool = False
-    last_check: float | None = None
-    last_new: float | None = None
-    source: str
+class SeriesDetailOut(_SeriesOut):
     urls: dict[str, str] = Field(default_factory=dict)
-    book_count: int
-    book_size: int
     books: list[BookOut]
     states: dict[str, ChapterStateOut]
 

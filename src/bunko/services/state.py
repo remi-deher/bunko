@@ -6,7 +6,7 @@ from typing import Any
 
 from bunko import db
 from bunko.contracts import ALLOWED_SETTINGS, NUM_RE, PrefsIn, ProgressIn, SeenItemsIn, SettingIn
-from bunko.contracts.limits import SEEN_COUNT
+from bunko.contracts.limits import SEEN_COUNT, URL_LENGTH
 from bunko.contracts.settings import REGISTRY
 from bunko.db import connect
 from bunko.errors import InvalidInputError
@@ -84,6 +84,10 @@ def save_setting(b: SettingIn) -> dict[str, bool]:
     return {'ok': True}
 
 
+def _url_ok(url: Any) -> bool:
+    return isinstance(url, str) and len(url) <= URL_LENGTH
+
+
 def import_state(b: dict[str, Any]) -> dict[str, Any]:
     """Migration unique des anciennes données du navigateur ; ne remplace jamais ce que la base contient déjà."""
     n = 0
@@ -105,10 +109,10 @@ def import_state(b: dict[str, Any]) -> dict[str, Any]:
                 continue
         for url, chs in (b.get('read') or {}).items():
             for ch in (chs or {}) if isinstance(chs, dict) else ():
-                if isinstance(ch, str) and re.fullmatch(NUM_RE, ch) and isinstance(url, str) and len(url) <= 2000:
+                if isinstance(ch, str) and re.fullmatch(NUM_RE, ch) and _url_ok(url):
                     db.mark_read(c, url, ch)
         for url, cnt in (b.get('seen') or {}).items():
-            if isinstance(cnt, int) and SEEN_COUNT.min <= cnt <= SEEN_COUNT.max and isinstance(url, str) and len(url) <= 2000:
+            if isinstance(cnt, int) and SEEN_COUNT.min <= cnt <= SEEN_COUNT.max and _url_ok(url):
                 db.add_seen(c, url, cnt)
         for url, v in (b.get('prefs') or {}).items():
             try:

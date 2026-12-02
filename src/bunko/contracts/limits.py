@@ -19,3 +19,4 @@ FOLLOW_MAX_CHAPTERS = Bounds(1, 200, default=20)  # plafond du téléchargement 
 PASSWORD_LENGTH = Bounds(8, 256)
 READER_PAGE = Bounds(0, 100_000)  # page mémorisée dans la progression de lecture
 SEEN_COUNT = Bounds(0, 100_000)  # nombre de chapitres déjà vus d'une série
+URL_LENGTH = 2000  # longueur maximale d'une adresse de série enregistrée dans l'état de l'interface
