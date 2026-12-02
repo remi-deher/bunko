@@ -5,7 +5,7 @@ import './Menu.css';
 
 /**
  * Menu déroulant accessible : un bouton ouvre une liste d’actions ; Échap, un clic ailleurs ou le choix d’une action le ferment.
- * items : [{ label, onSelect, checked?, count?, icon?, danger? }] ; `{ separator: true }` trace un trait.
+ * items : [{ label, onSelect, checked?, count?, icon?, danger? }] ; `{ separator: true }` trace un trait, `{ heading }` un intitulé de groupe, `toggle` fait d’une entrée `checked` une case à cocher.
  * Quand `checked` est défini (vrai ou faux), l’entrée est un choix exclusif (radio) ; sinon c’est une action.
  */
 export function Menu({ label, icon, items, align = 'end', variant = 'secondary', size = 'md', iconOnly, title, children }) {
@@ -24,8 +24,8 @@ export function Menu({ label, icon, items, align = 'end', variant = 'secondary',
       </Button>
       {open && (
         <div id={id} class={`menu__list menu__list--${align}`} role="menu">
-          {items.map((it, i) => it.separator ? <hr key={i} class="menu__sep" /> : (
-            <button key={it.label} type="button" class={'menu__item' + (it.danger ? ' menu__item--danger' : '')} role={it.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={it.checked === undefined ? undefined : String(it.checked)}
+          {items.map((it, i) => it.separator ? <hr key={i} class="menu__sep" /> : it.heading ? <p key={i} class="menu__heading">{it.heading}</p> : (
+            <button key={it.label} type="button" class={'menu__item' + (it.danger ? ' menu__item--danger' : '')} role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={it.checked === undefined ? undefined : String(it.checked)}
               onClick={() => { setOpen(false); it.onSelect(); }}>
               {it.icon && <Icon name={it.icon} size={16} />}
               <span>{it.label}</span>

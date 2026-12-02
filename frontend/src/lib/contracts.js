@@ -97,7 +97,8 @@ export const CHAPTER_STATE_RANK = Object.freeze(['telecharge', 'en-cours', 'en-a
 export const SETTINGS = Object.freeze({
   theme: Object.freeze(['auto', 'light', 'dark']),
   sort: Object.freeze(['recent', 'az', 'unread', 'chapters']),
-  mode: Object.freeze(['scroll', 'page', 'page-rtl']),
+  mode: Object.freeze(['scroll', 'page', 'page-rtl', 'double', 'double-rtl']),
+  cover: Object.freeze(['on', 'off']),
   view: Object.freeze(['grid', 'list', 'compact']),
   library: Object.freeze(['all']),
 });

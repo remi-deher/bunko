@@ -161,7 +161,28 @@ export function rebuildJobs(books, fallbackUrl) {
 export function resolveReaderMode(saved, rtl) {
   if (saved === 'scroll') return 'scroll';
   if (saved === 'page' || saved === 'page-rtl') return rtl ? 'page-rtl' : 'page';
+  if (saved === 'double' || saved === 'double-rtl') return rtl ? 'double-rtl' : 'double';
   return rtl ? 'page-rtl' : 'scroll';
+}
+
+export const isDoubleMode = mode => mode === 'double' || mode === 'double-rtl';
+export const isRtlMode = mode => mode === 'page-rtl' || mode === 'double-rtl';
+
+/* Double page (index de page à partir de 0) : avec « couverture », la page 0 est seule puis les pages vont par deux (1-2, 3-4…) ;
+   sans, elles vont par deux dès la première (0-1, 2-3…). */
+export function spreadStart(page, cover) {
+  if (page <= 0) return 0;
+  return cover ? page - ((page - 1) % 2) : page - (page % 2);
+}
+export function spreadPages(page, total, cover) {
+  const s = spreadStart(page, cover);
+  return (cover && s === 0) || s + 1 >= total ? [s] : [s, s + 1];
+}
+/** Début de la double page suivante (d > 0) ou précédente (d < 0). */
+export function spreadStep(page, d, total, cover) {
+  const s = spreadStart(page, cover);
+  if (d > 0) return Math.min(total - 1, s + spreadPages(s, total, cover).length);
+  return s === 0 ? 0 : (cover && s - 2 < 1 ? 0 : s - 2);
 }
 
 export function shouldFlushProgress(pending, url, rec) {

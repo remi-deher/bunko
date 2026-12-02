@@ -17,3 +17,4 @@
 .menu__sep { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
 @media (max-width: 800px) { .menu__list--start { right: auto; } }
 .menu__item--danger { color: var(--danger, var(--err)); }
+.menu__heading { margin: var(--space-2) var(--space-3) 0; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: .08em; text-transform: uppercase; }

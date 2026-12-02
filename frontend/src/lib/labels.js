@@ -75,6 +75,8 @@ export const READER_MODE_OPTIONS = Object.freeze([
   { value: 'scroll', label: 'Défilement vertical' },
   { value: 'page', label: 'Page par page' },
   { value: 'page-rtl', label: 'Page par page, droite à gauche' },
+  { value: 'double', label: 'Double page' },
+  { value: 'double-rtl', label: 'Double page, droite à gauche' },
 ]);
 
 /* ---------- Bornes ---------- */
