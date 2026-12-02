@@ -2,8 +2,8 @@
 .brand__mark { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-md); background: var(--brand); color: var(--brand-fg); }
 .brand__name { font-size: 26px; font-weight: var(--weight-bold); letter-spacing: -.04em; line-height: 1.1; }
 .brand__tagline { display: block; margin-top: 2px; font-size: 10px; font-weight: var(--weight-semibold); letter-spacing: .12em; text-transform: uppercase; }
-.brand--dark { color: #fff; }
-.brand--dark .brand__tagline { color: var(--night-muted); }
+.brand--dark { color: var(--text); }
+.brand--dark .brand__tagline { color: var(--muted); }
 .brand--light { color: var(--text); justify-content: center; }
 .brand--light .brand__tagline { color: var(--muted); }
 
