@@ -6,7 +6,7 @@ import time
 from decimal import Decimal
 from urllib.parse import urlparse
 
-from bunko.browser.session import BrowserSession
+from bunko.browser.session import BrowserSession, capture_height
 from bunko.readers import save_canvas_pages, save_decoded_images, wait_for_canvas_group
 from bunko.sources.base import add_unique
 from bunko.waiting import CANCELLED, pause, poll_until
@@ -158,7 +158,7 @@ class EpsilonSession:
         à la capture du canevas."""
         self.browser.arm_decoded_images()
         self.navigate(url)
-        images = self.browser.collect_decoded_images(limit=limit)
+        images = self.browser.collect_decoded_images(limit=limit, viewport_height=capture_height())
         if images:
             return save_decoded_images(folder, images, progress)
         time.sleep(6)

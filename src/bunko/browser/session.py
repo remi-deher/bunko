@@ -71,6 +71,18 @@ def _use_wayland_display() -> None:
     botasaurus_config.is_docker = False
 
 
+# Collecte des planches déchiffrées (`collect_decoded_images`) : relevé fréquent, délais de calme en secondes.
+DECODE_POLL = 0.25  # secondes entre deux relevés
+QUIET_BEFORE_SCROLL = 2.0  # sans nouvelle planche depuis ce délai : défiler
+QUIET_AT_BOTTOM = 3.0  # en bas du document, sans nouvelle planche depuis ce délai : la collecte est finie
+
+
+def capture_height() -> int | None:
+    """Hauteur de fenêtre imposée pendant la capture des planches (`BUNKO_CAPTURE_HEIGHT`), sinon None."""
+    raw = (env('BUNKO_CAPTURE_HEIGHT') or '').strip()
+    return min(int(raw), MAX_VIEWPORT) if raw.isdigit() and int(raw) >= 600 else None
+
+
 MAX_VIEWPORT = 16000  # au-delà, une seule capture n'est plus fiable : on capture par tranches
 
 # Le lecteur déchiffre chaque planche puis appelle createImageBitmap sur le fichier obtenu.
@@ -286,6 +298,7 @@ class BrowserSession:
         except ImportError as exc:
             raise RuntimeError('Botasaurus est absent de son environnement isolé') from exc
         self.cdp, self.driver, self.weston = cdp, None, None
+        self.last_collect: dict | None = None  # chiffres de la dernière collecte d'images déchiffrées
         self.profile_lock = None
         runtime = os.environ.get('XDG_RUNTIME_DIR')
         self.runtime_dir = None
@@ -385,12 +398,22 @@ class BrowserSession:
         self.driver.run_cdp_command(cdp.page.add_script_to_evaluate_on_new_document(_DECODED_IMAGE_HOOK))
         self._decoded_armed = True
 
-    def collect_decoded_images(self, limit=None, timeout=180):
-        """Fait défiler le document et retourne les images déchiffrées, dans l'ordre de lecture."""
-        deadline = time.monotonic() + timeout
+    def collect_decoded_images(self, limit=None, timeout=180, viewport_height=None):
+        """Fait défiler le document et retourne les images déchiffrées, dans l'ordre de lecture.
+
+        À chaque position, la collecte attend QUIET_BEFORE_SCROLL secondes sans nouvelle planche avant de défiler (les
+        planches sont déchiffrées dans l'ordre du document : défiler trop tôt pourrait les mélanger), et QUIET_AT_BOTTOM en
+        bas du document. `viewport_height` : hauteur de la fenêtre pendant la collecte (None : celle de l'écran) ; une
+        fenêtre plus haute demande moins de pas. Les chiffres de la dernière collecte sont dans `last_collect`."""
+        started = time.monotonic()
+        deadline = started + timeout
+        if viewport_height:
+            self.set_viewport(1280, viewport_height)
         previous = None
-        stable = 0
-        while time.monotonic() < deadline:
+        last_change = started
+        steps = 0
+        view = None
+        while (now := time.monotonic()) < deadline:
             state = (
                 self.evaluate(
                     'return {hooked:!!window.__bunkoInstalled,count:(window.__bunkoBlobs||[]).length,'
@@ -402,25 +425,25 @@ class BrowserSession:
             if not state.get('hooked'):
                 return []
             count = state.get('count') or 0
+            view = state.get('view')
             at_bottom = state.get('top', 0) + state.get('view', 0) + 2 >= state.get('height', 0)
             if count != previous:
-                previous = count
-                stable = 0
-                time.sleep(1)
-                continue
-            stable += 1
+                previous, last_change = count, now
+            quiet = now - last_change
             # Rester en place tant que de nouvelles planches arrivent : elles sont déchiffrées dans l'ordre du document.
-            if limit and count >= limit and stable >= 2:
+            if limit and count >= limit and quiet >= QUIET_BEFORE_SCROLL:
                 break
-            if at_bottom and stable >= 3:
-                break
-            if stable >= 2 and not at_bottom:
+            if at_bottom:
+                if quiet >= QUIET_AT_BOTTOM:
+                    break
+            elif quiet >= QUIET_BEFORE_SCROLL:
                 self.evaluate(
                     'const root=document.scrollingElement||document.documentElement;'
                     'root.scrollTop=Math.min(root.scrollTop+Math.round(innerHeight*0.8), root.scrollHeight)'
                 )
-                stable = 0
-            time.sleep(1)
+                steps += 1
+                last_change = now  # attendre de nouveau à la nouvelle position
+            time.sleep(DECODE_POLL)
         count = self.evaluate('return (window.__bunkoBlobs||[]).length') or 0
         if limit:
             count = min(count, limit)
@@ -430,7 +453,14 @@ class BrowserSession:
             if not encoded:
                 raise RuntimeError(f'image déchiffrée {index + 1} illisible')
             images.append(base64.b64decode(encoded))
-        return unique_payloads(images)
+        result = unique_payloads(images)
+        self.last_collect = {
+            'pages': len(result),
+            'seconds': round(time.monotonic() - started, 1),
+            'steps': steps,
+            'height': view,
+        }
+        return result
 
     def hide_fixed_overlays(self):
         self.evaluate(

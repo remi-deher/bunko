@@ -117,7 +117,8 @@ def serve(source_id: str) -> None:
                     args = json.loads(req['q'])
                     if not isinstance(owner, CapturePreviewSource):
                         raise RuntimeError('cette source ne capture pas d’aperçu')
-                    out = {'results': [{'pages': owner.preview_capture(args['page'], args['folder'])}]}
+                    pages = owner.preview_capture(args['page'], args['folder'])
+                    out = {'results': [{'pages': pages, 'stats': getattr(owner, 'last_capture', None)}]}
                 elif cmd == WorkerCommand.IMAGE:
                     out = {'results': [save_image(owner, req['q'])]}
                 elif cmd == WorkerCommand.CHAPTERS:

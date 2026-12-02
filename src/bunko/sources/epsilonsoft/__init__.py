@@ -56,6 +56,14 @@ return {
 """
 
 
+def capture_summary(stats: dict) -> str:
+    """« capture : 42 planches en 18.5 s (12 pas, fenêtre 2400 px) »."""
+    return (
+        f'capture : {stats.get("pages")} planches en {stats.get("seconds")} s '
+        f'({stats.get("steps")} pas, fenêtre {stats.get("height")} px)'
+    )
+
+
 def _session():
     from bunko.sources.epsilonsoft.session import session
 
@@ -164,17 +172,29 @@ class EpsilonSoft(Source):
         except Exception as exc:
             raise RuntimeError(f'découverte EpsilonSoft impossible : {exc}') from exc
 
+    last_capture: dict | None = None  # chiffres de la dernière capture (planches, durée, pas, hauteur de fenêtre)
+
+    def _capture(self, page, folder, progress=None):
+        session = _session()
+        try:
+            return session.capture(page, folder, progress=progress)
+        finally:
+            self.last_capture = session.browser.last_collect
+
     def download_chapter(self, label, page, root, pause, ignore_error=False, progress=None):
         try:
-            return _session().capture(page, root / label, progress=progress)
+            result = self._capture(page, root / label, progress=progress)
         except Exception as exc:
             raise RuntimeError(f'lecture EpsilonSoft impossible : {exc}') from exc
+        if self.last_capture:
+            print(f'  {capture_summary(self.last_capture)}', flush=True)  # journal de la tâche
+        return result
 
     def preview_capture(self, page, folder):
         """Aperçu par capture (`CapturePreviewSource`) : le site ne donne pas d'adresses d'images lisibles. Enregistre les
         planches du chapitre (fichiers déchiffrés) dans `folder` ; renvoie leur nombre."""
         try:
-            return len(_session().capture(page, Path(folder)))
+            return len(self._capture(page, Path(folder)))
         except Exception as exc:
             raise RuntimeError(f'aperçu EpsilonSoft impossible : {exc}') from exc
 

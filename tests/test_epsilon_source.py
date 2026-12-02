@@ -30,8 +30,11 @@ class FakeBrowser:
     def arm_decoded_images(self):
         self.armed = True
 
-    def collect_decoded_images(self, limit=None):
+    last_collect = None
+
+    def collect_decoded_images(self, limit=None, viewport_height=None):
         self.collects += 1
+        self.viewport_height = viewport_height
         return self.decoded[:limit] if limit else list(self.decoded)
 
     def close(self):
