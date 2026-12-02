@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Checkbox, Input, OptionList, Panel, Segmented, StatusText } from '../../components/ui/index.js';
+import { Button, Checkbox, Fieldset, Input, OptionList, Panel, Segmented, StatusText } from '../../components/ui/index.js';
 import { post } from '../../lib/api.js';
 import { ChapterState, Grouping, JOB_DEFAULTS, LIMITS } from '../../lib/contracts.js';
 import { FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, LECTURE_OPTIONS, isToCheck, validBatchSize as validSize } from '../../lib/labels.js';
@@ -19,16 +19,6 @@ function initialPrefs(url) {
     form: p ? { lecture: p.lecture || DEFAULTS.lecture, format: p.format || DEFAULTS.format, grouping: p.grouping || DEFAULTS.grouping, size: validSize(p.size) ? String(p.size) : String(DEFAULTS.size) } : { ...DEFAULTS, size: String(DEFAULTS.size) },
     note: p ? (S.prefs[url] ? 'Réglages repris de votre dernier téléchargement de cette série.' : 'Réglages repris de votre dernier choix.') : '',
   };
-}
-
-function Fieldset({ legend, hint, children }) {
-  return (
-    <fieldset class="dl__field">
-      <legend>{legend}</legend>
-      {children}
-      {hint && <small class="dl__hint">{hint}</small>}
-    </fieldset>
-  );
 }
 
 /** Résumé de ce qui sera créé (texte, répartition par source, avertissements). */

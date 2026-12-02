@@ -68,8 +68,6 @@
 .dl { position: sticky; top: var(--space-6); flex: 1 1 320px; max-width: 400px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); box-shadow: var(--shadow-lg); }
 .dl h2 { font-size: var(--text-2xl); }
 .dl__count { margin-top: calc(-1 * var(--space-3)); }
-.dl__field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.dl__field legend { margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-bold); }
 .dl__hint { color: var(--muted); font-size: var(--text-xs); }
 .dl__missing { display: grid; gap: var(--space-2); }
 .dl__lots { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }

@@ -248,3 +248,13 @@ test('filtres à pastilles, nouveaux chapitres et tâches ajoutées', async () =
   assert.equal(jobsAddedText([5]), 'Tâche n°5 ajoutée.');
   assert.equal(jobsAddedText([5, 6], 2), '2 tâches ajoutées (n°5, n°6). 2 chapitres ignorés.');
 });
+
+test('classes CSS, mot accordé et nombre décimal', async () => {
+  const { cx, fmtDecimal, fmtSize, word } = await import('../../frontend/src/lib/util.js');
+  assert.equal(cx('btn', false, undefined, 'btn--sm', ''), 'btn btn--sm');
+  assert.equal(`3 ${word(3, 'lu', 'lus')}`, '3 lus');
+  assert.equal(word(1, 'lu', 'lus'), 'lu');
+  assert.equal(fmtDecimal(1.25), '1,3');
+  assert.equal(fmtDecimal(2, 1), '2,0');
+  assert.equal(fmtSize(1.5e9), '1,5 Go');
+});

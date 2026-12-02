@@ -5,7 +5,7 @@ export { Button } from './Button.jsx';
 export { Cover } from './Cover.jsx';
 export { Dialog } from './Dialog.jsx';
 export { EmptyState } from './EmptyState.jsx';
-export { Checkbox, Field, Input, Select } from './Field.jsx';
+export { Checkbox, Field, Fieldset, Input, Select } from './Field.jsx';
 export { FilterChips } from './FilterChips.jsx';
 export { Icon } from './Icon.jsx';
 export { Cluster, Grid, Stack } from './Layout.jsx';

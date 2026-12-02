@@ -1,4 +1,6 @@
 // Icônes en trait (24 × 24), héritent de la couleur du texte. Décoratives par défaut (aria-hidden).
+import { cx } from '../../lib/util.js';
+
 const PATHS = {
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" /></>,
@@ -30,7 +32,7 @@ const PATHS = {
 
 export function Icon({ name, size = 18, label, class: cls }) {
   return (
-    <svg class={'icon' + (cls ? ' ' + cls : '')} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg class={cx('icon', cls)} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden={label ? undefined : 'true'} role={label ? 'img' : undefined} aria-label={label}>
       {PATHS[name]}
     </svg>

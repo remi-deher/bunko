@@ -5,7 +5,7 @@ import { ChapterState } from '../../lib/contracts.js';
 import { isToCheck } from '../../lib/labels.js';
 import { lowerName } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
-import { fmtDate } from '../../lib/util.js';
+import { fmtDate, word } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
 import { GroupActions, GroupMembers, useDeleteSeries, useFollow, useSeriesLibrary } from './SeriesActions.jsx';
 import { current, curProgress, curReadSet, stateOf } from './store.js';
@@ -47,7 +47,7 @@ export function SeriesHero() {
           <div class="hero__reading">
             <div class="hero__reading-line">
               <span>{prog ? (prog.chapter ? `Votre lecture · ${lowerName(prog.chapter)}, page ${prog.page + 1}` : 'Votre lecture · livre') : 'Votre lecture'}</span>
-              <span>{read} {read > 1 ? 'lus' : 'lu'} sur {total}</span>
+              <span>{read} {word(read, 'lu', 'lus')} sur {total}</span>
             </div>
             <ProgressBar value={read} max={total} size="md" tone="brand" label="Chapitres lus" />
           </div>

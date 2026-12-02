@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { pageTitle } from '../../state/app.js';
 import './Page.css';
+import { cx } from '../../lib/util.js';
 
 // Au premier affichage, le focus reste en haut de la page ; ensuite, il va au titre de chaque nouvelle page (lecteurs d’écran).
 let firstPage = true;
@@ -38,7 +39,7 @@ export function Page({ eyebrow, title, description, actions, docTitle, preserveS
 /** Section d’une page : titre, information complémentaire, actions, puis contenu. */
 export function Section({ title, id, meta, actions, children, class: cls }) {
   return (
-    <section class={'section' + (cls ? ' ' + cls : '')} aria-labelledby={id}>
+    <section class={cx('section', cls)} aria-labelledby={id}>
       {(title || actions) && (
         <header class="section__header">
           <div class="section__title">

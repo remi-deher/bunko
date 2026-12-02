@@ -92,7 +92,7 @@ export function followLabel(rows, now) {
   const followed = rows.filter(r => r.follow);
   if (!followed.length) return '';
   const checks = followed.map(r => r.last_check).filter(t => t != null);
-  const partial = followed.length < rows.length ? ` (${followed.length} source${followed.length > 1 ? 's' : ''} sur ${rows.length})` : '';
+  const partial = followed.length < rows.length ? ` (${plural(followed.length, 'source', 'sources')} sur ${rows.length})` : '';
   const last = checks.length === followed.length ? `Dernière vérification ${relTime(Math.min(...checks), now)}.` : 'Pas encore vérifiée.';
   return `Série suivie${partial} · ${last}`;
 }

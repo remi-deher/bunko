@@ -6,7 +6,7 @@ import { useBus } from '../../lib/useBus.js';
 import { EventType } from '../../lib/contracts.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
-import { fmtSize, norm, plural } from '../../lib/util.js';
+import { fmtSize, norm, plural, word } from '../../lib/util.js';
 import { activeLibrary, chooseLibrary, fetchLibrary, invalidateLibrary, libRows, libraries, loadLibraries, twinOf } from '../../state/app.js';
 import { linkSeries } from '../series/groups.js';
 import { FILTERS, SORTS, VIEWS, entryLink, libEntries, percentRead } from './entries.js';
@@ -35,7 +35,7 @@ function ResumeRail({ entries }) {
         {list.map(e => (
           <MediaCard key={entryLink(e)} cover={{ title: e.title, src: e.cover }} coverSize="sm" title={e.title} href={entryLink(e)}
             actions={<ResumeButton entry={e} variant="secondary" />}>
-            <p>{e.chapters ? `${e.read} lu${e.read > 1 ? 's' : ''} sur ${e.chapters}` : 'Chapitres à charger'}</p>
+            <p>{e.chapters ? `${e.read} ${word(e.read, 'lu', 'lus')} sur ${e.chapters}` : 'Chapitres à charger'}</p>
             <ProgressBar value={percentRead(e)} label={`${percentRead(e)} % lu`} />
           </MediaCard>
         ))}

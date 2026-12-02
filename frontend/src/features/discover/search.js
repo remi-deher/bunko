@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { api, post, quiet, withQuery } from '../../lib/api.js';
-import { plural, titleKey } from '../../lib/util.js';
+import { fmtDecimal, plural, titleKey } from '../../lib/util.js';
 import { ensureLibrary, libRows, sources } from '../../state/app.js';
 
 /* ---------- Recherche : une requête par source, résultats regroupés par titre ---------- */
@@ -63,7 +63,7 @@ export function retrySource(id) {
 }
 
 function applySource(s, id, d) {
-  s.info[id] = d.ok ? `${plural(d.count, 'résultat', 'résultats')}${d.ms === undefined ? '' : d.cached ? ' · instantané' : ` · ${(d.ms / 1000).toFixed(1).replace('.', ',')} s`}` : 'indisponible';
+  s.info[id] = d.ok ? `${plural(d.count, 'résultat', 'résultats')}${d.ms === undefined ? '' : d.cached ? ' · instantané' : ` · ${fmtDecimal(d.ms / 1000)} s`}` : 'indisponible';
   s.state[id] = d.ok ? 'ok' : 'ko'; s.errors[id] = d.error;
   if (d.ok) for (const item of d.results) {
     const key = titleKey(item.title); if (!key) continue;

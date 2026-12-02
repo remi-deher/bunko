@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { Button } from './Button.jsx';
 import './Rail.css';
+import { cx } from '../../lib/util.js';
 
 /**
  * Rangée d'éléments qui défile horizontalement. « Afficher tout » la déploie en grille qui passe à la ligne ;
@@ -25,7 +26,7 @@ export function Rail({ label, children, itemWidth, expandable = true, expandLabe
   }, [count, expanded, expandable]);
 
   return (
-    <div class={'rail-wrap' + (cls ? ' ' + cls : '')}>
+    <div class={cx('rail-wrap', cls)}>
       <div ref={ref} id={id} class={'rail' + (expanded ? ' rail--open' : '')} role="group" aria-label={label}
         tabIndex={expanded ? undefined : 0} style={itemWidth ? { '--rail-item-w': itemWidth } : undefined}>
         {children}

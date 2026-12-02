@@ -1,7 +1,7 @@
 import { Button, Panel, Segmented } from '../../components/ui/index.js';
 import { post } from '../../lib/api.js';
 import { ChapterState } from '../../lib/contracts.js';
-import { fmtDate, plural } from '../../lib/util.js';
+import { fmtDate, plural, word } from '../../lib/util.js';
 import { current, reloadCurrent } from './store.js';
 import { useState } from 'preact/hooks';
 
@@ -27,7 +27,7 @@ export function SourcesPanel() {
               {i > 0 && m.url !== cur.preferred && <small class="srcs__tag">Repli n°{i}</small>}
             </div>
             <small class="srcs__meta">
-              {plural(m.chapters, 'chapitre', 'chapitres')} · {downloaded(m.source)} téléchargé{downloaded(m.source) > 1 ? 's' : ''}
+              {plural(m.chapters, 'chapitre', 'chapitres')} · {downloaded(m.source)} {word(downloaded(m.source), 'téléchargé', 'téléchargés')}
               {m.updated ? ` · actualisée le ${fmtDate(m.updated)}` : ''}
             </small>
             <Button variant="secondary" size="sm" icon="external" href={m.url} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir ${m.source} sur le site`}>Site</Button>

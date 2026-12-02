@@ -11,6 +11,8 @@ import { SourcesPanel } from './SourcesPanel.jsx';
 import { cancelOpening, current, leaveSeries, loadState, openGroup, openSeries, retryOpening } from './store.js';
 import './series.css';
 
+const BACK = <a href="#/bibliotheque" class="back-link">← Bibliothèque</a>;
+
 function Loading({ url }) {
   const st = loadState.value, ref = useRef(null);
   useRouteFocus(ref, url);
@@ -61,7 +63,7 @@ export function SeriesPage({ url, groupId }) {
     <div class="series-page">
       {ready ? <>
         <div class="series-page__top">
-          <a href="#/bibliotheque" class="back-link">← Bibliothèque</a>
+          {BACK}
           <SeriesHero />
         </div>
         <SourcesPanel />
@@ -70,7 +72,7 @@ export function SeriesPage({ url, groupId }) {
           <DownloadPanel />
         </div>
         <BooksSection />
-      </> : <div class="series-page__top"><a href="#/bibliotheque" class="back-link">← Bibliothèque</a><Loading url={url} /></div>}
+      </> : <div class="series-page__top">{BACK}<Loading url={url} /></div>}
     </div>
   );
 }

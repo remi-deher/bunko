@@ -15,3 +15,6 @@
 .check { display: flex; align-items: flex-start; gap: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .check input { margin-top: 2px; }
 .select--full { width: 100%; }
+
+.fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.fieldset legend { margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-bold); }

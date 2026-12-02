@@ -1,4 +1,5 @@
 import './Alert.css';
+import { cx } from '../../lib/util.js';
 
 /** Message mis en avant. tone : error | warning | info | fresh. `action` s’affiche à droite. */
 export function Alert({ tone = 'error', role, children, action }) {
@@ -12,5 +13,5 @@ export function Alert({ tone = 'error', role, children, action }) {
 
 /** Texte d’état discret (chargement, résultat d’une action). Annoncé poliment ; masqué quand il est vide. */
 export function StatusText({ children, live = true, class: cls }) {
-  return <p class={'status-text' + (cls ? ' ' + cls : '')} role={live ? 'status' : undefined} hidden={!children}>{children}</p>;
+  return <p class={cx('status-text', cls)} role={live ? 'status' : undefined} hidden={!children}>{children}</p>;
 }
