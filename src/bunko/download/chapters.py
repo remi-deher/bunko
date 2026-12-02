@@ -1,14 +1,15 @@
 """Téléchargement des images d'un chapitre (découplé de `bunko.sources.base` via les protocoles de capacités)."""
 
-import time
 from pathlib import Path
 
-from bunko import sources
+from bunko import http, sources
 from bunko.download.pages import save_pages
 from bunko.download.progress import noop
 from bunko.download.selection import label_number
 from bunko.image_fetch import fetch_image
-from bunko.sources.contracts import ChapterImagesSource, CustomChapterDownloader, ProgressCallback
+from bunko.sources.contracts import BrowserImageSource, ChapterImagesSource, CustomChapterDownloader, ProgressCallback
+
+IMAGE_WORKERS = 4  # fils par chapitre : assez pour masquer la latence, trop peu pour fâcher un site
 
 
 def download_chapter(
@@ -48,12 +49,14 @@ def download_listed_chapter(
     return download_image_urls(source / label, image_urls, page, pause, ignore_error, progress)
 
 
-def download_image_urls(folder, urls, referer, pause=0, ignore_error=False, progress=None):
-    """Télécharge une liste ordonnée issue du HTML, de données structurées ou d’un lecteur DOM."""
+def download_image_urls(folder, urls, referer, pause=0, ignore_error=False, progress=None, workers=IMAGE_WORKERS):
+    """Télécharge une liste ordonnée issue du HTML, de données structurées ou d’un lecteur DOM. Les planches d'un même site
+    sont lues par `workers` fils, la pause `pause` espaçant les départs par hôte (et non chaque image d'un fil)."""
+    if workers > 1 and urls and isinstance(sources.for_image_url(urls[0]), BrowserImageSource):
+        workers = 1  # le navigateur d'une source traite une image à la fois
 
     def read_image(url):
-        data = fetch_image(url, referer)
-        time.sleep(pause)
-        return data
+        http.pace(url, pause)
+        return fetch_image(url, referer)
 
-    return save_pages(folder, urls, read_image, ignore_error=ignore_error, progress=progress)
+    return save_pages(folder, urls, read_image, ignore_error=ignore_error, progress=progress, workers=workers)

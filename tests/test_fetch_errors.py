@@ -22,43 +22,40 @@ from bunko.download.pages import save_pages
 
 
 def refused(code):
-    class Opener:
-        def open(self, request, timeout=0):
-            raise HTTPError(request.full_url, code, 'refus', Message(), io.BytesIO())
+    def request(url, headers):
+        raise HTTPError(url, code, 'refus', Message(), io.BytesIO())
 
-    return Opener()
+    return request
 
 
 def scripted(*steps):
-    """Opener qui rejoue `steps` : un code HTTP (avec en-têtes éventuels) lève HTTPError, `bytes` répond normalement."""
+    """Remplace `http._request` : rejoue `steps`, un code HTTP (avec en-têtes éventuels) lève HTTPError, `bytes` répond."""
     queue = list(steps)
     calls = []
 
-    class Opener:
-        def open(self, request, timeout=0):
-            calls.append(request.full_url)
-            step = queue.pop(0)
-            if isinstance(step, bytes):
-                response = MagicMock()
-                response.__enter__.return_value = response
-                response.headers.get.return_value = None
-                response.headers.get_content_type.return_value = 'text/html'
-                response.read.return_value = step
-                return response
-            code, *rest = step if isinstance(step, tuple) else (step,)
-            headers = Message()
-            for key, value in (rest[0] if rest else {}).items():
-                headers[key] = value
-            raise HTTPError(request.full_url, code, 'err', headers, io.BytesIO())
+    def request(url, headers):
+        calls.append(url)
+        step = queue.pop(0)
+        if isinstance(step, bytes):
+            response = MagicMock()
+            response.status = 200
+            response.headers.get.return_value = None
+            response.headers.get_content_type.return_value = 'text/html'
+            response.read.return_value = step
+            return response
+        code, *rest = step if isinstance(step, tuple) else (step,)
+        headers = Message()
+        for key, value in (rest[0] if rest else {}).items():
+            headers[key] = value
+        raise HTTPError(url, code, 'err', headers, io.BytesIO())
 
-    opener = Opener()
-    opener.calls = calls
-    return opener
+    request.calls = calls
+    return request
 
 
 class FetchErrors(unittest.TestCase):
     def fetch_with(self, code):
-        with patch.object(http, 'build_opener', return_value=refused(code)), patch.object(http, '_validate_public_url'):
+        with patch.object(http, '_request', side_effect=refused(code)), patch.object(http, '_validate_public_url'):
             http.fetch('https://site.example/x', retries=1)
 
     def test_status_codes_become_types_and_stay_runtime_errors(self):
@@ -105,7 +102,7 @@ class FetchRetries(unittest.TestCase):
     def run_fetch(self, *steps, retries=3):
         opener = scripted(*steps)
         with (
-            patch.object(http, 'build_opener', return_value=opener),
+            patch.object(http, '_request', side_effect=opener),
             patch.object(http, '_validate_public_url'),
             patch.object(http.time, 'sleep') as sleep,
         ):
