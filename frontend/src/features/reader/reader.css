@@ -22,3 +22,16 @@
 .reader__keys kbd { border-color: #3a4e3f; background: var(--night-2); color: var(--night-fg); }
 .reader :focus-visible { outline-color: var(--brand); }
 @media (max-width: 800px) { .reader__select { max-width: 150px; } .reader__keys { display: none; } }
+
+/* Mode immersif : les commandes passent par-dessus les pages et se masquent d’un toucher au centre. */
+@media (max-width: 800px), (pointer: coarse) {
+  .reader__surface { position: relative; }
+  .reader__bar, .reader__pager { position: absolute; left: 0; right: 0; z-index: 2; transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+  .reader__bar { top: 0; background: linear-gradient(var(--night), color-mix(in srgb, var(--night) 88%, transparent)); }
+  .reader__pager { bottom: 0; padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom)); }
+  .reader__note { position: absolute; left: 0; right: 0; bottom: var(--space-10); z-index: 1; text-align: center; }
+  .reader__surface--immersive .reader__bar { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+  .reader__surface--immersive .reader__pager { transform: translateY(100%); opacity: 0; pointer-events: none; }
+  .reader__body--paged { padding-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .reader__bar, .reader__pager { transition: none; } }

@@ -6,3 +6,6 @@
 .brand--dark .brand__tagline { color: var(--night-muted); }
 .brand--light { color: var(--text); justify-content: center; }
 .brand--light .brand__tagline { color: var(--muted); }
+
+.brand--compact .brand__name { display: none; }
+.brand--compact { justify-content: center; }

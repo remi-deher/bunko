@@ -45,6 +45,8 @@
 
   /* Mise en page */
   --sidebar-width: 240px;
+  --sidebar-rail: 72px;
+  --topbar-h: 60px;
   --content-max: 1360px;
   --page-pad-x: clamp(var(--space-4), 4vw, var(--space-9));
   --page-pad-y: var(--space-8);

@@ -1,6 +1,10 @@
 .rail-wrap { display: grid; gap: var(--space-2); min-width: 0; }
-.rail { display: flex; gap: var(--space-4); overflow-x: auto; padding: var(--space-1) var(--space-1) var(--space-3); margin-inline: calc(-1 * var(--space-1)); scroll-snap-type: x proximity; }
+.rail { display: flex; gap: var(--space-4); overflow-x: auto; padding: var(--space-1) var(--space-1) var(--space-3); margin-inline: calc(-1 * var(--space-1)); scroll-snap-type: x proximity; scrollbar-width: none; --fade-w: var(--space-9); }
+.rail::-webkit-scrollbar { display: none; }
+.rail[data-fade-end='1'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--fade-w)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--fade-w)), transparent); }
+.rail[data-fade-start='1'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-w)); mask-image: linear-gradient(90deg, transparent, #000 var(--fade-w)); }
+.rail[data-fade-start='1'][data-fade-end='1'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-w), #000 calc(100% - var(--fade-w)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fade-w), #000 calc(100% - var(--fade-w)), transparent); }
 .rail > * { flex: none; width: var(--rail-item-w, 320px); scroll-snap-align: start; }
-.rail--open { flex-wrap: wrap; overflow-x: visible; scroll-snap-type: none; }
+.rail--open { flex-wrap: wrap; overflow-x: visible; scroll-snap-type: none; -webkit-mask-image: none !important; mask-image: none !important; }
 .rail__toggle { justify-self: start; }
 @media (max-width: 800px) { .rail > * { width: min(var(--rail-item-w, 320px), 280px); } }
