@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Checkbox, Input, Select, StatusText } from '../../components/ui/index.js';
+import { Button, Checkbox, Dialog, Input, Select, StatusStrip, StatusText } from '../../components/ui/index.js';
 import { api, post, put } from '../../lib/api.js';
 import { useBus } from '../../lib/useBus.js';
 import { EventType, LIMITS } from '../../lib/contracts.js';
@@ -26,7 +26,6 @@ export function FollowPanel() {
       if (t !== token.current) return;
       setSt(d); setError('');
       if (!maxFocused.current) setMax(String(d.settings.max_chapters));
-      if (d.series.some(x => x.alert)) setOpen(true);
     } catch (err) { setError('Indisponible : ' + err.message); }
   }
   useEffect(() => {
@@ -58,11 +57,15 @@ export function FollowPanel() {
     save({ quiet: quietValue(from, to) });
   };
   return (
-    <details class="follow" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary class="follow__summary">
-        <strong>Suivi automatique</strong>
-        <span>{error || (st ? followSummary(st, nowSec()) : '')}</span>
-      </summary>
+    <>
+      <StatusStrip tone={alerts.length ? 'warning' : 'ok'} actions={<>
+        <Button variant="ghost" size="sm" disabled={!s || !s.enabled || !st.series.length} onClick={runNow}>Vérifier maintenant</Button>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>Réglages</Button>
+      </>}>
+        <b>Suivi automatique</b> · {error || (st ? followSummary(st, nowSec()) : 'Chargement…')}
+      </StatusStrip>
+      <StatusText>{!open && msg}</StatusText>
+      <Dialog open={open} onClose={() => setOpen(false)} size="lg" title="Suivi automatique" footer={<Button variant="secondary" onClick={() => setOpen(false)}>Fermer</Button>}>
       {s && (
         <div class="follow__body">
           <Checkbox label="Vérifier automatiquement les séries suivies" checked={s.enabled} onChange={e => save({ enabled: e.currentTarget.checked })} />
@@ -87,7 +90,6 @@ export function FollowPanel() {
                 save({ max_chapters: v });
               }} />
             <span>chapitres</span>
-            <Button variant="secondary" size="sm" disabled={!s.enabled || !st.series.length} onClick={runNow}>Vérifier maintenant</Button>
           </div>
           <p id="follow-max-help" class="follow__hint">Au-delà de cette limite par actualisation, rien n’est téléchargé tout seul : choisissez les chapitres vous-même.</p>
           {alerts.length > 0 && (
@@ -99,6 +101,8 @@ export function FollowPanel() {
           <StatusText>{msg}</StatusText>
         </div>
       )}
-    </details>
+
+      </Dialog>
+    </>
   );
 }

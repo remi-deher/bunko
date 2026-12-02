@@ -1,7 +1,20 @@
 .rail .media-card__title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: var(--text-md); }
 
 /* Barre d’outils collée en haut pendant le défilement de la grille */
-.lib-toolbar { position: sticky; top: 0; z-index: 5; display: grid; gap: var(--space-3); padding-block: var(--space-3); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); }
-.lib-toolbar__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.lib-toolbar .select { border-radius: var(--radius-md); }
 
+
+
+
+
+/* Cloche des séries suivies, sources en petit, statistiques de l'en-tête */
+.tile__bell { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #0007; color: #fff; }
+.tile__fresh { margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--ok-bg); color: var(--ok); font-size: 11px; }
+.tile__info .tile__src { font-size: 11px; letter-spacing: .02em; }
+.tile__books { display: none; }
+.tiles--list .tile__books { display: block; }
+.tiles--list .tile__read { width: 190px; }
+.tiles--compact .tile__bell { display: none; }
+.lib-stats { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); }
+.lib-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.lib-stats__hot { color: var(--ok); font-weight: var(--weight-bold); }
+@media (max-width: 800px) { .tile__info .tile__src { display: none; } .tiles--list .tile__info .tile__src { display: block; } }

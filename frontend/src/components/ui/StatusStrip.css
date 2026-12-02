@@ -1,0 +1,11 @@
+.status-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.status-strip__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); }
+.status-strip__text { flex: 1 1 240px; min-width: 0; font-size: var(--text-sm); color: var(--muted); }
+.status-strip__text b { color: var(--text); }
+.status-strip__actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }
+.status-strip--info { border-color: var(--info-line); background: var(--info-bg); }
+.status-strip--info .status-strip__dot { background: var(--info); }
+.status-strip--info .status-strip__text, .status-strip--info .status-strip__text b { color: var(--info); }
+.status-strip--warning { border-color: var(--warn-line); background: var(--warn-bg); }
+.status-strip--warning .status-strip__dot { background: var(--warn); }
+.status-strip--warning .status-strip__text, .status-strip--warning .status-strip__text b { color: var(--warn); }

@@ -172,7 +172,7 @@ export function shouldFlushProgress(pending, url, rec) {
 /* ---------- Textes et filtres partagés ---------- */
 
 // Filtres à pastilles ([{ key, label, test }]) : options avec leur compteur, puis éléments du filtre choisi.
-export const filterCounts = (filters, items) => filters.map(f => ({ key: f.key, label: f.label, count: items.filter(f.test).length }));
+export const filterCounts = (filters, items) => filters.map(f => ({ key: f.key, label: f.label, count: items.filter(f.test).length, ...(f.tone && { tone: f.tone }) }));
 export const applyFilter = (filters, key, items) => items.filter((filters.find(f => f.key === key) || filters[0]).test);
 
 // « Titre : 2 nouveaux chapitres (12, 13) » pour l'événement `series.new_chapters` ; au plus trois numéros cités.
