@@ -40,9 +40,11 @@ def search(source_id: str, q: str) -> list[dict[str, Any]]:
     return _require(source_id).call(WorkerCommand.SEARCH, q)
 
 
-def capture(source_id: str, page: str, folder: Path, timeout: float) -> None:
-    """Planches d'un chapitre capturées par le navigateur de la source, écrites dans `folder` (aperçu)."""
-    _require(source_id).call(WorkerCommand.CAPTURE, json.dumps({'page': page, 'folder': str(folder)}), timeout=timeout)
+def capture(source_id: str, page: str, folder: Path, timeout: float) -> dict | None:
+    """Planches d'un chapitre capturées par le navigateur de la source, écrites dans `folder` (aperçu) ; renvoie les
+    chiffres de la capture (planches, durée, pas de défilement, hauteur de fenêtre) si la source les donne."""
+    results = _require(source_id).call(WorkerCommand.CAPTURE, json.dumps({'page': page, 'folder': str(folder)}), timeout=timeout)
+    return (results[0] if results else {}).get('stats')
 
 
 def fetch_image(source_id: str, url: str, max_bytes: int) -> bytes:

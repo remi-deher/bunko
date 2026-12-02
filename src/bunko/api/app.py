@@ -92,7 +92,21 @@ def mount_interface(app: FastAPI, web: Path) -> None:
         return HTMLResponse(UI_MISSING, status_code=503)
 
 
+def configure_logging() -> None:
+    """Journal de l'application (`bunko.*`) sur la sortie d'erreur, à partir du niveau INFO : durées des aperçus,
+    avertissements du navigateur. Uvicorn ne configure que ses propres journaux."""
+    logger = logging.getLogger('bunko')
+    if logger.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(levelname)s:     %(name)s - %(message)s'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+
 def create_app(auth: AuthConfig | None = None, web_dir: Path | None = None) -> FastAPI:
+    configure_logging()
     app = FastAPI(
         title='Bunko',
         version=__version__,

@@ -149,10 +149,18 @@ def _captured_files(folder: Path) -> list[str]:
     )
 
 
+def _collect_text(stats: dict | None) -> str:
+    if not stats:
+        return 'sans chiffres'
+    return f'{stats.get("seconds")} s, {stats.get("steps")} pas, fenêtre {stats.get("height")} px'
+
+
 def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
     """Planches d'un chapitre lues par le navigateur de la source (EpsilonSoft), gardées en cache temporaire."""
     folder = PREVIEW_DIR / hashlib.sha1(f'{url}|{chapter}'.encode()).hexdigest()[:20]
+    asked = time.monotonic()
     with _CAPTURE_LOCK:
+        waited = time.monotonic() - asked  # une capture (ou un préchargement) passait avant
         files = _captured_files(folder)
         if files:
             folder.touch()
@@ -161,13 +169,22 @@ def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
         _prune_preview_cache(folder)
         shutil.rmtree(folder, ignore_errors=True)
         try:
-            pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT)  # navigateur partagé avec la recherche
+            stats = pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT)  # navigateur partagé avec la recherche
         except RuntimeError as e:
             shutil.rmtree(folder, ignore_errors=True)
             raise SourceUnavailableError(str(e))
         files = _captured_files(folder)
         if not files:
             shutil.rmtree(folder, ignore_errors=True)
+        logger.info(
+            'Aperçu %s, chapitre %s : %d planches en %.1f s (attente %.1f s ; collecte %s)',
+            src.name,
+            chapter,
+            len(files),
+            time.monotonic() - asked,
+            waited,
+            _collect_text(stats),
+        )
     if not files:
         raise SourceUnavailableError('Aucune image trouvée sur la page du chapitre.')
     return files

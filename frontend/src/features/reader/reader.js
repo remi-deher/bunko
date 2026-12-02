@@ -30,6 +30,7 @@ export async function openReader(req, from) {
     const page = Math.max(0, Math.min(info.pages - 1, start));
     reader.value = { ...reader.value, info, page, mode: resolveReaderMode(S.settings.mode, info.rtl) };
     if (info.pages || info.pdf) saveProgress();
+    prefetchNeighbours();
   } catch (err) {
     if (reader.value?.req === req) reader.value = { ...reader.value, error: 'Lecture impossible : ' + err.message };
   }
@@ -96,6 +97,19 @@ export function neighbour(d) {
   const idx = cur.chapters.indexOf(r.req.chapter);
   const chapter = idx < 0 ? null : cur.chapters[idx + d];
   return chapter ? chapterReaderRequest(chapter) : null;
+}
+
+// Aperçus voisins préparés en arrière-plan, le suivant puis le précédent : leur capture (environ une minute pour
+// EpsilonSoft) est faite pendant la lecture. Le serveur les garde en cache ; un voisin déjà préparé n'est pas redemandé.
+const prefetched = new Set();
+async function prefetchNeighbours() {
+  const requests = [neighbour(1), neighbour(-1)].filter(n => n && n.kind === ReadKind.PREVIEW);
+  for (const n of requests) {
+    const url = rq('info', n);
+    if (prefetched.has(url)) continue;
+    prefetched.add(url);
+    try { await api(url); } catch { prefetched.delete(url); /* réessayé à la prochaine ouverture */ }
+  }
 }
 
 export function openNeighbour(d) {
