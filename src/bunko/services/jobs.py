@@ -47,8 +47,20 @@ def _emit_job(job: int) -> None:
             return
         series = db.get_series(c, row['url'])
     view = job_view(row)
-    view['title'] = (series['title'] if series else None) or view['url']
+    view['title'] = _title(series['title'] if series else None, view['url'])
     bus.publish(EventType.JOB_UPDATED, view)
+
+
+def _title(series_title: str | None, url: str) -> str:
+    """Titre affiché pour une tâche : celui de sa série, à défaut son adresse."""
+    return series_title or url
+
+
+def _enqueue(*jobs: int) -> None:
+    """Annonce les nouvelles tâches à l'interface puis les met dans la file d'exécution."""
+    for job in jobs:
+        _emit_job(job)
+        QUEUE.put(job)
 
 
 def _release_browser_profile(url: str) -> None:
@@ -219,8 +231,7 @@ def create_job(b: JobIn) -> dict[str, Any]:
             b.size if b.grouping == Grouping.BATCHES else None,
             replace=b.replace,
         )
-    _emit_job(job)
-    QUEUE.put(job)
+    _enqueue(job)
     return {'id': job}
 
 
@@ -305,9 +316,7 @@ def add_group_jobs(b: JobIn) -> dict[str, Any]:
                     batch,
                 )
             )
-    for i in ids:
-        _emit_job(i)
-        QUEUE.put(i)
+    _enqueue(*ids)
     return {'id': ids[0], 'ids': ids, 'batch': batch, 'plan': plan, 'skipped': result['skipped']}
 
 
@@ -323,7 +332,7 @@ def list_jobs() -> list[dict[str, Any]]:
         titles = db.series_titles(c)
         out = [job_view(x) for x in db.list_jobs(c)]
     for d in out:
-        d['title'] = titles.get(d['url']) or d['url']
+        d['title'] = _title(titles.get(d['url']), d['url'])
     return out
 
 
@@ -359,6 +368,5 @@ def retry_job(job: int) -> dict[str, int]:
             row['batch'],
             bool(row['replace']),
         )
-    _emit_job(new)
-    QUEUE.put(new)
+    _enqueue(new)
     return {'id': new}

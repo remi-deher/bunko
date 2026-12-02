@@ -281,7 +281,7 @@ def set_follow(b: FollowIn) -> dict[str, Any]:
     url = canon(b.url)
     with connect() as c:
         if not db.get_series(c, url):
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         db.set_follow(c, url, b.follow, b.auto_download)
         row = db.get_series(c, url)
     if not b.follow:

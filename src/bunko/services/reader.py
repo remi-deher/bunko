@@ -261,10 +261,15 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
     return out
 
 
+def _page(items: list, i: int):
+    """Élément `i` d'une liste de pages ; NotFoundError hors bornes."""
+    if not 0 <= i < len(items):
+        raise NotFoundError('Page introuvable.')
+    return items[i]
+
+
 def book_page_meta(url: str, name: str, i: int) -> tuple[Path, int, int, str, str]:
     """Valide l'accès à la page `i` d'un CBZ et renvoie `(chemin, mtime_ns, size, nom_interne, etag)` sans lire l'image."""
-    if i < 0:
-        raise NotFoundError('Page introuvable.')
     p = book_formats(url, name).get('cbz')
     if not p:
         raise NotFoundError('Livre introuvable.')
@@ -273,10 +278,9 @@ def book_page_meta(url: str, name: str, i: int) -> tuple[Path, int, int, str, st
         names, _, _ = _cbz_info_cached(str(p), st.st_mtime_ns, st.st_size)
     except (zipfile.BadZipFile, OSError):
         raise CorruptedDataError('Ce fichier CBZ est illisible.')
-    if i >= len(names):
-        raise NotFoundError('Page introuvable.')
+    entry = _page(list(names), i)
     etag = f'W/"b-{st.st_mtime_ns:x}-{st.st_size:x}-{i}"'
-    return p, st.st_mtime_ns, st.st_size, names[i], etag
+    return p, st.st_mtime_ns, st.st_size, entry, etag
 
 
 def read_book_page_bytes(path: Path, mtime_ns: int, size: int, entry_name: str) -> tuple[bytes, str]:
@@ -290,38 +294,27 @@ def read_book_page_bytes(path: Path, mtime_ns: int, size: int, entry_name: str) 
     return data, Path(entry_name).suffix.lower()
 
 
-def book_page(url: str, name: str, i: int) -> tuple[bytes, str]:
-    """Page `i` d'un CBZ : (octets, extension du fichier image)."""
-    p, mtime_ns, size, entry_name, _ = book_page_meta(url, name, i)
-    return read_book_page_bytes(p, mtime_ns, size, entry_name)
-
-
 def image_page(url: str, name: str, i: int) -> Path:
     """Chemin de la page `i` d'un chapitre dont les images sont enregistrées."""
-    if i < 0:
-        raise NotFoundError('Page introuvable.')
     d = images_dir(url) / chapter_label(Decimal(name))
     files = sorted((x for x in d.iterdir() if _is_image(x)), key=lambda x: natural(x.name)) if d.is_dir() else []
-    if i >= len(files):
-        raise NotFoundError('Page introuvable.')
-    return files[i]
+    return _page(files, i)
 
 
 def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     """Page `i` d'un aperçu, téléchargée depuis la source : (octets, extension)."""
-    if i < 0:
+    if i < 0:  # avant de lancer une capture ou d'interroger la source
         raise NotFoundError('Page introuvable.')
     page, imgs = preview_pages(url, name)
-    if i >= len(imgs):
-        raise NotFoundError('Page introuvable.')
+    image = _page(imgs, i)
     if isinstance(source_of(url), CapturePreviewSource):  # fichier capturé, pas une adresse
         try:
-            data = Path(imgs[i]).read_bytes()
+            data = Path(image).read_bytes()
         except OSError:
             raise NotFoundError('Aperçu expiré : rouvrez le chapitre.')
     else:
         try:
-            data = fetch_image(imgs[i], page)
+            data = fetch_image(image, page)
         except RuntimeError as e:
             raise SourceUnavailableError(str(e))
     ext = image_extension(data)

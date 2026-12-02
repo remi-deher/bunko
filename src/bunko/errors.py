@@ -16,6 +16,11 @@ class InvalidInputError(AppError):
 class NotFoundError(AppError):
     """Ressource demandée introuvable."""
 
+    @classmethod
+    def series(cls) -> 'NotFoundError':
+        """Série absente de la base (message commun à tous les services)."""
+        return cls('Série non enregistrée.')
+
 
 class ConflictError(AppError):
     """Conflit avec l'état courant (doublon, tâche active ou liste incomplète)."""

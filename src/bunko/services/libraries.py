@@ -289,7 +289,7 @@ def assign_series(url: str, lid: int) -> None:
         _require(c, lid)
         series = db.get_series(c, u)
         if not series:
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         if series['library_id'] == lid:
             return
         if db.has_active_jobs(c, u):

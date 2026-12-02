@@ -1,10 +1,8 @@
 """Bibliothèque : séries, états des chapitres, livres présents sur le disque."""
 
-import re
 import shutil
 import stat
 import zipfile
-from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -20,11 +18,11 @@ from bunko.contracts import (
     JobStatus,
 )
 from bunko.db import connect
-from bunko.download.selection import chapter_label
+from bunko.download.selection import chapter_label, label_key
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.media import IMG_EXT
-from bunko.naming import clean_title, legacy_slug_title, num, slug_title, volume_key
+from bunko.naming import clean_title, legacy_slug_title, num, slug_title
 from bunko.services import covers as covers_service
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
@@ -139,6 +137,11 @@ def book_formats(url: str, stem: str) -> dict[str, Path]:
     return {}
 
 
+def empty_state() -> dict[str, Any]:
+    """État d'un chapitre sans fichier ni tâche."""
+    return {'state': ChapterState.NONE, 'formats': [], 'note': '', 'book': None}
+
+
 def chapter_states(
     url: str,
     chapters: list[str],
@@ -198,7 +201,7 @@ def chapter_states(
                 'book': label,
             }
         else:
-            info = {'state': ChapterState.NONE, 'formats': [], 'note': '', 'book': None}
+            info = empty_state()
         st = last.get(ch)
         if st in ACTIVE_JOB_STATUSES:
             info.update(
@@ -230,12 +233,8 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
             'size': size,
             'modified': modified,
         }
-        m = re.fullmatch(r'(chapitre|volume)-(\d+)(?:-(\d+))?', stem)
-        if m:
-            first = m.group(2).lstrip('0') or '0'
-            number = first if not m.group(3) else f'{first}.{m.group(3)}'
-            if m.group(1) == 'volume':
-                number = format(volume_key(Decimal(number)), 'f')
+        number = label_key(stem)
+        if number is not None:
             g.update(kind=BookKind.CHAPTER, chapters=[number])
             cbz = next((directory / n for n, fmt, _ in files if fmt == 'cbz'), None)
             if cbz is not None and cbz.is_file() and not cbz.is_symlink():
@@ -288,7 +287,7 @@ def series_detail(url: str) -> dict[str, Any]:
     with connect() as c:
         row = db.get_series_with_library(c, u)
         if not row:
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         tracked_data = _read_tracking(c, row['slug'])
         jobs_rows = [dict(x) for x in db.series_jobs(c, u)]
     row_dict = dict(row)
@@ -305,7 +304,7 @@ def series_details_many(urls: list[str]) -> list[dict[str, Any]]:
     with connect() as c:
         rows_by_url = db.get_series_many_with_library(c, urls)
         if any(u not in rows_by_url for u in urls):
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         tracked_data = _read_tracking(c)
         jobs_by_url = db.series_jobs_many(c, urls)
     out: list[dict[str, Any]] = []
@@ -383,7 +382,7 @@ def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
     with connect() as c:
         row = db.get_series_with_library(c, url)
         if not row:
-            raise NotFoundError('Série non enregistrée.')
+            raise NotFoundError.series()
         if db.has_active_jobs(c, url):
             raise ConflictError('Une tâche de téléchargement est active pour cette série ; annulez-la d’abord.')
         gid = row['group_id']
