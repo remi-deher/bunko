@@ -4,9 +4,10 @@ import logging
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, MutableMapping
 from typing import Any
 
+from bunko import db as database
 from bunko import sources
 from bunko.browser import pool
 from bunko.browser.commands import WorkerCommand
@@ -22,7 +23,51 @@ from bunko.services.library import canon, is_registered, save_series
 log = logging.getLogger(__name__)
 
 REFRESH: dict[int, dict[str, Any]] = {}
-FAILS: dict[str, tuple[int, float]] = {}
+
+
+class _PersistentFails(MutableMapping[str, tuple[int, float]]):
+    """Échecs d'actualisation par série → (nombre, instant du dernier) ; stockés en base pour que le délai d'attente survive
+    à un redémarrage (sans cela, redémarrer le serveur contournerait la limite de reprises imposée par la source)."""
+
+    def __getitem__(self, url: str) -> tuple[int, float]:
+        with database.connect() as c:
+            row = database.get_refresh_failure(c, url)
+        if row is None:
+            raise KeyError(url)
+        return row['count'], row['last']
+
+    def __setitem__(self, url: str, value: tuple[int, float]) -> None:
+        with database.connect() as c:
+            database.set_refresh_failure(c, url, value[0], value[1])
+
+    def __delitem__(self, url: str) -> None:
+        with database.connect() as c:
+            database.delete_refresh_failure(c, url)
+
+    def __iter__(self) -> Iterator[str]:
+        with database.connect() as c:
+            return iter([r['url'] for r in database.list_refresh_failures(c)])
+
+    def __len__(self) -> int:
+        with database.connect() as c:
+            return len(database.list_refresh_failures(c))
+
+    def pop(self, url, *default):  # un seul aller-retour, sans lecture préalable
+        with database.connect() as c:
+            row = database.get_refresh_failure(c, url)
+            database.delete_refresh_failure(c, url)
+        if row is not None:
+            return row['count'], row['last']
+        if default:
+            return default[0]
+        raise KeyError(url)
+
+    def clear(self) -> None:
+        with database.connect() as c:
+            database.clear_refresh_failures(c)
+
+
+FAILS: MutableMapping[str, tuple[int, float]] = _PersistentFails()
 rlock = threading.Lock()
 # Rappels appelés après chaque enregistrement réussi avec (url, chapitres ajoutés) : le suivi y branche le téléchargement automatique.
 after_save: list[Callable[[str, list[str]], None]] = []

@@ -1,8 +1,10 @@
 """Requêtes HTTP génériques avec reprises, plafond mémoire et garde-fou anti-SSRF."""
 
 import ipaddress
+import random
 import socket
 import time
+from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -34,6 +36,30 @@ def caused_by(exc: BaseException | None, kind: type[BaseException]) -> bool:
 
 HEADERS = {'User-Agent': 'Mozilla/5.0 (compatible; Bunko/1.0)', 'Accept': '*/*'}
 DEFAULT_MAX_BYTES = 50_000_000
+MAX_RETRY_AFTER = 120  # plafond de l'attente demandée par le site (secondes) : on ne bloque pas un lot pour plus longtemps
+FORBIDDEN_RETRIES = 1  # un 403 isolé (Cloudflare, limitation passagère) est retenté ce nombre de fois avant d'abandonner
+
+
+def retry_after_seconds(value: str | None, now: float | None = None) -> float | None:
+    """Attente demandée par l'en-tête `Retry-After` (secondes ou date HTTP), plafonnée ; None si absent ou illisible."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        wait = float(value)
+    else:
+        try:
+            wait = parsedate_to_datetime(value).timestamp() - (time.time() if now is None else now)
+        except (TypeError, ValueError):
+            return None
+    return min(max(wait, 0.0), float(MAX_RETRY_AFTER))
+
+
+def backoff_delay(attempt: int, retry_after: float | None = None) -> float:
+    """Délai avant l'essai suivant : exponentiel avec gigue (évite que les reprises se synchronisent) ; `Retry-After` fait
+    plancher quand le site le demande."""
+    delay = 2 ** (attempt + 1) * random.uniform(0.75, 1.25)
+    return max(delay, retry_after) if retry_after is not None else delay
 
 
 def _validate_public_url(url: str) -> None:
@@ -65,6 +91,7 @@ def fetch(
     if referer:
         headers['Referer'] = referer
     opener = build_opener(_SafeRedirectHandler)
+    forbidden = 0
     for attempt in range(retries):
         try:
             _validate_public_url(url)
@@ -79,19 +106,24 @@ def fetch(
         except ValueError as exc:
             raise FetchError(str(exc)) from exc
         except HTTPError as exc:
-            if exc.code == 403:
+            retry_after = retry_after_seconds(exc.headers.get('Retry-After')) if exc.headers else None
+            if exc.code == 403 and forbidden < FORBIDDEN_RETRIES and attempt + 1 < retries:
+                forbidden += 1  # refus peut-être passager : une nouvelle tentative avant de renoncer
+                error = exc
+            elif exc.code == 403:
                 raise AccessDenied(
                     'accès refusé (HTTP 403), éventuellement par Cloudflare ; ouvrir le site dans un navigateur pour vérifier son accessibilité'
                 ) from exc
-            if exc.code == 404:
+            elif exc.code == 404:
                 raise RemoteNotFound('page ou image introuvable (HTTP 404)') from exc
-            if exc.code != 429 and exc.code < 500:
+            elif exc.code != 429 and exc.code < 500:
                 raise FetchError(f'erreur HTTP {exc.code}') from exc
-            error: Exception = exc
+            else:
+                error = exc
         except (URLError, TimeoutError, OSError) as exc:
             if isinstance(exc, URLError) and isinstance(exc.reason, ValueError):
                 raise FetchError(str(exc.reason)) from exc
-            error = exc
+            error, retry_after = exc, None
         if attempt + 1 < retries:
-            time.sleep(2 ** (attempt + 1))
+            time.sleep(backoff_delay(attempt, retry_after))
     raise FetchError(f'échec après {retries} tentatives : {error}')
