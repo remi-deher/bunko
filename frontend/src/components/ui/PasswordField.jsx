@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { passwordStrength, STRENGTH_LABEL } from '../../lib/password.js';
 import { Icon } from './Icon.jsx';
+import './Field.css';
 import './PasswordField.css';
 
 /**

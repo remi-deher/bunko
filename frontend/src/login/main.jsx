@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
-import { Alert, Button, Panel, PasswordField } from '../components/ui/index.js';
+import { Alert, Button, PasswordField } from '../components/ui/index.js';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import { getSession, request } from '../lib/api.js';
@@ -40,12 +40,13 @@ function LoginPage() {
 
   return (
     <AuthLayout>
-      <Panel as="form" onSubmit={submit} noValidate>
+      <form class="auth__form" onSubmit={submit} noValidate>
         <h1>Connexion</h1>
+        <p class="auth__lead">Saisissez le mot de passe de votre bibliothèque.</p>
         <PasswordField id="password" label="Mot de passe" value={password} onInput={setPassword} inputRef={field} name="password" />
         {error && <Alert>{error}</Alert>}
         <Button type="submit" block disabled={busy}>Se connecter</Button>
-      </Panel>
+      </form>
     </AuthLayout>
   );
 }

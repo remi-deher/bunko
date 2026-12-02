@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AuthLayout } from '../components/layout/AuthLayout.jsx';
-import { Alert, Button, Panel, PasswordField, Steps } from '../components/ui/index.js';
+import { Alert, Button, PasswordField, Steps } from '../components/ui/index.js';
 import { getSession, request } from '../lib/api.js';
 import { MISMATCH, MIN_LENGTH, passwordProblem } from '../lib/password.js';
 import '../styles/tokens.css';
@@ -14,7 +14,7 @@ const STEPS = ['Bienvenue', 'Mot de passe', 'Terminé'];
 
 function Welcome({ next }) {
   return (
-    <Panel as="section" aria-labelledby="setup-title">
+    <section class="auth__form" aria-labelledby="setup-title">
       <h1 id="setup-title" tabIndex={-1}>Bienvenue dans Bunko</h1>
       <p>Avant de commencer, choisissez le mot de passe qui protégera l’accès à votre bibliothèque. Il vous sera demandé à chaque nouvelle connexion.</p>
       <ul class="setup__points">
@@ -23,7 +23,7 @@ function Welcome({ next }) {
         <li>Terminez cette étape maintenant : tant qu’aucun mot de passe n’est choisi, la première personne qui ouvre cette page peut le définir.</li>
       </ul>
       <Button size="lg" block onClick={next}>Choisir un mot de passe</Button>
-    </Panel>
+    </section>
   );
 }
 
@@ -48,7 +48,7 @@ function ChoosePassword({ min, done }) {
   }
 
   return (
-    <Panel as="form" aria-labelledby="setup-title" onSubmit={submit} noValidate>
+    <form class="auth__form" aria-labelledby="setup-title" onSubmit={submit} noValidate>
       <h1 id="setup-title">Choisissez votre mot de passe</h1>
       <PasswordField id="new-password" label="Mot de passe" autocomplete="new-password" strength inputRef={first}
         error={tried && problem && problem !== MISMATCH ? problem : ''}
@@ -58,7 +58,7 @@ function ChoosePassword({ min, done }) {
         error={tried && problem === MISMATCH ? problem : ''} />
       {error && <Alert>{error}</Alert>}
       <Button type="submit" size="lg" block disabled={busy}>Enregistrer le mot de passe</Button>
-    </Panel>
+    </form>
   );
 }
 
@@ -66,11 +66,11 @@ function Finished() {
   const go = useRef(null);
   useEffect(() => go.current?.focus(), []);
   return (
-    <Panel as="section" aria-labelledby="setup-title">
+    <section class="auth__form" aria-labelledby="setup-title">
       <h1 id="setup-title">C’est prêt</h1>
       <p>Votre mot de passe est enregistré et vous êtes connecté sur cet appareil. Vous pouvez maintenant chercher vos premières séries.</p>
       <a ref={go} class="btn btn--primary btn--lg btn--block" href="/#/decouvrir">Ouvrir Bunko</a>
-    </Panel>
+    </section>
   );
 }
 
