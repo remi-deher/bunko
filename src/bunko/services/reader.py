@@ -312,10 +312,20 @@ def read_book_page_bytes(path: Path, mtime_ns: int, size: int, entry_name: str) 
     return data, Path(entry_name).suffix.lower()
 
 
+@lru_cache(maxsize=64)
+def _sorted_images(folder: str, mtime_ns: int) -> tuple[Path, ...]:
+    """Images d'un dossier en ordre naturel. `mtime_ns` ne sert que de clé : il change quand le contenu change."""
+    return tuple(sorted((x for x in Path(folder).iterdir() if _is_image(x)), key=lambda x: natural(x.name)))
+
+
 def image_page(url: str, name: str, i: int) -> Path:
-    """Chemin de la page `i` d'un chapitre dont les images sont enregistrées."""
+    """Chemin de la page `i` d'un chapitre dont les images sont enregistrées. La liste triée est mise en cache
+    tant que le dossier n'est pas modifié : le lecteur demande les pages l'une après l'autre."""
     d = images_dir(url) / chapter_label(Decimal(name))
-    files = sorted((x for x in d.iterdir() if _is_image(x)), key=lambda x: natural(x.name)) if d.is_dir() else []
+    try:
+        files = list(_sorted_images(str(d), d.stat().st_mtime_ns))
+    except OSError:
+        files = []
     return _page(files, i)
 
 

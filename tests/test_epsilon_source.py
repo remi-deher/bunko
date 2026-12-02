@@ -46,6 +46,12 @@ class FakeBrowser:
     def hide_fixed_overlays(self):
         pass
 
+    ready_after = 0  # nombre d'interrogations avant que le lecteur soit prêt
+
+    def evaluate(self, script):
+        self.polls = getattr(self, 'polls', 0) + 1
+        return self.polls > self.ready_after
+
     def closed_canvas_groups(self):
         return [self.nodes]
 
@@ -85,6 +91,32 @@ class TestEpsilonSource(unittest.TestCase):
             self.assertEqual([p.name for p in files], ['001.png', '002.png'])
             self.assertEqual(missing, 0)
             self.assertEqual(len(adapter.browser.captures), 2)
+
+    def test_capture_waits_for_the_reader_instead_of_sleeping(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(source, 'BrowserSession', FakeBrowser),
+            patch('bunko.waiting.time.sleep') as sleeping,
+        ):
+            adapter = source.EpsilonSession()
+            adapter.browser.decoded = []
+            adapter.browser.ready_after = 2
+            adapter.capture('https://epsilonsoft.to/chapter', Path(folder))
+            self.assertEqual(adapter.browser.polls, 3)
+            self.assertEqual([c.args[0] for c in sleeping.call_args_list], [0.25, 0.25])  # aucune pause de 6 s ni de 3 s
+
+    def test_capture_gives_up_when_the_reader_never_loads(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(source, 'BrowserSession', FakeBrowser),
+            patch('bunko.waiting.time.sleep'),
+            patch('bunko.waiting.time.monotonic', side_effect=[0, 1, 99]),
+        ):
+            adapter = source.EpsilonSession()
+            adapter.browser.decoded = []
+            adapter.browser.ready_after = 10**6
+            with self.assertRaisesRegex(RuntimeError, 'ne s’est pas chargé'):
+                adapter.capture('https://epsilonsoft.to/chapter', Path(folder))
 
     def test_discovery_waits_for_transient_security_check(self):
         adapter = source.EpsilonSession.__new__(source.EpsilonSession)

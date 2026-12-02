@@ -181,7 +181,7 @@ class TestBrowserSession(unittest.TestCase):
 
         driver = Driver()
 
-        def call_function_on(function, object_id, arguments, return_by_value):
+        def call_function_on(function, object_id, arguments, return_by_value, await_promise=False):
             def run():
                 driver.top = arguments[0].value
                 return SimpleNamespace(value={'x': 5, 'y': 1000 + driver.top}), None
