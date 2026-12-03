@@ -4,7 +4,7 @@ import { Button, EmptyState, Grid, ListToolbar, Panel, SearchField, Segmented } 
 import { applyFilter, filterCounts } from '../../lib/logic.js';
 import { useSlashFocus } from '../../lib/useSlashFocus.js';
 import { plural } from '../../lib/util.js';
-import { pending, sources } from '../../state/app.js';
+import { activeSources, pending } from '../../state/app.js';
 import { navigate, seriesLink } from '../../state/router.js';
 import { ResultCard } from './ResultCard.jsx';
 import { RESULT_FILTERS, clearRecent, readRecent, resetSearch, retrySource, runSearch, search, sortedGroups, warmSearch } from './search.js';
@@ -53,7 +53,7 @@ function SearchHero({ mode, setMode, query, setQuery, inputRef }) {
 function SourceStatus({ s }) {
   return (
     <div class="src-row" aria-live="polite">
-      {sources.value.map(src => {
+      {activeSources().map(src => {
         const st = s.state[src.id];
         return (
           <div key={src.id} class={'src-pill src-pill--' + (st || 'load')}>
@@ -81,9 +81,9 @@ function StartPanels({ onPick }) {
       </Panel>
       <Panel padding="md" class="disc-start">
         <h2>Sources actives</h2>
-        {sources.value.length
-          ? <ul class="src-list">{sources.value.map(src => <li key={src.id}><i aria-hidden="true" />{src.name}{src.can_preview && <span>aperçu en ligne</span>}</li>)}</ul>
-          : <p>Chargement…</p>}
+        {activeSources().length
+          ? <ul class="src-list">{activeSources().map(src => <li key={src.id}><i aria-hidden="true" />{src.name}{src.can_preview && <span>aperçu en ligne</span>}</li>)}</ul>
+          : <p>Aucune source active. Activez-en une dans les paramètres.</p>}
       </Panel>
       <Panel padding="md" class="disc-start disc-start--wide">
         <h2>Astuces</h2>
@@ -100,8 +100,8 @@ function StartPanels({ onPick }) {
 function Results({ s }) {
   const [filter, setFilter] = useState('all');
   useEffect(() => setFilter('all'), [s.q]);
-  const ids = sources.value.map(x => x.id), done = ids.every(id => s.state[id]);
-  const failed = sources.value.filter(src => s.state[src.id] === 'ko');
+  const ids = activeSources().map(x => x.id), done = ids.every(id => s.state[id]);
+  const failed = activeSources().filter(src => s.state[src.id] === 'ko');
   const groups = sortedGroups(s), shown = applyFilter(RESULT_FILTERS, filter, groups);
   const multi = groups.filter(g => g.sources.length > 1).length;
   const summary = (done ? '' : 'Recherche en cours… ') + plural(groups.length, 'série', 'séries')
@@ -116,7 +116,7 @@ function Results({ s }) {
         {!done && ids.filter(id => !s.state[id]).map(id => <div key={id} class="skeleton" aria-hidden="true" />)}
         {done && !shown.length && (
           <EmptyState title={groups.length ? 'Aucune série dans ce filtre' : `Aucun résultat pour « ${s.q} »`}>
-            {groups.length ? 'Essayez un autre filtre.' : failed.length ? 'Une source n’a pas répondu : réessayez-la ci-dessus.' : 'Vérifiez l’orthographe ou essayez un titre plus court.'}
+            {!ids.length ? 'Activez une source dans les paramètres pour lancer une recherche.' : groups.length ? 'Essayez un autre filtre.' : failed.length ? 'Une source n’a pas répondu : réessayez-la ci-dessus.' : 'Vérifiez l’orthographe ou essayez un titre plus court.'}
           </EmptyState>
         )}
       </div>

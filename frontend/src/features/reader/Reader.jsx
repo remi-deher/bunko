@@ -80,7 +80,7 @@ export function Reader() {
     if (r && !d.open) d.showModal();
     if (!r && d.open) d.close();
   }, [!!r]);
-  useEffect(() => { if (r?.info) body.current?.focus({ preventScroll: true }); }, [r?.info]);
+  useEffect(() => { if (r?.info) body.current?.focus({ preventScroll: true }); }, [r?.req, !!r?.info]);
 
   const cur = current.value, paged = Boolean(r?.info?.pages && r.mode !== 'scroll'), rtl = isRtlMode(r?.mode), double = isDoubleMode(r?.mode);
   // d : +1 page suivante, -1 précédente, dans le sens de lecture (la double page avance de deux).
@@ -146,7 +146,7 @@ export function Reader() {
   const total = r?.info?.pages || 0;
   const shown = r && total ? (double && paged ? spreadPages(r.page, total, r.cover) : [r.page]) : [];
   const where = shown.length > 1 ? `${shown[0] + 1}–${shown[1] + 1}` : String(shown[0] + 1);
-  const note = !r ? '' : !r.info && !r.error ? (r.req.kind === ReadKind.PREVIEW && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') :
+  const note = !r ? '' : r.info?.capture_error ? `Collecte interrompue : ${r.info.capture_error}` : r.info?.collecting ? 'Collecte des planches en cours…' : !r.info && !r.error ? (r.req.kind === ReadKind.PREVIEW && r.req.source ? `Chargement de l’aperçu depuis ${r.req.source}… cela peut prendre une minute la première fois.` : 'Chargement…') :
     r.info && !r.info.pages && r.info.pdf ? 'Ce livre existe seulement en PDF : lecteur du navigateur.' : '';
   const menu = !r ? [] : [
     { heading: 'Mode de lecture' },
@@ -182,17 +182,17 @@ export function Reader() {
           {r.info && !r.info.pages && (r.info.pdf ? <iframe class="reader__pdf" src={r.info.pdf} title="Lecteur PDF" /> : <p class="reader__note">Aucune page à afficher.</p>)}
           {r.info?.pages > 0 && (paged ? <PagedView r={r} /> : <>
             <ScrollPages r={r} bodyRef={body} />
-            {next && <div class="reader__end"><strong>Chapitre terminé</strong><Button variant="accent" onClick={() => openNeighbour(1)}>Chapitre suivant ›</Button></div>}
+            {next && !r.info.collecting && !r.info.capture_error && <div class="reader__end"><strong>Chapitre terminé</strong><Button variant="accent" onClick={() => openNeighbour(1)}>Chapitre suivant ›</Button></div>}
           </>)}
         </div>
         {total > 0 && <>
-          <p class="reader__pill" aria-hidden="true">Page {where} / {total}</p>
-          <div class="reader__mini" aria-hidden="true" style={{ width: `${(shown[shown.length - 1] + 1) / total * 100}%` }} />
+          <p class="reader__pill" aria-hidden="true">Page {where} / {total}{r.info.collecting ? ' disponibles' : ''}</p>
+          {!r.info.collecting && !r.info.capture_error && <div class="reader__mini" aria-hidden="true" style={{ width: `${(shown[shown.length - 1] + 1) / total * 100}%` }} />}
           <div class={'reader__pager' + (rtl ? ' reader__pager--rtl' : '')}>
             <Button variant="secondary" size="sm" iconOnly icon={rtl ? 'next' : 'back'} aria-label="Page précédente" disabled={r.page === 0} onClick={() => (paged ? turn(-1) : setPage(r.page - 1))} />
             <input type="range" class="reader__slider" min="0" max={total - 1} value={r.page} dir={rtl ? 'rtl' : 'ltr'} aria-label="Page"
-              aria-valuetext={`Page ${where} sur ${total}`} onInput={e => jump(Number(e.currentTarget.value))} />
-            <span class="reader__count" role="status">{where} / {total}</span>
+              aria-valuetext={`Page ${where} sur ${total}${r.info.collecting ? ' disponibles' : ''}`} onInput={e => jump(Number(e.currentTarget.value))} />
+            <span class="reader__count" role="status">{where} / {total}{r.info.collecting ? ' disponibles' : ''}</span>
             <Button variant="secondary" size="sm" iconOnly icon={rtl ? 'back' : 'next'} aria-label="Page suivante" disabled={r.page >= total - 1 || (double && shown[shown.length - 1] >= total - 1)} onClick={() => (paged ? turn(1) : setPage(r.page + 1))} />
           </div>
         </>}

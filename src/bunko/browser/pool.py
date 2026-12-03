@@ -41,11 +41,14 @@ def search(source_id: str, q: str) -> list[dict[str, Any]]:
     return _require(source_id).call(WorkerCommand.SEARCH, q)
 
 
-def capture(source_id: str, page: str, folder: Path, timeout: float, *, height: int = DEFAULT_PREVIEW_HEIGHT) -> dict | None:
+def capture(
+    source_id: str, page: str, folder: Path, timeout: float, *, height: int = DEFAULT_PREVIEW_HEIGHT, priority=None
+) -> dict | None:
     """Planches d'un chapitre capturées par le navigateur de la source, écrites dans `folder` (aperçu) ; renvoie les
     chiffres de la capture (planches, durée, pas de défilement, hauteur de fenêtre) si la source les donne."""
+    options = {'priority': priority} if priority is not None else {}
     results = _require(source_id).call(
-        WorkerCommand.CAPTURE, json.dumps({'page': page, 'folder': str(folder), 'height': height}), timeout=timeout
+        WorkerCommand.CAPTURE, json.dumps({'page': page, 'folder': str(folder), 'height': height}), timeout=timeout, **options
     )
     return (results[0] if results else {}).get('stats')
 
@@ -74,10 +77,11 @@ def release_profile(url: str) -> None:
         worker.release_profile()
 
 
-def warm_all() -> None:
+def warm_all(*, exclude: frozenset[str] | set[str] = frozenset()) -> None:
     """Préchauffe chaque navigateur en arrière-plan (pendant que l'utilisateur saisit sa recherche)."""
-    for worker in WORKERS.values():
-        threading.Thread(target=worker.warm, daemon=True).start()
+    for source_id, worker in WORKERS.items():
+        if source_id not in exclude:
+            threading.Thread(target=worker.warm, daemon=True).start()
 
 
 def stop_all() -> None:

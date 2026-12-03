@@ -299,6 +299,8 @@ class ReaderInfoOut(BaseModel):
     pdf: str | None = None
     partial: bool
     source_url: str | None = None
+    collecting: bool = False
+    capture_error: str | None = None
 
 
 # --- État persistant de l'interface ------------------------------------------

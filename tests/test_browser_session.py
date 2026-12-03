@@ -1,4 +1,6 @@
 import os
+import socket
+import subprocess
 from pathlib import Path
 import sys
 import types
@@ -107,8 +109,9 @@ class TestBrowserSession(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             profile = Path(tmp) / 'profile'
             profile.mkdir()
-            for stale in browser.PROFILE_LOCKS:  # reste d'un arrêt brutal
-                (profile / stale).write_text('x')
+            (profile / 'SingletonLock').symlink_to(f'{socket.gethostname()}-99999999')
+            for stale in ('SingletonCookie', 'SingletonSocket'):
+                (profile / stale).symlink_to('/tmp/bunko-absent-socket')
             with ExitStack() as stack:
                 for cm in self.open_session({'BUNKO_BROWSER_PROFILE': str(profile)}):
                     stack.enter_context(cm)
@@ -119,6 +122,58 @@ class TestBrowserSession(unittest.TestCase):
                         self.assertIsNone(second.driver.kwargs['profile'])
                 with browser.BrowserSession() as third:  # le verrou est libéré à la fermeture
                     self.assertEqual(third.driver.kwargs['profile'], str(profile))
+
+    def test_dead_process_profile_recovers_broken_symlinks_after_restart(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / 'profile'
+            profile.mkdir()
+            child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
+            try:
+                (profile / 'SingletonLock').symlink_to(f'{socket.gethostname()}-{child.pid}')
+                (profile / 'SingletonCookie').symlink_to('/tmp/bunko-missing-cookie')
+                (profile / 'SingletonSocket').symlink_to('/tmp/bunko-missing-socket')
+                with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': str(profile)}, clear=True):
+                    self.assertEqual(browser.acquire_profile(), (None, None))
+                self.assertTrue(all(os.path.lexists(profile / name) for name in browser.PROFILE_LOCKS))
+                child.kill()
+                child.wait()
+                with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': str(profile)}, clear=True):
+                    recovered, lock = browser.acquire_profile()
+                self.assertEqual(recovered, profile)
+                self.assertFalse(any(os.path.lexists(profile / name) for name in browser.PROFILE_LOCKS))
+                lock.close()
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+
+    def test_live_external_chrome_socket_is_not_removed(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / 'profile'
+            profile.mkdir()
+            endpoint = Path(tmp) / 'socket'
+            with socket.socket(socket.AF_UNIX) as server:
+                server.bind(str(endpoint))
+                server.listen()
+                (profile / 'SingletonSocket').symlink_to(endpoint)
+                with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': str(profile)}, clear=True):
+                    self.assertEqual(browser.acquire_profile(), (None, None))
+                self.assertTrue((profile / 'SingletonSocket').is_symlink())
+
+    def test_foreign_host_lock_is_left_alone(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / 'profile'
+            profile.mkdir()
+            (profile / 'SingletonLock').symlink_to('another-host-123')
+            with patch.dict(os.environ, {'BUNKO_BROWSER_PROFILE': str(profile)}, clear=True):
+                self.assertEqual(browser.acquire_profile(), (None, None))
+            self.assertTrue((profile / 'SingletonLock').is_symlink())
 
     def test_profile_defaults_to_the_data_folder_and_can_be_disabled(self):
         import tempfile

@@ -48,6 +48,10 @@ class EpsilonSearch(unittest.TestCase):
         self.assertFalse(second.kwargs['cloudflare'])
         self.assertEqual(second.kwargs['timeout'], 30)
 
+    def test_warm_starts_session_without_navigating(self):
+        self.source.warm()
+        self.browser.navigate.assert_not_called()
+
     def test_challenge_after_a_warm_session_uses_bypass_once(self):
         self.session.cleared = True
         self.browser.evaluate.side_effect = [

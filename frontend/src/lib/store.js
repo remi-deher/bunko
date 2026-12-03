@@ -37,7 +37,12 @@ async function migrateLocalStorage() {
 }
 
 export const setting = (key, fallback) => S.settings[key] ?? fallback;
-export const setSetting = (key, value) => { S.settings[key] = value; touch(); quiet(post('/api/state/settings', { key, value })); };
+let sourceSettingsQueue = Promise.resolve();
+export const setSetting = (key, value) => {
+  S.settings[key] = value; touch();
+  if (key === 'disabled_sources') sourceSettingsQueue = sourceSettingsQueue.then(() => post('/api/state/settings', { key, value })).catch(() => {});
+  else quiet(post('/api/state/settings', { key, value }));
+};
 
 // Les nouveautés vues, la progression et les préréglages sont envoyés de façon différée et vidés à la fermeture.
 const seenQueue = deferredQueue(400, items => sendOnLeave('/api/state/seen', { items }));

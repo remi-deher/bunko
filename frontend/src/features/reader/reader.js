@@ -21,7 +21,7 @@ export async function openReader(req, from) {
   const saved = S.settings.mode;
   reader.value = { req, info: null, error: '', page: req.page || 0, mode: saved || 'scroll', cover: S.settings.cover !== 'off' };
   try {
-    const info = await api(rq('info', req));
+    const info = await api(rq('info', req, { progressive: true }));
     if (reader.value?.req !== req) return;
     const bookmark = req.kind === ReadKind.BOOK && req.chapter
       ? info.bookmarks.find(mark => mark.title === chapterName(req.chapter))
@@ -30,9 +30,26 @@ export async function openReader(req, from) {
     const page = Math.max(0, Math.min(info.pages - 1, start));
     reader.value = { ...reader.value, info, page, mode: resolveReaderMode(S.settings.mode, info.rtl) };
     if (info.pages || info.pdf) saveProgress();
-    prefetchNeighbours();
+    if (info.collecting) updateCapture(req);
+    else if (!info.capture_error) prefetchNeighbours();
   } catch (err) {
     if (reader.value?.req === req) reader.value = { ...reader.value, error: 'Lecture impossible : ' + err.message };
+  }
+}
+
+async function updateCapture(req) {
+  while (reader.value?.req === req && reader.value.info?.collecting) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (reader.value?.req !== req) return;
+    try {
+      const info = await api(rq('info', req, { progressive: true, progress: true }));
+      if (reader.value?.req !== req) return;
+      reader.value = { ...reader.value, info };
+      if (!info.collecting && !info.capture_error) prefetchNeighbours();
+    } catch (err) {
+      if (reader.value?.req === req) reader.value = { ...reader.value, error: 'Actualisation de l’aperçu impossible : ' + err.message };
+      return;
+    }
   }
 }
 
@@ -114,10 +131,10 @@ const prefetched = new Set();
 async function prefetchNeighbours() {
   const requests = [neighbour(1), neighbour(-1)].filter(n => n && n.kind === ReadKind.PREVIEW);
   for (const n of requests) {
-    const url = rq('info', n);
+    const url = rq('info', n, { progressive: true, background: true });
     if (prefetched.has(url)) continue;
     prefetched.add(url);
-    try { await api(url); } catch { prefetched.delete(url); /* réessayé à la prochaine ouverture */ }
+    try { await api(url, { priority: 'low' }); } catch { prefetched.delete(url); /* réessayé à la prochaine ouverture */ }
   }
 }
 

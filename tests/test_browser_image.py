@@ -55,7 +55,7 @@ class EpsilonBrowserImage(unittest.TestCase):
 
     def read(self, browser, url=URL, max_bytes=1_000_000, **options):
         session = type('S', (), {'browser': browser})()
-        with patch('bunko.sources.epsilonsoft._session', return_value=session), patch.object(self.source, 'warm') as warm:
+        with patch('bunko.sources.epsilonsoft._session', return_value=session), patch.object(self.source, '_library') as warm:
             return self.source.browser_image(url, max_bytes, **options), warm
 
     def test_epsilonsoft_declares_that_its_images_need_the_browser(self):
@@ -71,7 +71,7 @@ class EpsilonBrowserImage(unittest.TestCase):
     def test_the_browser_is_brought_back_to_the_site_first(self):
         browser = FakeBrowser(ok(), origin='chrome://new-tab-page')
         _, warm = self.read(browser)
-        warm.assert_called_once()
+        warm.assert_called_once_with(None, 45)
 
     def test_the_result_is_awaited(self):
         browser = FakeBrowser(ok(), pending=3)
