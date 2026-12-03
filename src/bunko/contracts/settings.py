@@ -11,6 +11,11 @@ from bunko.contracts.limits import FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS, B
 
 DEFAULT_PREVIEW_HEIGHT = 48000
 
+# Visionneuse : disposition des planches, sens de lecture et ajustement (réglages généraux et propres à une série).
+READER_LAYOUTS = ('auto', 'single', 'double', 'vertical')
+READER_DIRECTIONS = ('ltr', 'rtl')
+READER_FITS = ('screen', 'width', 'height', 'real')
+
 
 def parse_quiet(value: str | None) -> tuple[int, int] | None:
     """« 23-7 » → (23, 7) : heures calmes, début inclus, fin exclue. Toute valeur absente ou invalide donne None."""
@@ -83,7 +88,12 @@ REGISTRY: dict[str, Setting] = {
     for s in (
         Setting('theme', 'auto', choices=('auto', 'light', 'dark'), interface=True),
         Setting('sort', 'recent', choices=('recent', 'az', 'unread', 'chapters'), interface=True),
+        # « mode » : ancien réglage unique, relu tant que « layout » n'est pas choisi.
         Setting('mode', 'scroll', choices=('scroll', 'page', 'page-rtl', 'double', 'double-rtl'), interface=True),
+        # Valeur vide : rien de choisi, la visionneuse décide d'après le livre.
+        Setting('layout', '', choices=('', *READER_LAYOUTS), interface=True),
+        Setting('direction', '', choices=('', *READER_DIRECTIONS), interface=True),
+        Setting('fit', 'screen', choices=READER_FITS, interface=True),
         Setting('cover', 'on', choices=('on', 'off'), interface=True),  # double page : la couverture reste seule
         Setting('view', 'grid', choices=('grid', 'list', 'compact'), interface=True),
         # « all » ou l'identifiant d'une bibliothèque existante : l'identifiant est vérifié par `services.state`.

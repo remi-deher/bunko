@@ -158,31 +158,40 @@ export function rebuildJobs(books, fallbackUrl) {
   return [...jobs.values()];
 }
 
-export function resolveReaderMode(saved, rtl) {
-  if (saved === 'scroll') return 'scroll';
-  if (saved === 'page' || saved === 'page-rtl') return rtl ? 'page-rtl' : 'page';
-  if (saved === 'double' || saved === 'double-rtl') return rtl ? 'double-rtl' : 'double';
-  return rtl ? 'page-rtl' : 'scroll';
+/* Réglages de lecture effectifs : choix de la lecture en cours, puis de la série, puis réglage général ; à défaut, d'après
+   le livre (`rtl`) et l'ancien réglage unique « mode ». */
+export function resolveReading(session = {}, series = {}, general = {}, rtl = false) {
+  const pick = key => session[key] || series[key] || general[key] || '';
+  const mode = general.mode || '';
+  const legacy = mode === 'scroll' ? 'vertical' : mode.startsWith('double') ? 'double' : mode ? 'single' : rtl ? 'single' : 'vertical';
+  return {
+    layout: pick('layout') || legacy,
+    direction: pick('direction') || (rtl ? 'rtl' : 'ltr'),
+    fit: pick('fit') || 'screen',
+    cover: (pick('cover') || 'on') !== 'off',
+  };
 }
 
-export const isDoubleMode = mode => mode === 'double' || mode === 'double-rtl';
-export const isRtlMode = mode => mode === 'page-rtl' || mode === 'double-rtl';
-
-/* Double page (index de page à partir de 0) : avec « couverture », la page 0 est seule puis les pages vont par deux (1-2, 3-4…) ;
-   sans, elles vont par deux dès la première (0-1, 2-3…). */
-export function spreadStart(page, cover) {
-  if (page <= 0) return 0;
-  return cover ? page - ((page - 1) % 2) : page - (page % 2);
+/* Double page (index à partir de 0) : les pages vont par deux, sauf la couverture (si demandée) et les planches larges
+   (`wide`), qui restent seules. */
+export function spreads(total, cover, wide) {
+  const out = [];
+  for (let i = 0; i < total;) {
+    const solo = (cover && i === 0) || wide?.has(i) || i + 1 >= total || wide?.has(i + 1);
+    out.push(solo ? [i] : [i, i + 1]);
+    i += solo ? 1 : 2;
+  }
+  return out;
 }
-export function spreadPages(page, total, cover) {
-  const s = spreadStart(page, cover);
-  return (cover && s === 0) || s + 1 >= total ? [s] : [s, s + 1];
+export function spreadPages(page, total, cover, wide) {
+  const all = spreads(total, cover, wide);
+  return all.find(s => s.includes(page)) || all[all.length - 1] || [0];
 }
-/** Début de la double page suivante (d > 0) ou précédente (d < 0). */
-export function spreadStep(page, d, total, cover) {
-  const s = spreadStart(page, cover);
-  if (d > 0) return Math.min(total - 1, s + spreadPages(s, total, cover).length);
-  return s === 0 ? 0 : (cover && s - 2 < 1 ? 0 : s - 2);
+export const spreadStart = (page, cover, wide) => spreadPages(Math.max(0, page), Math.max(0, page) + 2, cover, wide)[0];
+/** Début de la double page suivante (d > 0) ou précédente (d < 0) ; reste sur place aux extrémités. */
+export function spreadStep(page, d, total, cover, wide) {
+  const all = spreads(total, cover, wide), at = all.findIndex(s => s.includes(page));
+  return all[Math.max(0, Math.min(all.length - 1, at + Math.sign(d)))]?.[0] ?? 0;
 }
 
 export function shouldFlushProgress(pending, url, rec) {

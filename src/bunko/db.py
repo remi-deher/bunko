@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS tracked_chapters(slug TEXT NOT NULL,chapter TEXT NOT 
 CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));
 CREATE TABLE IF NOT EXISTS refresh_failures(url TEXT PRIMARY KEY,count INTEGER NOT NULL,last REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,path TEXT NOT NULL UNIQUE,is_default INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS reader_prefs(url TEXT PRIMARY KEY,meta TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS series_metadata(url TEXT PRIMARY KEY,meta TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS book_metadata(url TEXT NOT NULL,name TEXT NOT NULL,meta TEXT NOT NULL DEFAULT '{}',PRIMARY KEY(url,name));"""
 
@@ -35,7 +36,7 @@ CREATE INDEX IF NOT EXISTS idx_series_library ON series(library_id);
 CREATE INDEX IF NOT EXISTS idx_series_group ON series(group_id);
 CREATE INDEX IF NOT EXISTS idx_series_follow_check ON series(follow, last_check);"""
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
@@ -75,7 +76,7 @@ JSON_COLUMNS: dict[str, type] = {
     'progress': dict,  # jobs : progression structurée
     'priority': list,  # series_groups : ordre des sources
     'formats': list,  # tracked_chapters, tracked_books
-    'meta': dict,  # series_metadata, book_metadata : champs ComicInfo retouchés
+    'meta': dict,  # series_metadata, book_metadata : champs ComicInfo ; reader_prefs : lecture
 }
 
 
@@ -206,6 +207,7 @@ def delete_series_records(c, url, slug):
     c.execute('DELETE FROM jobs WHERE url=?', (url,))
     c.execute('DELETE FROM series WHERE url=?', (url,))
     c.execute('DELETE FROM series_metadata WHERE url=?', (url,))
+    c.execute('DELETE FROM reader_prefs WHERE url=?', (url,))
     c.execute('DELETE FROM book_metadata WHERE url=?', (url,))
     if not c.execute('SELECT 1 FROM series WHERE slug=?', (slug,)).fetchone():
         c.execute('DELETE FROM tracked_chapters WHERE slug=?', (slug,))
@@ -589,6 +591,17 @@ def add_prefs(c, url, lecture, fmt, grouping, size):
         'INSERT OR IGNORE INTO prefs(url,lecture,format,grouping,size) VALUES(?,?,?,?,?)',
         (url, lecture, fmt, grouping, size),
     )
+
+
+def list_reader_prefs(c):
+    return c.execute('SELECT url,meta FROM reader_prefs').fetchall()
+
+
+def save_reader_prefs(c, url, meta):
+    if meta:
+        c.execute('INSERT OR REPLACE INTO reader_prefs(url,meta) VALUES(?,?)', (url, json.dumps(meta)))
+    else:
+        c.execute('DELETE FROM reader_prefs WHERE url=?', (url,))
 
 
 def list_settings(c):

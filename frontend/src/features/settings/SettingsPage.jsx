@@ -5,7 +5,7 @@ import { loadSession, logout, session, sessionError } from '../../state/session.
 import { activeSources, sources } from '../../state/app.js';
 import { THEMES, THEME_LABEL, applyTheme, theme } from '../../state/theme.js';
 import { SETTINGS } from '../../lib/contracts.js';
-import { READER_MODE_OPTIONS } from '../../lib/labels.js';
+import { READER_DIRECTION_OPTIONS, READER_FIT_OPTIONS, READER_LAYOUT_OPTIONS } from '../../lib/labels.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { SORTS, VIEWS } from '../library/entries.js';
 import { resetSearch } from '../discover/search.js';
@@ -14,6 +14,13 @@ import './settings.css';
 
 const NAV = [['h-display', 'Affichage'], ['h-security', 'Sécurité'], ['h-sources', 'Sources'], ['h-libraries', 'Bibliothèques']];
 const pick = (options, key) => options.some(o => o.value === setting(key)) ? setting(key) : options[0].value;
+
+// Réglage général de la visionneuse ; une série peut avoir le sien, choisi pendant la lecture.
+function ReadingRow({ title, setting_: key, options, auto }) {
+  const all = auto ? [{ value: '', label: auto }, ...options] : options;
+  return <SettingRow title={title} description="Pour les séries sans réglage propre."
+    control={<Select aria-label={title} value={pick(all, key)} options={all} onChange={e => setSetting(key, e.currentTarget.value)} />} />;
+}
 
 function DisplayGroup() {
   revision.value;  // se redessine quand un réglage change
@@ -26,8 +33,9 @@ function DisplayGroup() {
         control={<Segmented label="Affichage de la bibliothèque" value={pick(VIEWS, 'view')} onChange={v => setSetting('view', v)} options={VIEWS} />} />
       <SettingRow title="Tri de la bibliothèque" description="Ordre appliqué à l’ouverture."
         control={<Select aria-label="Tri de la bibliothèque" value={pick(SORTS, 'sort')} options={SORTS} onChange={e => setSetting('sort', e.currentTarget.value)} />} />
-      <SettingRow title="Mode de lecture" description="Appliqué à l’ouverture d’un chapitre ; modifiable dans le lecteur."
-        control={<Select aria-label="Mode de lecture" value={pick(READER_MODE_OPTIONS, 'mode')} options={READER_MODE_OPTIONS} onChange={e => setSetting('mode', e.currentTarget.value)} />} />
+      <ReadingRow title="Lecture · affichage" setting_="layout" options={READER_LAYOUT_OPTIONS} auto="D’après le livre" />
+      <ReadingRow title="Lecture · sens" setting_="direction" options={READER_DIRECTION_OPTIONS} auto="D’après le livre" />
+      <ReadingRow title="Lecture · ajustement" setting_="fit" options={READER_FIT_OPTIONS} />
     </SettingsGroup>
   );
 }

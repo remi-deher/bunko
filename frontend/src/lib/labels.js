@@ -76,12 +76,21 @@ export const VIEW_OPTIONS = Object.freeze([
   { value: 'list', label: 'Liste', icon: 'list' },
   { value: 'compact', label: 'Compact', icon: 'compact' },
 ]);
-export const READER_MODE_OPTIONS = Object.freeze([
-  { value: 'scroll', label: 'Défilement vertical' },
-  { value: 'page', label: 'Page par page' },
-  { value: 'page-rtl', label: 'Page par page, droite à gauche' },
-  { value: 'double', label: 'Double page' },
-  { value: 'double-rtl', label: 'Double page, droite à gauche' },
+export const READER_LAYOUT_OPTIONS = Object.freeze([
+  { value: 'auto', label: 'Auto', icon: 'wand' },
+  { value: 'single', label: '1 page', icon: 'page' },
+  { value: 'double', label: '2 pages', icon: 'spread' },
+  { value: 'vertical', label: 'Vertical', icon: 'vertical' },
+]);
+export const READER_DIRECTION_OPTIONS = Object.freeze([
+  { value: 'ltr', label: 'Vers la droite', icon: 'arrow-right' },
+  { value: 'rtl', label: 'Vers la gauche', icon: 'arrow-left' },
+]);
+export const READER_FIT_OPTIONS = Object.freeze([
+  { value: 'screen', label: 'Écran', icon: 'fullscreen' },
+  { value: 'width', label: 'Largeur', icon: 'fit-width' },
+  { value: 'height', label: 'Hauteur', icon: 'fit-height' },
+  { value: 'real', label: 'Réel', icon: 'zoom' },
 ]);
 
 /* ---------- Bornes ---------- */

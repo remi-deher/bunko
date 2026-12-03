@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   VOLUME_BASE, activeLibraryId, chapterName, chapterNumber, describe, isVolume, lowerName, matchesNumber, splitUnits, unitNoun, folderName, followLabel, followSummary,
   groupLink, libraryFilter, parseHash, parseRange, pathCrumbs, planText,
-  quietValue, rebuildJobs, relTime, resolveReaderMode, seriesLink, spreadPages, spreadStart, spreadStep, shouldFlushProgress, singlePageBooks, splitQuiet,
+  quietValue, rebuildJobs, relTime, resolveReading, seriesLink, spreadPages, spreadStart, spreadStep, spreads, shouldFlushProgress, singlePageBooks, splitQuiet,
 } from '../../frontend/src/lib/logic.js';
 import { fmtDuration, fmtSize, norm, plural, titleKey } from '../../frontend/src/lib/util.js';
 
@@ -158,15 +158,6 @@ test('parseHash, seriesLink et groupLink', () => {
   assert.equal(groupLink(7), '#/groupe/7');
 });
 
-test('resolveReaderMode respecte le choix explicite « scroll » et adapte les modes paginés à rtl', () => {
-  assert.equal(resolveReaderMode('scroll', true), 'scroll');
-  assert.equal(resolveReaderMode('scroll', false), 'scroll');
-  assert.equal(resolveReaderMode('page', true), 'page-rtl');
-  assert.equal(resolveReaderMode('page-rtl', false), 'page');
-  assert.equal(resolveReaderMode(undefined, true), 'page-rtl');
-  assert.equal(resolveReaderMode(undefined, false), 'scroll');
-});
-
 test('shouldFlushProgress ne vide immédiatement que sur changement de série, chapitre ou livre', () => {
   const pending = { url: 'https://a/s', kind: 'book', name: 'chapitre-001', chapter: '1', page: 3 };
   assert.equal(shouldFlushProgress(null, 'https://a/s', pending), false);
@@ -279,7 +270,21 @@ test('double page sans couverture : les pages vont par deux dès la première', 
   assert.equal(spreadStep(2, -1, 5, false), 0);
 });
 
-test('resolveReaderMode adapte la double page à rtl', () => {
-  assert.equal(resolveReaderMode('double', true), 'double-rtl');
-  assert.equal(resolveReaderMode('double-rtl', false), 'double');
+test('réglages de lecture : lecture en cours, puis série, puis général, puis le livre', () => {
+  assert.deepEqual(resolveReading({}, {}, {}, false), { layout: 'vertical', direction: 'ltr', fit: 'screen', cover: true });
+  assert.equal(resolveReading({}, {}, {}, true).layout, 'single');
+  assert.equal(resolveReading({}, {}, {}, true).direction, 'rtl');
+  assert.equal(resolveReading({}, {}, { mode: 'double-rtl' }, false).layout, 'double');
+  assert.equal(resolveReading({}, {}, { mode: 'scroll', layout: 'auto' }, true).layout, 'auto');
+  const view = resolveReading({ fit: 'real' }, { fit: 'width', direction: 'ltr', cover: 'off' }, { fit: 'height', layout: 'double' }, true);
+  assert.deepEqual(view, { layout: 'double', direction: 'ltr', fit: 'real', cover: false });
+});
+
+test('double page : une planche large reste seule et les paires se recalent après elle', () => {
+  const wide = new Set([3]);
+  assert.deepEqual(spreads(7, true, wide), [[0], [1, 2], [3], [4, 5], [6]]);
+  assert.deepEqual(spreads(5, false, new Set([1])), [[0], [1], [2, 3], [4]]);
+  assert.equal(spreadStep(3, 1, 7, true, wide), 4);
+  assert.equal(spreadStep(4, -1, 7, true, wide), 3);
+  assert.deepEqual(spreadPages(5, 7, true, wide), [4, 5]);
 });

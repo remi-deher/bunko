@@ -326,6 +326,7 @@ class StateOut(BaseModel):
     read: dict[str, dict[str, int]]
     seen: dict[str, int]
     prefs: dict[str, SeriesPrefsOut]
+    reader: dict[str, dict[str, str]]  # réglages de lecture propres à une série
     settings: dict[str, str]
 
 
