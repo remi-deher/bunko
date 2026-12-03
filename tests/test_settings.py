@@ -23,7 +23,7 @@ class Registry(unittest.TestCase):
             self.assertTrue(setting.accepts(setting.dump(setting.default)), key)
 
     def test_interface_settings_are_the_exported_choices(self):
-        self.assertEqual(list(ALLOWED_SETTINGS), ['theme', 'sort', 'mode', 'cover', 'view', 'library'])
+        self.assertEqual(list(ALLOWED_SETTINGS), ['theme', 'sort', 'mode', 'cover', 'view', 'library', 'preview_height'])
         self.assertFalse(any(k.startswith('follow_') for k in ALLOWED_SETTINGS))
 
     def test_conversion_text_and_typed_values(self):

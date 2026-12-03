@@ -45,11 +45,11 @@ class BrowserPool(unittest.TestCase):
         rec = Recorder()
         with patch.dict(pool.WORKERS, {'epsilonsoft': rec}):
             self.assertEqual(pool.search('epsilonsoft', 'solo'), [{'title': 'ok'}])
-            pool.capture('epsilonsoft', 'https://epsilonsoft.to/c/1', Path('/tmp/apercu'), timeout=9)
+            pool.capture('epsilonsoft', 'https://epsilonsoft.to/c/1', Path('/tmp/apercu'), timeout=9, height=96000)
         (cmd1, q1, _), (cmd2, q2, timeout) = rec.calls
         self.assertEqual((cmd1, q1), (WorkerCommand.SEARCH, 'solo'))
         self.assertEqual(cmd2, WorkerCommand.CAPTURE)
-        self.assertEqual(json.loads(q2), {'page': 'https://epsilonsoft.to/c/1', 'folder': '/tmp/apercu'})
+        self.assertEqual(json.loads(q2), {'page': 'https://epsilonsoft.to/c/1', 'folder': '/tmp/apercu', 'height': 96000})
         self.assertEqual(timeout, 9)
 
     def test_profile_is_released_only_for_a_browser_source(self):

@@ -4,6 +4,7 @@ import { Alert, Button, Segmented, Select, SettingRow, SettingsGroup, StatusStri
 import { loadSession, logout, session, sessionError } from '../../state/session.js';
 import { sources } from '../../state/app.js';
 import { THEMES, THEME_LABEL, applyTheme, theme } from '../../state/theme.js';
+import { SETTINGS } from '../../lib/contracts.js';
 import { READER_MODE_OPTIONS } from '../../lib/labels.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { SORTS, VIEWS } from '../library/entries.js';
@@ -72,9 +73,16 @@ function SecurityGroup() {
 }
 
 function SourcesGroup() {
+  revision.value;
   const list = sources.value;
   return (
-    <SettingsGroup id="h-sources" title="Sources" description="Les sources sont fournies par le serveur ; elles ne se règlent pas ici.">
+    <SettingsGroup id="h-sources" title="Sources">
+      {list.some(src => src.id === 'epsilonsoft') &&
+        <SettingRow title={<label for="preview-height">Hauteur des aperçus EpsilonSoft</label>}
+          description="Une fenêtre plus haute réduit les défilements et peut utiliser davantage de mémoire. Le réglage s’applique aux nouvelles captures."
+          control={<Select id="preview-height" value={setting('preview_height', '48000')}
+            options={SETTINGS.preview_height.map(value => ({ value, label: Number(value).toLocaleString('fr-FR') + ' px' }))}
+            onChange={e => setSetting('preview_height', e.currentTarget.value)} />} />}
       {list.length
         ? list.map(src => <SettingRow key={src.id} title={src.name} description={src.can_preview ? 'Aperçu en ligne' : 'Téléchargement'} control={<span class="settings-badge">Active</span>} />)
         : <SettingRow title="Aucune source disponible" />}

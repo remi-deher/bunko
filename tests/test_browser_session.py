@@ -70,6 +70,18 @@ class TestBrowserSession(unittest.TestCase):
             self.assertFalse(runtime.exists())
             session.close()  # La fermeture peut être répétée.
 
+    def test_profile_error_restores_display_environment(self):
+        from contextlib import ExitStack
+
+        original = {'DISPLAY': ':42', 'WAYLAND_DISPLAY': 'original'}
+        with ExitStack() as stack:
+            for cm in self.open_session(original):
+                stack.enter_context(cm)
+            with patch.object(browser, 'acquire_profile', side_effect=OSError('profil indisponible')):
+                with self.assertRaisesRegex(OSError, 'profil indisponible'):
+                    browser.BrowserSession('epsilonsoft')
+            self.assertEqual(dict(os.environ), original)
+
     def test_chrome_arguments_add_software_gl_only_when_requested(self):
         with patch.dict(os.environ, {'BUNKO_SOFTWARE_GL': '0', 'BUNKO_CHROME_ARGS': ''}):
             self.assertEqual(browser.chrome_arguments(), ['--ozone-platform=wayland'])

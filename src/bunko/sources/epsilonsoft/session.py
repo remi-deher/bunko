@@ -19,7 +19,6 @@ class EpsilonSession:
 
     def __init__(self):
         self.browser = BrowserSession(source_id='epsilonsoft')
-        self._chapter_lists = {}
         self.cleared = False  # vrai après une page réelle : on ne rejoue plus le contournement Cloudflare
 
     def _cleared(self):
@@ -73,8 +72,6 @@ class EpsilonSession:
         `stop()` vrai interrompt l'attente (annulation)."""
         progress = progress or (lambda **kw: None)
         stop = stop or (lambda: False)
-        if url in self._chapter_lists:
-            return self._chapter_lists[url].copy()
         started = time.monotonic()
         progress(phase='open')
         self.navigate(url)
@@ -84,8 +81,11 @@ class EpsilonSession:
             if stop():
                 raise RuntimeError(CANCELLED)
             try:
-                state = self.browser.evaluate("""return {count: [...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/')).length,
+                state = (
+                    self.browser.evaluate("""return {count: [...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/')).length,
                     title: document.title, text: document.body ? document.body.innerText.slice(0, 1000) : ''}""")
+                    or {}
+                )
             except Exception:
                 state = {'count': 0, 'title': '', 'text': ''}  # page en cours de remplacement
             # Le premier lien peut être le raccourci « lire » ; attendre la liste réelle.
@@ -134,33 +134,34 @@ class EpsilonSession:
                     raise RuntimeError('numéro de chapitre EpsilonSoft non reconnu')
                 add_unique(result, Decimal(match.group(1).replace('-', '.')), link, 'le chapitre')
             if not state.get('buttons') or state.get('nextDisabled'):
-                self._chapter_lists[url] = result.copy()
+                if not result:
+                    raise RuntimeError('aucun chapitre trouvé pour cette série EpsilonSoft')
                 return result
             self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
               let b=a.at(-1).parentElement.nextElementSibling.querySelectorAll('button');b[b.length-1].click()""")
+
+            def next_page_ready():
+                current = self.browser.evaluate(
+                    'return [...document.querySelectorAll("a")].filter(x=>x.href.includes("/chapter/")).map(x=>x.href)'
+                )
+                return bool(current) and tuple(current) != previous
+
             poll_until(
-                lambda: (
-                    tuple(
-                        self.browser.evaluate(
-                            'return [...document.querySelectorAll("a")].filter(x=>x.href.includes("/chapter/")).map(x=>x.href)'
-                        )
-                    )
-                    != previous
-                ),
+                next_page_ready,
                 10,
                 'échec du chargement de la page suivante',
                 stop=stop,
             )
         raise RuntimeError('limite de pagination atteinte')
 
-    def capture(self, url, folder, limit=None, progress=None):
+    def capture(self, url, folder, limit=None, progress=None, viewport_height=None):
         """Lit les fichiers déchiffrés avant qu'ils soient dessinés sur le canevas.
 
         Le canevas est volontairement marqué illisible. Si aucun fichier n'est intercepté, on revient
         à la capture du canevas."""
         self.browser.arm_decoded_images()
         self.navigate(url)
-        images = self.browser.collect_decoded_images(limit=limit, viewport_height=capture_height())
+        images = self.browser.collect_decoded_images(limit=limit, viewport_height=viewport_height or capture_height())
         if images:
             return save_decoded_images(folder, images, progress)
         # Plus de pauses fixes de 6 s et 3 s : on attend que la page soit chargée et qu'un canevas existe.

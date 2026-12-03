@@ -46,7 +46,9 @@ ENVIRONMENT: dict[str, EnvVar] = {
         EnvVar('BUNKO_CHROME_ARGS', '', 'arguments supplémentaires du navigateur'),
         EnvVar('BUNKO_SOFTWARE_GL', None, '1 : WebGL émulé, 0 : GPU (défaut : selon /dev/dri)'),
         EnvVar(
-            'BUNKO_CAPTURE_HEIGHT', None, 'hauteur de fenêtre (px) pendant la capture des planches ; défaut : celle de l’écran'
+            'BUNKO_CAPTURE_HEIGHT',
+            None,
+            'hauteur de fenêtre (px) pour les téléchargements EpsilonSoft ; défaut : celle de l’écran',
         ),
         EnvVar('BUNKO_BROWSER_PROFILE', '', 'racine des profils du navigateur ; off les désactive'),
         EnvVar('MANGA_BOTA_VENV', None, 'environnement Python séparé contenant Botasaurus'),

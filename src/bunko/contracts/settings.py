@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 from bunko.contracts.limits import FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS, Bounds
 
+DEFAULT_PREVIEW_HEIGHT = 48000
+
 
 def parse_quiet(value: str | None) -> tuple[int, int] | None:
     """« 23-7 » → (23, 7) : heures calmes, début inclus, fin exclue. Toute valeur absente ou invalide donne None."""
@@ -86,6 +88,12 @@ REGISTRY: dict[str, Setting] = {
         Setting('view', 'grid', choices=('grid', 'list', 'compact'), interface=True),
         # « all » ou l'identifiant d'une bibliothèque existante : l'identifiant est vérifié par `services.state`.
         Setting('library', 'all', choices=('all',), interface=True),
+        Setting(
+            'preview_height',
+            str(DEFAULT_PREVIEW_HEIGHT),
+            choices=('4800', '9600', '24000', '48000', '96000', '128000'),
+            interface=True,
+        ),
         Setting('follow_enabled', True, kind=bool),
         Setting('follow_interval', float(FOLLOW_INTERVAL_HOURS.default), kind=float, bounds=FOLLOW_INTERVAL_HOURS),
         Setting('follow_quiet', '', check=lambda v: v == '' or parse_quiet(v) is not None),

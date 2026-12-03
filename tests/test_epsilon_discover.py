@@ -56,7 +56,6 @@ def make(**kw):
     clock = Clock()
     E.time = W.time = clock  # la session et ses attentes (bunko.waiting) suivent l'horloge simulée
     sess = E.EpsilonSession.__new__(E.EpsilonSession)
-    sess._chapter_lists = {}
     sess.browser = FakeBrowser(clock, **kw)
     sess.navigate = lambda u: sess.browser.navigate(u, cloudflare=True)
     return sess, clock
@@ -87,7 +86,6 @@ class T(unittest.TestCase):
         self.assertGreaterEqual(c.t, 90)
         self.assertLess(c.t, 95)
         self.assertEqual(s.browser.navigations, 1)
-        self.assertNotIn('https://epsilonsoft.to/serie/x', s._chapter_lists)
 
     def test_stop_interrupts_without_waiting_out_the_challenge(self):
         s, c = make(challenge_for=50)
@@ -110,6 +108,28 @@ class T(unittest.TestCase):
         r = s.discover('https://epsilonsoft.to/serie/x', progress=lambda **k: ph.append(k))
         self.assertEqual(sorted(map(int, r)), list(range(1, 9)))
         self.assertEqual([k['found'] for k in ph if k['phase'] == 'pages'], [3, 3, 2])
+
+    def test_refresh_includes_new_chapter(self):
+        s, _ = make()
+        url = 'https://epsilonsoft.to/serie/x'
+        self.assertEqual(len(s.discover(url)), 2)
+        s.browser.pages = (('1', '2', '3'),)
+        self.assertEqual(sorted(map(int, s.discover(url))), [1, 2, 3])
+
+    def test_pagination_waits_while_links_are_empty(self):
+        s, _ = make(pages=(('1', '2'), ('3', '4')))
+        evaluate = s.browser.evaluate
+        pending = [[], None]
+
+        def loading(script):
+            if s.browser.i and pending:
+                if 'map(x=>x.href)' in script and 'links:a.map' not in script:
+                    return pending.pop()
+                self.fail('La liste de chapitres est encore en cours de chargement')
+            return evaluate(script)
+
+        s.browser.evaluate = loading
+        self.assertEqual(len(s.discover('https://epsilonsoft.to/serie/x')), 4)
 
     def test_classify(self):
         self.assertEqual(E.EpsilonSession.classify('Just a moment...'), 'challenge')

@@ -43,6 +43,9 @@ class FakeBrowser:
     def set_viewport(self, width, height):
         self.size = (width, height)
 
+    def reset_viewport(self):
+        self.viewport_reset = True
+
     def hide_fixed_overlays(self):
         pass
 
@@ -78,6 +81,22 @@ class TestEpsilonSource(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ['001.png', '002.png'])
             adapter.close()
             self.assertTrue(adapter.browser.closed)
+
+    def test_preview_height_and_reported_page_count(self):
+        from bunko.sources.epsilonsoft import EpsilonSoft
+
+        for options, expected in (({}, 48000), ({'height': 128000}, 128000)):
+            with (
+                tempfile.TemporaryDirectory() as folder,
+                patch.object(source, 'BrowserSession', FakeBrowser),
+                patch.object(source, 'capture_height', return_value=3200),
+            ):
+                adapter = source.EpsilonSession()
+                adapter.browser.decoded = [adapter.browser.image]
+                with patch('bunko.sources.epsilonsoft._session', return_value=adapter):
+                    self.assertEqual(EpsilonSoft().preview_capture('chapter', folder, **options), 1)
+                self.assertEqual(adapter.browser.viewport_height, expected)
+                self.assertTrue(adapter.browser.viewport_reset)
 
     def test_capture_falls_back_to_the_canvas_when_no_file_is_decoded(self):
         with (
@@ -120,7 +139,6 @@ class TestEpsilonSource(unittest.TestCase):
 
     def test_discovery_waits_for_transient_security_check(self):
         adapter = source.EpsilonSession.__new__(source.EpsilonSession)
-        adapter._chapter_lists = {}
         adapter.navigate = lambda url: None
 
         class Browser:
@@ -150,7 +168,6 @@ class TestEpsilonSource(unittest.TestCase):
 
     def test_definitive_block_stops_without_replacing_list(self):
         adapter = source.EpsilonSession.__new__(source.EpsilonSession)
-        adapter._chapter_lists = {}
         adapter.navigate = lambda url: None
 
         class Browser:
@@ -160,7 +177,6 @@ class TestEpsilonSource(unittest.TestCase):
         adapter.browser = Browser()
         with self.assertRaisesRegex(RuntimeError, 'explicitement refusé l’accès'):
             adapter.discover('https://epsilonsoft.to/serie/a')
-        self.assertEqual(adapter._chapter_lists, {})
 
 
 if __name__ == '__main__':
