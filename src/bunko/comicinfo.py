@@ -33,14 +33,20 @@ ORDER = (
     'LanguageISO',
     'Manga',
 )
-_FORBIDDEN = re.compile('[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]')
+# Caractères de contrôle et non-caractères interdits en XML ; les demi-codets isolés sont retirés à part (voir `_text`).
+_FORBIDDEN = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
+
+
+def _text(value: str) -> str:
+    """Texte qu'un document XML accepte."""
+    return _FORBIDDEN.sub('', value.encode(errors='ignore').decode()).strip()
 
 
 def clean(fields: Mapping[str, str | None] | None, allowed: Sequence[str]) -> dict[str, str]:
     """Champs autorisés et non vides, sans les caractères qu'un document XML refuse."""
     out = {}
     for key in allowed:
-        value = _FORBIDDEN.sub('', str((fields or {}).get(key) or '')).strip()
+        value = _text(str((fields or {}).get(key) or ''))
         if value:
             out[key] = value
     return out

@@ -58,6 +58,10 @@ class ComicInfo(unittest.TestCase):
         )
         self.assertEqual(fields, {'Series': 'Autre', 'LanguageISO': 'fr', 'Volume': '3', 'Title': 'Volume 3', 'Writer': 'B'})
 
+    def test_only_xml_characters_are_kept(self):
+        value = 'a\t\x0b\x1f\ud800\udfff\ufffe\uffffé\ufffd\U0001f600'
+        self.assertEqual(comicinfo.clean({'Series': value}, comicinfo.SERIES_FIELDS), {'Series': 'a\té\ufffd\U0001f600'})
+
     def test_forbidden_characters_are_removed(self):
         root = ET.fromstring(comicinfo.build(comicinfo.clean({'Series': 'a\x00<b>'}, comicinfo.SERIES_FIELDS), 2, 'manga'))
         self.assertEqual(
