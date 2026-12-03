@@ -5,7 +5,7 @@ import time
 from typing import Any
 
 from bunko import db
-from bunko.contracts import ALLOWED_SETTINGS, NUM_RE, PrefsIn, ProgressIn, SeenItemsIn, SettingIn
+from bunko.contracts import ALLOWED_SETTINGS, NUM_RE, PrefsIn, ProgressIn, ReaderPrefsIn, SeenItemsIn, SettingIn
 from bunko.contracts.limits import SEEN_COUNT, URL_LENGTH
 from bunko.contracts.settings import REGISTRY
 from bunko.db import connect
@@ -47,6 +47,7 @@ def state_view() -> dict[str, Any]:
                 r['url']: {'lecture': r['lecture'], 'format': r['format'], 'grouping': r['grouping'], 'size': r['size']}
                 for r in db.list_prefs(c)
             },
+            'reader': {r['url']: r['meta'] for r in db.list_reader_prefs(c)},
             'settings': settings_service.interface_values(c),
         }
 
@@ -68,6 +69,15 @@ def save_seen(b: SeenItemsIn) -> dict[str, bool]:
 def save_prefs(b: PrefsIn) -> dict[str, bool]:
     with connect() as c:
         put_prefs(c, b)
+    return {'ok': True}
+
+
+def save_reader_prefs(b: ReaderPrefsIn) -> dict[str, bool]:
+    if not all(_url_ok(u) for u in b.urls):
+        raise InvalidInputError('Réglage invalide.')
+    with connect() as c:
+        for url in b.urls:
+            db.save_reader_prefs(c, url, b.prefs.model_dump(exclude_none=True))
     return {'ok': True}
 
 

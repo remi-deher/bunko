@@ -13,6 +13,7 @@ from bunko.contracts.limits import (
     READER_PAGE,
     URL_LENGTH,
 )
+from bunko.contracts.settings import READER_DIRECTIONS, READER_FITS, READER_LAYOUTS
 
 NUM_RE = r'\d+(?:\.\d+)?'
 
@@ -148,6 +149,20 @@ class PrefsIn(BaseModel):
     format: Format
     grouping: Grouping
     size: int = Field(default=BATCH_SIZE.default, ge=BATCH_SIZE.min, le=BATCH_SIZE.max)
+
+
+class ReaderPrefs(BaseModel):
+    """Réglages de lecture propres à une série ; un champ absent suit le réglage général."""
+
+    layout: Literal[READER_LAYOUTS] | None = None
+    direction: Literal[READER_DIRECTIONS] | None = None
+    fit: Literal[READER_FITS] | None = None
+    cover: Literal['on', 'off'] | None = None
+
+
+class ReaderPrefsIn(BaseModel):
+    urls: list[str] = Field(min_length=1, max_length=20)  # plusieurs adresses pour une série rassemblée
+    prefs: ReaderPrefs  # vide : la série revient au réglage général
 
 
 class FollowIn(BaseModel):

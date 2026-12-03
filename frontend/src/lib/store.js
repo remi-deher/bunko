@@ -5,7 +5,7 @@ import { shouldFlushProgress } from './logic.js';
 
 /* ---------- État persistant (stocké dans la base de données) ---------- */
 // `S` reste un objet simple ; `revision` change à chaque modification pour que les composants concernés se redessinent.
-export const S = { progress: {}, read: {}, seen: {}, prefs: {}, settings: {} };
+export const S = { progress: {}, read: {}, seen: {}, prefs: {}, reader: {}, settings: {} };
 export const revision = signal(0);
 const touch = () => { revision.value++; };
 
@@ -83,11 +83,18 @@ export const prefsFor = url => S.prefs[url] || S.prefs['*'] || null;
 
 // Oublie la progression, les chapitres lus, les nouveautés vues et les réglages d'une série retirée.
 export function forgetSeries(url) {
-  for (const table of [S.progress, S.read, S.seen, S.prefs]) delete table[url];
+  for (const table of [S.progress, S.read, S.seen, S.prefs, S.reader]) delete table[url];
   touch();
 }
 
 export function savePrefs(url, prefs) {
   S.prefs[url] = prefs; S.prefs['*'] = prefs;
   prefsQueue.add(url, prefs);
+}
+
+// Réglages de lecture propres à des séries (objet vide : elles reviennent au réglage général).
+export function saveReaderPrefs(urls, prefs) {
+  for (const url of urls) { if (Object.keys(prefs).length) S.reader[url] = prefs; else delete S.reader[url]; }
+  touch();
+  quiet(post('/api/state/reader', { urls, prefs }));
 }

@@ -11,10 +11,11 @@ os.environ.setdefault('MANGA_DATA', tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 from bunko import db
+from bunko.contracts import ReaderPrefsIn
 from bunko.contracts.limits import FOLLOW_INTERVAL_HOURS, FOLLOW_MAX_CHAPTERS
 from bunko.contracts.settings import ALLOWED_SETTINGS, REGISTRY, parse_quiet
 from bunko.errors import InvalidInputError
-from bunko.services import settings
+from bunko.services import settings, state
 
 
 class Registry(unittest.TestCase):
@@ -24,7 +25,20 @@ class Registry(unittest.TestCase):
 
     def test_interface_settings_are_the_exported_choices(self):
         self.assertEqual(
-            list(ALLOWED_SETTINGS), ['theme', 'sort', 'mode', 'cover', 'view', 'library', 'preview_height', 'disabled_sources']
+            list(ALLOWED_SETTINGS),
+            [
+                'theme',
+                'sort',
+                'mode',
+                'layout',
+                'direction',
+                'fit',
+                'cover',
+                'view',
+                'library',
+                'preview_height',
+                'disabled_sources',
+            ],
         )
         self.assertFalse(any(k.startswith('follow_') for k in ALLOWED_SETTINGS))
 
@@ -59,6 +73,18 @@ class Storage(unittest.TestCase):
             self.assertEqual((values['follow_interval'], values['follow_enabled'], values['theme']), (12.0, False, 'dark'))
             self.assertEqual(settings.interface_values(c)['theme'], 'dark')
             self.assertNotIn('follow_interval', settings.interface_values(c))
+
+
+class ReaderPrefs(unittest.TestCase):
+    def test_series_reading_preferences_round_trip(self):
+        db.init()
+        url = 'https://mangas-origines.fr/oeuvre/reglages/'
+        state.save_reader_prefs(ReaderPrefsIn(urls=[url], prefs={'layout': 'double', 'cover': 'off'}))
+        self.assertEqual(state.state_view()['reader'][url], {'layout': 'double', 'cover': 'off'})
+        state.save_reader_prefs(ReaderPrefsIn(urls=[url], prefs={}))
+        self.assertNotIn(url, state.state_view()['reader'])
+        with self.assertRaises(ValueError):
+            ReaderPrefsIn(urls=[url], prefs={'fit': 'zoom'})
 
 
 if __name__ == '__main__':

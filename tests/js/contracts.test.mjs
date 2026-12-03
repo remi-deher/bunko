@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { ChapterState, Format, Grouping, JobStatus, LIMITS, Lecture, LibraryLayout, SETTINGS } from '../../frontend/src/lib/contracts.js';
 import {
-  CHAPTER_STATE_LABEL, FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, JOB_STATUS_LABEL, LAYOUT_OPTIONS, LECTURE_OPTIONS, READER_MODE_OPTIONS,
+  CHAPTER_STATE_LABEL, FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, JOB_STATUS_LABEL, LAYOUT_OPTIONS, LECTURE_OPTIONS, READER_DIRECTION_OPTIONS, READER_FIT_OPTIONS, READER_LAYOUT_OPTIONS,
   SORT_OPTIONS, THEME_LABEL, VIEW_OPTIONS, groupingText, hasLocalImages, isActiveJob, isQueued, isStoppedJob, isToCheck, validBatchSize,
 } from '../../frontend/src/lib/labels.js';
 
@@ -26,7 +26,9 @@ test('les choix de réglages sont exactement ceux que le serveur accepte', () =>
   assert.deepEqual(Object.keys(THEME_LABEL).sort(), [...SETTINGS.theme].sort());
   assert.deepEqual(values(SORT_OPTIONS), [...SETTINGS.sort].sort());
   assert.deepEqual(values(VIEW_OPTIONS), [...SETTINGS.view].sort());
-  assert.deepEqual(values(READER_MODE_OPTIONS), [...SETTINGS.mode].sort());
+  assert.deepEqual(values(READER_LAYOUT_OPTIONS), SETTINGS.layout.filter(Boolean).sort());
+  assert.deepEqual(values(READER_DIRECTION_OPTIONS), SETTINGS.direction.filter(Boolean).sort());
+  assert.deepEqual(values(READER_FIT_OPTIONS), [...SETTINGS.fit].sort());
 });
 
 test('regroupements d’états', () => {

@@ -2,15 +2,18 @@ import { signal } from '@preact/signals';
 import { api, withQuery } from '../../lib/api.js';
 import { ReadKind } from '../../lib/contracts.js';
 import { hasLocalImages } from '../../lib/labels.js';
-import { chapterName, isDoubleMode, resolveReaderMode, spreadStart } from '../../lib/logic.js';
-import { flushProgress, recordProgress, S, setSetting } from '../../lib/store.js';
+import { chapterName, resolveReading } from '../../lib/logic.js';
+import { flushProgress, recordProgress, S, saveReaderPrefs, setSetting } from '../../lib/store.js';
 import { sourceByName } from '../../state/app.js';
 import { current, previewOf, stateOf } from '../series/store.js';
 
 /* ---------- Lecteur : livre téléchargé, images enregistrées ou aperçu en ligne ---------- */
+// view : réglages effectifs { layout, direction, fit, cover }
 // req : { kind: 'book' | 'images' | 'preview', name, chapter, title, page, url }
-export const reader = signal(null);  // { req, info, error, page, mode }
+export const reader = signal(null);  // { req, info, error, page, view }
 let opener = null;
+let session = {};  // réglages changés pendant cette lecture, pas encore enregistrés ; gardés d’un chapitre à l’autre
+const viewFor = (url, rtl) => resolveReading(session, S.reader[url], S.settings, rtl);
 
 export const pageUrl = (req, i, retry = 0) => rq('page', req, retry ? { i, retry } : { i });
 const rq = (path, req, extra) => withQuery(`/api/reader/${path}`, { url: req.url || current.value.url, kind: req.kind, name: req.name, ...extra });
@@ -18,8 +21,7 @@ const rq = (path, req, extra) => withQuery(`/api/reader/${path}`, { url: req.url
 export async function openReader(req, from) {
   req = { ...req, url: req.url || current.value?.url };
   opener = from || null;
-  const saved = S.settings.mode;
-  reader.value = { req, info: null, error: '', page: req.page || 0, mode: saved || 'scroll', cover: S.settings.cover !== 'off' };
+  reader.value = { req, info: null, error: '', page: req.page || 0, view: viewFor(req.url, false) };
   try {
     const info = await api(rq('info', req, { progressive: true }));
     if (reader.value?.req !== req) return;
@@ -28,7 +30,7 @@ export async function openReader(req, from) {
       : null;
     const start = req.page ?? bookmark?.page ?? 0;
     const page = Math.max(0, Math.min(info.pages - 1, start));
-    reader.value = { ...reader.value, info, page, mode: resolveReaderMode(S.settings.mode, info.rtl) };
+    reader.value = { ...reader.value, info, page, view: viewFor(req.url, info.rtl) };
     if (info.pages || info.pdf) saveProgress();
     if (info.collecting) updateCapture(req);
     else if (!info.capture_error) prefetchNeighbours();
@@ -58,6 +60,7 @@ export function closeReader() {
   flushProgress();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   reader.value = null;
+  session = {};
   const chap = r.req.chapter;
   const target = opener && opener.isConnected ? opener : chap ? document.querySelector(`[data-chapter="${CSS.escape(chap)}"] [data-reader]`) : null;
   opener = null;
@@ -77,15 +80,30 @@ export function setPage(i) {
   reader.value = { ...r, page };
   saveProgress();
 }
-export function setMode(mode) {
+export function setOption(key, value) {
   const r = reader.value; if (!r) return;
-  const page = isDoubleMode(mode) && r.info?.pages ? spreadStart(r.page, r.cover) : r.page;
-  reader.value = { ...r, mode, page };
+  session = { ...session, [key]: value };
+  reader.value = { ...r, view: viewFor(r.req.url, r.info?.rtl) };
 }
-export function setCover(on) {
+
+// Réglages à enregistrer : ceux affichés ; le sens seulement s’il a été choisi (sinon chaque livre garde le sien).
+function chosenPrefs(r) {
+  const { layout, fit, cover, direction } = r.view, explicit = session.direction || S.reader[r.req.url]?.direction;
+  return { layout, fit, cover: cover ? 'on' : 'off', ...(explicit ? { direction } : {}) };
+}
+// Série affichée : toutes les sources d’une fiche unifiée partagent le réglage.
+const seriesUrls = r => current.value?.group ? current.value.members.map(m => m.url) : [r.req.url];
+
+export function saveForSeries() {
   const r = reader.value; if (!r) return;
-  setSetting('cover', on ? 'on' : 'off');
-  reader.value = { ...r, cover: on, page: isDoubleMode(r.mode) && r.info?.pages ? spreadStart(r.page, on) : r.page };
+  saveReaderPrefs(seriesUrls(r), chosenPrefs(r));
+  session = {};
+}
+export function saveForAll() {
+  const r = reader.value; if (!r) return;
+  for (const [key, value] of Object.entries(chosenPrefs(r))) setSetting(key, value);
+  saveReaderPrefs(seriesUrls(r), {});  // la série suit désormais le réglage général
+  session = {};
 }
 
 // Façon de lire un chapitre depuis une source d’une fiche unifiée : fichier téléchargé, images enregistrées ou aperçu en ligne.

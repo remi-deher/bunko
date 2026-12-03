@@ -46,6 +46,18 @@ Chaque CBZ créé contient un `ComicInfo.xml` : série, numéro de chapitre ou d
 
 **Enregistrer** garde les retouches dans Bunko : elles servent aux livres créés ou recréés ensuite, sans modifier les fichiers présents. **Appliquer aux livres existants** réécrit après confirmation le `ComicInfo.xml` de chaque CBZ, sans retélécharger les images. Un champ vide garde la valeur automatique. Les PDF n'ont pas de métadonnées. Komga et Kavita voient les changements après une nouvelle analyse ou une actualisation des métadonnées.
 
+## Réglages de lecture
+
+Dans la visionneuse, le bouton **Affichage** ouvre un tiroir posé au-dessus des planches ; un clic sur la page le referme.
+
+- **Affichage** : Auto (deux pages sur un écran large en paysage, sinon une), 1 page, 2 pages ou Vertical.
+- **Sens** : vers la droite ou vers la gauche. Sans choix de votre part, il suit le livre.
+- **Ajuster** : Écran, Largeur, Hauteur ou taille Réelle.
+- **Couverture seule** (Auto et 2 pages) : la première page reste seule. Une planche plus large que haute s'affiche toujours seule.
+- **Par défaut** : « Cette série » enregistre le réglage pour la série (toutes les sources d'une série rassemblée) ; « Toutes » en fait le réglage général et retire celui de la série. Les autres séries qui ont leur propre réglage le gardent. Sans enregistrement, un changement ne dure que jusqu'à la fermeture de la visionneuse.
+
+Après la dernière page, « Chapitre terminé » propose le suivant. Le réglage général se change aussi dans **Paramètres**. Les PDF gardent le lecteur du navigateur.
+
 ## Couvertures et visionneuse
 
 Les couvertures sont copiées dans `data/covers/` lors du chargement ou de l'actualisation d'une série (repli sur l'adresse distante si la copie échoue). Une couverture distante (résultats de recherche, repli ci-dessus) est affichée par le serveur, `GET /api/cover/<clé>` : les sites refusent souvent qu'une page d'une autre origine, sans Referer, charge leurs images. La clé est donnée par le serveur avec les résultats et les fiches (`covers.proxy_url`) : le serveur ne télécharge que des couvertures qu'une source lui a elle-même fournies, jamais une adresse choisie par la requête. Il la récupère avec les en-têtes que la source impose et en garde une miniature 14 jours dans `data/cover-cache/` (600 copies au plus, servies même après un redémarrage). Une couverture qui vient d'échouer n'est pas redemandée pendant 5 minutes. Pour EpsilonSoft, Cloudflare refuse le serveur : ses couvertures sont lues par le navigateur persistant de la source (celui de la recherche), une par une, ce qui prend environ 0,1 s chacune une fois le navigateur chaud ; la première requête après une période d'inactivité peut attendre son démarrage. La visionneuse lit les livres CBZ (défilement ou page par page, sens manga détecté, signets de chapitres), les PDF (lecteur du navigateur) et les images enregistrées. L'**aperçu** d'un chapitre non téléchargé est disponible pour Mangas Origines uniquement ; pour EpsilonSoft, seul le lien vers la source est proposé. Les adresses de chapitres sont enregistrées à l'actualisation : actualisez une série ancienne pour obtenir les liens.

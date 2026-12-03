@@ -36,6 +36,8 @@ from bunko.contracts.requests import (
     PreferredIn,
     PrefsIn,
     ProgressIn,
+    ReaderPrefs,
+    ReaderPrefsIn,
     ReadSourceIn,
     SeenItemsIn,
     SeriesIn,
@@ -101,6 +103,8 @@ from bunko.contracts.responses import (
 from bunko.contracts.settings import ALLOWED_SETTINGS
 
 __all__ = [
+    'ReaderPrefs',
+    'ReaderPrefsIn',
     'BookMetadataFields',
     'BookMetadataIn',
     'MetadataApplyIn',

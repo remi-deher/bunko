@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from bunko.contracts import AckOut, PrefsIn, ProgressIn, SeenItemsIn, SettingIn, StateImportOut, StateOut
+from bunko.contracts import AckOut, PrefsIn, ProgressIn, ReaderPrefsIn, SeenItemsIn, SettingIn, StateImportOut, StateOut
 from bunko.services import state as service
 
 router = APIRouter(prefix='/api/state', tags=['state'])
@@ -26,6 +26,11 @@ def set_seen(b: SeenItemsIn):
 @router.post('/prefs', response_model=AckOut)
 def set_prefs(b: PrefsIn):
     return service.save_prefs(b)
+
+
+@router.post('/reader', response_model=AckOut)
+def set_reader_prefs(b: ReaderPrefsIn):
+    return service.save_reader_prefs(b)
 
 
 @router.post('/settings', response_model=AckOut)
