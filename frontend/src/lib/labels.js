@@ -1,6 +1,6 @@
 // Libellés affichés pour les valeurs du contrat (`contracts.js`, généré depuis le serveur) et regroupements d'états.
 // Fonctions et tables pures, sans dépendance : testées par tests/js/contracts.test.mjs.
-import { ACTIVE_JOB_STATUSES, ChapterState, Format, Grouping, JobStatus, LIMITS, Lecture } from './contracts.js';
+import { ACTIVE_JOB_STATUSES, ChapterState, Format, Grouping, JobStatus, LIMITS, Lecture, LibraryLayout } from './contracts.js';
 
 /* ---------- États d'un chapitre ---------- */
 // État → [libellé, ton de la pastille d'état].
@@ -48,6 +48,11 @@ export const GROUPING_OPTIONS = Object.freeze([
   { value: Grouping.CHAPTER, label: 'Un fichier par chapitre' },
   { value: Grouping.ALL, label: 'Un seul livre pour la sélection' },
   { value: Grouping.BATCHES, label: 'Plusieurs livres' },
+]);
+// Rangement des fichiers d'une bibliothèque (nouvelles séries).
+export const LAYOUT_OPTIONS = Object.freeze([
+  { value: LibraryLayout.BUNKO, label: 'Bunko (images et livres)' },
+  { value: LibraryLayout.READER, label: 'Komga / Kavita (un dossier par série)' },
 ]);
 // Formats dans une phrase : « CBZ et PDF ».
 export const FORMAT_TEXT = Object.freeze({ [Format.CBZ]: 'CBZ', [Format.PDF]: 'PDF', [Format.BOTH]: 'CBZ et PDF' });

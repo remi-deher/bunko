@@ -32,6 +32,32 @@ def label_key(label):
     return label_number(label) if LABEL_RE.fullmatch(label) else None
 
 
+def book_stem(label, prefix=None):
+    """Nom (sans extension) du livre d'un chapitre. Sans `prefix` : le nom historique (« chapitre-010-5 ») ; avec le nom du
+    dossier de la série (rangement pour lecteur externe) : « Ma série - ch. 010.5 » ou « Ma série - vol. 003 »."""
+    if not prefix:
+        return label
+    unit = 'vol' if label.startswith('volume-') else 'ch'
+    return f'{prefix} - {unit}. {label.split("-", 1)[1].replace("-", ".")}'
+
+
+def stem_key(stem, prefix=None):
+    """Numéro (clé) d'un livre de chapitre ou de volume d'après son nom, ou None (livre regroupé, fichier étranger)."""
+    if not prefix:
+        return label_key(stem)
+    match = re.fullmatch(re.escape(prefix) + r' - (ch|vol)\. (\d+)(?:\.(\d+))?', stem)
+    if not match:
+        return None
+    unit = 'volume' if match[1] == 'vol' else 'chapitre'
+    return label_number(f'{unit}-{match[2]}' + (f'-{match[3]}' if match[3] else ''))
+
+
+def is_grouped_stem(stem, prefix=None):
+    if not prefix:
+        return stem.startswith('livre-chapitres-')
+    return bool(re.fullmatch(re.escape(prefix) + r' - (?:ch|vol)\. [\d.]+-[\d.]+ \[[0-9a-f]{10}\]', stem))
+
+
 def explicit_selection_numbers(selection):
     """Liste des chapitres si `selection` ne contient que des numéros explicites (aucune plage `a-b`), sinon None."""
     chosen = []
@@ -67,10 +93,14 @@ def parse_selection(selection, available):
     return sorted(chosen)
 
 
-def grouped_name(group):
+def grouped_name(group, prefix=None):
     # Le condensat distingue les sélections discontinues avec les mêmes bornes.
     identifiers = ','.join(map(str, group))
     digest = hashlib.sha256(identifiers.encode()).hexdigest()[:10]
     first = chapter_label(group[0]).removeprefix('chapitre-')
     last = chapter_label(group[-1]).removeprefix('chapitre-')
-    return f'livre-chapitres-{first}-a-{last}-{digest}'
+    if not prefix:
+        return f'livre-chapitres-{first}-a-{last}-{digest}'
+    unit = 'vol' if first.startswith('volume-') else 'ch'
+    first, last = (x.removeprefix('volume-').replace('-', '.') for x in (first, last))
+    return f'{prefix} - {unit}. {first}-{last} [{digest}]'

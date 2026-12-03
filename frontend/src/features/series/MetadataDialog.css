@@ -1,0 +1,4 @@
+.meta__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--space-3); }
+.meta__wide { grid-column: 1 / -1; }
+.meta__area { padding-block: var(--space-2); resize: vertical; }
+.meta__xml { max-height: 40vh; overflow: auto; margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }

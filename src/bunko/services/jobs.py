@@ -74,7 +74,8 @@ def _release_browser_profile(url: str) -> None:
 def _folder_args(url: str) -> list[str]:
     """Dossiers des images et des livres de la série, selon sa bibliothèque (le téléchargeur ne lit pas la base)."""
     paths = series_paths(url)
-    return ['--dossier', str(paths.images), '--destination', str(paths.books)]
+    naming = ['--nom-livres', paths.prefix] if paths.prefix else []
+    return ['--dossier', str(paths.images), '--destination', str(paths.books), *naming]
 
 
 def job_options(row) -> DownloadOptions:

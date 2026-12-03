@@ -17,13 +17,33 @@ Une bibliothèque par défaut, nommée « Bibliothèque », existe toujours. Son
 
 La base SQLite reste unique : le suivi, la progression de lecture et les groupes sont communs à toutes les bibliothèques.
 
+## Rangement pour Komga ou Kavita
+
+Chaque bibliothèque, y compris celle par défaut, a un **rangement** : « Bunko » (tableau ci-dessus) ou « Komga / Kavita ». Avec ce second choix :
+
+```text
+<dossier de la bibliothèque>/
+└─ Solo Leveling/
+   ├─ Solo Leveling - ch. 012.cbz
+   └─ Solo Leveling - vol. 003.cbz
+```
+
+- Les images enregistrées vont dans les données de Bunko (`data/images/<source>/<série>`), pour que le lecteur externe ne les voie pas. Prévoyez la place sur ce disque, en particulier sous Docker.
+- Le dossier porte le titre de la série. S'il est déjà pris, la source est ajoutée (« Solo Leveling [MangaDex] »), puis un numéro. Il ne change plus ensuite, même si le titre change.
+- Le choix ne concerne que les **nouvelles** séries (ou une série sans fichier qui change de bibliothèque) : aucun fichier existant n'est déplacé.
+- Retirer une série en conservant ses fichiers puis l'ajouter à nouveau crée un nouveau dossier.
+- Les surcharges `MANGA_IMAGES_DIR_<SLUG>` et `MANGA_BOOKS_DIR_<SLUG>` restent prioritaires.
+
+Les métadonnées de ces fichiers se règlent depuis la fiche : voir [Métadonnées](utilisation.md#métadonnées-comicinfoxml).
+
 ## Ajouter une bibliothèque
 
 Dans la vue **Bibliothèque**, le bouton **Bibliothèques** ouvre la fenêtre de gestion.
 
 1. Saisissez un nom.
 2. Cliquez sur **Parcourir…** pour choisir le dossier (voir ci-dessous), ou saisissez directement son chemin.
-3. Cliquez sur **Ajouter la bibliothèque**.
+3. Choisissez le rangement des fichiers.
+4. Cliquez sur **Ajouter la bibliothèque**.
 
 Le dossier est créé s'il n'existe pas. Il doit être inscriptible par l'utilisateur de Bunko, et ne peut servir qu'à une seule bibliothèque.
 
@@ -71,8 +91,8 @@ L'explorateur ne voit que ce qui est monté dans le conteneur. Pour utiliser un 
 | Route | Rôle |
 | --- | --- |
 | `GET /api/libraries` | liste, avec le nombre de séries |
-| `POST /api/libraries` | création : `{name, path}` |
-| `PATCH /api/libraries/{id}` | renommage et, tant qu'elle est vide, changement de dossier |
+| `POST /api/libraries` | création : `{name, path, layout}` (`bunko` par défaut, ou `lecteur`) |
+| `PATCH /api/libraries/{id}` | renommage, rangement des nouvelles séries et, tant qu'elle est vide, changement de dossier |
 | `DELETE /api/libraries/{id}` | suppression (refusée si non vide ou par défaut) |
 | `GET /api/libraries/browse?path=` | sous-dossiers d'un dossier du serveur |
 | `POST /api/libraries/browse/mkdir` | création d'un sous-dossier : `{parent, name}` |

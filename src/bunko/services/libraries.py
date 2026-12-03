@@ -4,18 +4,22 @@ L'explorateur ne sort jamais des racines autorisées (`BUNKO_LIBRARY_ROOTS`, sin
 résolus (liens symboliques compris) avant d'être comparés aux racines.
 """
 
+import itertools
 import os
+import re
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from bunko import config, db, sources
 from bunko.config import library_root
-from bunko.contracts import EventType
+from bunko.contracts import EventType, LibraryLayout
 from bunko.db import connect
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
+from bunko.sources.base import Source
 
 MAX_NAME = 100
 FS_ROOT = Path(os.sep)
@@ -42,23 +46,41 @@ SYSTEM_DIRS = frozenset(
 )
 
 
-def root_for_series(url: str) -> Path:
-    """Dossier racine de la bibliothèque d'une série. La bibliothèque par défaut suit `library_root()` (donc
-    `MANGA_LIBRARY_DIR`), évalué à l'appel ; une série sans rattachement y revient aussi."""
+MAX_FOLDER_BYTES = 120  # laisse la place au numéro et à l'extension dans un nom de fichier (255 octets)
+_FOLDER_LOCK = threading.Lock()
+
+
+class Location(NamedTuple):
+    """Emplacement enregistré d'une série : racine de sa bibliothèque et, pour un lecteur externe, son dossier."""
+
+    root: Path
+    folder: str | None = None
+
+
+def location_for_series(url: str) -> Location:
+    """La bibliothèque par défaut suit `library_root()` (donc `MANGA_LIBRARY_DIR`), évalué à l'appel ; une série sans
+    rattachement y revient aussi."""
     with connect() as c:
         row = db.series_library(c, url)
-    if row is None or row['is_default']:
-        return library_root()
-    return Path(row['path'])
+        folder = db.series_folder(c, url)
+    root = library_root() if row is None or row['is_default'] else Path(row['path'])
+    return Location(root, folder)
+
+
+def root_for_series(url: str) -> Path:
+    """Dossier racine de la bibliothèque d'une série."""
+    return location_for_series(url).root
 
 
 @dataclass(frozen=True, slots=True)
 class SeriesPaths:
-    """Dossiers d'une série dans sa bibliothèque : racine de la bibliothèque, images enregistrées et livres créés."""
+    """Dossiers d'une série : racine de la bibliothèque, images enregistrées et livres créés. `prefix` : début des noms de
+    livres quand la série est rangée pour un lecteur externe, sinon None."""
 
     root: Path
     images: Path
     books: Path
+    prefix: str | None = None
 
     @property
     def folders(self) -> tuple[Path, Path]:
@@ -66,13 +88,61 @@ class SeriesPaths:
         return self.books, self.images
 
 
-def series_paths(url: str, root: Path | None = None) -> SeriesPaths:
-    """Dossiers d'une série : sa source les place sous la racine de sa bibliothèque (`root`, à défaut celle enregistrée).
-    InvalidInputError si l'adresse n'est reconnue par aucune source."""
+def series_paths(url: str, root: Path | Location | None = None) -> SeriesPaths:
+    """Dossiers d'une série selon sa bibliothèque (`root`, à défaut celle enregistrée). Rangement de Bunko : la source place
+    `images` et `livres` sous la racine. Lecteur externe : les livres dans `<racine>/<dossier>`, les images dans les données
+    de Bunko pour que Komga ou Kavita ne les voient pas. InvalidInputError si aucune source ne reconnaît l'adresse."""
     _, slug = sources.canon_with_slug(url)
     owner = sources.for_slug(slug)
-    base = root if root is not None else root_for_series(url)
-    return SeriesPaths(base, owner.images_dir(slug, base), owner.books_dir(slug, base))
+    if isinstance(root, Location):
+        where = root
+    else:
+        where = location_for_series(url)
+        if root is not None:
+            where = where._replace(root=root)
+    base = where.root
+    images, books = owner.images_dir(slug, base), owner.books_dir(slug, base)
+    if not where.folder:
+        return SeriesPaths(base, images, books)
+    # Une surcharge `MANGA_*_DIR_<SLUG>` reste prioritaire.
+    if images == Source.images_dir(owner, slug, base):
+        images = config.DATA / 'images' / owner.id / owner.local_slug(slug)
+    if books == Source.books_dir(owner, slug, base):
+        books = base / where.folder
+    return SeriesPaths(base, images, books, where.folder)
+
+
+def folder_name(title: str) -> str:
+    """Nom de dossier sûr sur tous les systèmes de fichiers (et partages réseau) tiré d'un titre de série."""
+    name = ' '.join(re.sub(r'[\x00-\x1f<>:"/\\|?*]', ' ', title or '').split())
+    name = name.encode()[:MAX_FOLDER_BYTES].decode(errors='ignore')
+    return name.strip(' .') or 'Série'
+
+
+def _free_folder(c, library, url: str) -> str:
+    """Premier dossier libre : le titre, puis « titre [Source] », puis numéroté. Un dossier non vide déjà présent sur le
+    disque n'est jamais repris."""
+    series = db.get_series(c, url)
+    root = library_root() if library['is_default'] else Path(library['path'])
+    base = folder_name(series['title'])
+    with_source = f'{base} [{sources.source_name(url)}]'
+    taken = {f.casefold() for f in db.library_folders(c, library['id'], url)}
+    taken |= {s.id.casefold() for s in sources.all()}
+    candidates = itertools.chain((base, with_source), (f'{with_source} {n}' for n in itertools.count(2)))
+    for name in candidates:
+        target = root / name
+        empty = target.is_dir() and not target.is_symlink() and not any(target.iterdir())
+        if name.casefold() not in taken and (empty or not os.path.lexists(target)):
+            return name
+
+
+def apply_layout(url: str) -> None:
+    """Fixe le rangement d'une série nouvelle (ou qui change de bibliothèque sans fichier) selon sa bibliothèque. Le dossier
+    ne change plus ensuite, même si le titre change."""
+    with _FOLDER_LOCK, connect() as c:
+        library = db.series_library(c, url)
+        reader = library is not None and library['layout'] == LibraryLayout.READER
+        db.set_series_folder(c, url, _free_folder(c, library, url) if reader else None)
 
 
 # --- Racines autorisées et explorateur ---------------------------------------
@@ -177,6 +247,7 @@ def _view(row) -> dict[str, Any]:
         'name': row['name'],
         'path': str(library_root()) if row['is_default'] else row['path'],
         'is_default': bool(row['is_default']),
+        'layout': row['layout'],
         'series_count': row['series_count'] if 'series_count' in row.keys() else 0,
     }
 
@@ -235,16 +306,16 @@ def list_libraries() -> list[dict[str, Any]]:
         return [_view(r) for r in db.list_libraries(c)]
 
 
-def create_library(name: str, path: str) -> dict[str, Any]:
+def create_library(name: str, path: str, layout: LibraryLayout = LibraryLayout.BUNKO) -> dict[str, Any]:
     clean = _clean_name(name)
     with connect() as c:
-        lid = db.create_library(c, clean, _prepare_path(c, path))
+        lid = db.create_library(c, clean, _prepare_path(c, path), layout)
         row = db.get_library(c, lid)
     _changed()
     return _view(row)
 
 
-def update_library(lid: int, name: str | None, path: str | None) -> dict[str, Any]:
+def update_library(lid: int, name: str | None, path: str | None, layout: LibraryLayout | None = None) -> dict[str, Any]:
     """Renomme une bibliothèque et/ou change son dossier. Le dossier ne change pas tant qu'elle contient des séries
     (leurs fichiers deviendraient introuvables) et celui de la bibliothèque par défaut dépend de `MANGA_LIBRARY_DIR`."""
     with connect() as c:
@@ -257,7 +328,7 @@ def update_library(lid: int, name: str | None, path: str | None) -> dict[str, An
             if db.count_series_in_library(c, lid):
                 raise ConflictError('Cette bibliothèque contient des séries : son dossier ne peut plus changer.')
             new_path = _prepare_path(c, path, ignore_id=lid)
-        db.update_library(c, lid, new_name, new_path)
+        db.update_library(c, lid, new_name, new_path, layout or row['layout'])
         out = next(_view(r) for r in db.list_libraries(c) if r['id'] == lid)
     _changed()
     return out
@@ -298,4 +369,5 @@ def assign_series(url: str, lid: int) -> None:
             if folder.is_dir() and any(folder.iterdir()):
                 raise ConflictError('Cette série a déjà des fichiers : elle ne peut pas changer de bibliothèque.')
         db.set_series_library(c, u, lid)
+    apply_layout(u)
     bus.publish(EventType.LIBRARY_UPDATED, {'reason': 'series', 'url': u})

@@ -25,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--selection', help='chapitres et plages, par exemple : 1-10,12,14.5')
     parser.add_argument('--dossier', type=Path, help='dossier des images (par défaut, propre à la série)')
     parser.add_argument('--destination', type=Path, help='dossier des livres (par défaut, propre à la série)')
+    parser.add_argument('--nom-livres', help='préfixe des noms de livres (rangement pour Komga ou Kavita)')
     parser.add_argument('--format', choices=tuple(Format), default=Format.BOTH, help='formats à créer (défaut : les-deux)')
     parser.add_argument(
         '--regroupement',
@@ -124,8 +125,12 @@ def main(argv=None):
     progress = emit_json if args.progress_json else noop
     rediscover = (lambda: sources.discover(series_url, options.pause)) if used_cache else None
     if options.grouping != Grouping.CHAPTER:
-        return run_grouped(options, sorted(chapters), found, source, destination, slug, series_url, library, progress, rediscover)
-    return run_per_chapter(options, chapters, found, source, destination, slug, series_url, library, progress, rediscover)
+        run_books, chapters = run_grouped, sorted(chapters)
+    else:
+        run_books = run_per_chapter
+    return run_books(
+        options, chapters, found, source, destination, slug, series_url, library, progress, rediscover, prefix=args.nom_livres
+    )
 
 
 def run():

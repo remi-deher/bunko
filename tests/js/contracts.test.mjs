@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ChapterState, Format, Grouping, JobStatus, LIMITS, Lecture, SETTINGS } from '../../frontend/src/lib/contracts.js';
+import { ChapterState, Format, Grouping, JobStatus, LIMITS, Lecture, LibraryLayout, SETTINGS } from '../../frontend/src/lib/contracts.js';
 import {
-  CHAPTER_STATE_LABEL, FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, JOB_STATUS_LABEL, LECTURE_OPTIONS, READER_MODE_OPTIONS,
+  CHAPTER_STATE_LABEL, FORMAT_OPTIONS, FORMAT_TEXT, GROUPING_OPTIONS, JOB_STATUS_LABEL, LAYOUT_OPTIONS, LECTURE_OPTIONS, READER_MODE_OPTIONS,
   SORT_OPTIONS, THEME_LABEL, VIEW_OPTIONS, groupingText, hasLocalImages, isActiveJob, isQueued, isStoppedJob, isToCheck, validBatchSize,
 } from '../../frontend/src/lib/labels.js';
 
@@ -18,6 +18,7 @@ test('chaque valeur du contrat a son libellé', () => {
   assert.deepEqual(Object.keys(FORMAT_TEXT).sort(), sorted(Format));
   assert.deepEqual(values(FORMAT_OPTIONS), sorted(Format));
   assert.deepEqual(values(LECTURE_OPTIONS), sorted(Lecture));
+  assert.deepEqual(values(LAYOUT_OPTIONS), sorted(LibraryLayout));
   assert.deepEqual(values(GROUPING_OPTIONS), sorted(Grouping));
 });
 

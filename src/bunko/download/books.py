@@ -1,26 +1,19 @@
 """Création des livres CBZ et PDF à partir d'images."""
 
 import io
-import xml.etree.ElementTree as ET
 import zipfile
 
 from PIL import Image, ImageOps
 
+from bunko import comicinfo
 
-def make_cbz(target, images, mode='webtoon', bookmarks=None):
+
+def make_cbz(target, images, mode='webtoon', bookmarks=None, fields=None):
     with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
         for index, path in enumerate(images, 1):
             # Les noms sont numérotés pour rester dans l'ordre dans les lecteurs CBZ.
             archive.write(path, f'{index:04d}{path.suffix.lower()}')
-        manga = 'YesAndRightToLeft' if mode == 'manga' else 'No'
-        info = ET.Element('ComicInfo')
-        ET.SubElement(info, 'Manga').text = manga
-        ET.SubElement(info, 'PageCount').text = str(len(images))
-        if bookmarks:
-            pages = ET.SubElement(info, 'Pages')
-            for index, title in bookmarks:
-                ET.SubElement(pages, 'Page', Image=str(index), Bookmark=title)
-        archive.writestr('ComicInfo.xml', ET.tostring(info, encoding='utf-8', xml_declaration=True))
+        archive.writestr(comicinfo.NAME, comicinfo.build(fields or {}, len(images), mode, bookmarks))
 
 
 def jpeg_data(path):

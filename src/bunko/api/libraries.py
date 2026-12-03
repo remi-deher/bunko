@@ -13,7 +13,7 @@ def libraries():
 
 @router.post('', response_model=LibraryOut)
 def create(body: LibraryIn):
-    return service.create_library(body.name, body.path)
+    return service.create_library(body.name, body.path, body.layout)
 
 
 @router.get('/browse', response_model=BrowseOut)
@@ -28,7 +28,7 @@ def mkdir(body: MkdirIn):
 
 @router.patch('/{lid}', response_model=LibraryOut)
 def update(lid: int, body: LibraryPatchIn):
-    return service.update_library(lid, body.name, body.path)
+    return service.update_library(lid, body.name, body.path, body.layout)
 
 
 @router.delete('/{lid}', response_model=AckOut)

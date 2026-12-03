@@ -12,6 +12,7 @@ from bunko.contracts.enums import (
     Grouping,
     JobStatus,
     Lecture,
+    LibraryLayout,
     ReadKind,
     RefreshPhase,
     RefreshStatus,
@@ -401,6 +402,7 @@ class LibraryOut(BaseModel):
     name: str
     path: str
     is_default: bool
+    layout: LibraryLayout
     series_count: int
 
 
@@ -416,3 +418,29 @@ class BrowseOut(BaseModel):
     parent: str | None
     entries: list[FolderEntryOut]
     writable: bool
+
+
+# --- Métadonnées ComicInfo ----------------------------------------------------
+class MetadataBookOut(BaseModel):
+    name: str
+    chapters: list[str]
+    pages: int | None = None
+    defaults: dict[str, str]  # valeurs automatiques, hors retouches
+    fields: dict[str, str]  # retouches du livre
+
+
+class MetadataOut(BaseModel):
+    url: str
+    title: str
+    defaults: dict[str, str]  # valeurs automatiques communes à la série
+    fields: dict[str, str]  # retouches de la série
+    books: list[MetadataBookOut]  # livres CBZ présents
+
+
+class MetadataPreviewOut(BaseModel):
+    xml: str
+
+
+class MetadataApplyOut(BaseModel):
+    updated: int
+    failed: list[str]

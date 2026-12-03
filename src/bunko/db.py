@@ -25,7 +25,9 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tracked_chapters(slug TEXT NOT NULL,chapter TEXT NOT NULL,formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,chapter));
 CREATE TABLE IF NOT EXISTS tracked_books(slug TEXT NOT NULL,name TEXT NOT NULL,chapters TEXT NOT NULL DEFAULT '[]',formats TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(slug,name));
 CREATE TABLE IF NOT EXISTS refresh_failures(url TEXT PRIMARY KEY,count INTEGER NOT NULL,last REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,path TEXT NOT NULL UNIQUE,is_default INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);"""
+CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,path TEXT NOT NULL UNIQUE,is_default INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS series_metadata(url TEXT PRIMARY KEY,meta TEXT NOT NULL DEFAULT '{}');
+CREATE TABLE IF NOT EXISTS book_metadata(url TEXT NOT NULL,name TEXT NOT NULL,meta TEXT NOT NULL DEFAULT '{}',PRIMARY KEY(url,name));"""
 
 _INDEXES = """CREATE INDEX IF NOT EXISTS idx_jobs_url_id ON jobs(url, id);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
@@ -33,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_series_library ON series(library_id);
 CREATE INDEX IF NOT EXISTS idx_series_group ON series(group_id);
 CREATE INDEX IF NOT EXISTS idx_series_follow_check ON series(follow, last_check);"""
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Les tâches qui n'ont pas fini avant l'arrêt du serveur sont marquées interrompues (au démarrage de l'application seulement).
 _RESET_JOBS = (
@@ -60,6 +62,8 @@ ADDED_COLUMNS = (
     ('series', 'library_id', 'INTEGER'),
     ('series_groups', 'priority', "TEXT NOT NULL DEFAULT '[]'"),
     ('series_groups', 'read_from', 'TEXT'),
+    ('libraries', 'layout', "TEXT NOT NULL DEFAULT 'bunko'"),
+    ('series', 'folder', 'TEXT'),  # dossier d'une série rangée pour un lecteur externe (NULL : rangement de Bunko)
 )
 
 DEFAULT_LIBRARY_NAME = 'Bibliothèque'
@@ -71,6 +75,7 @@ JSON_COLUMNS: dict[str, type] = {
     'progress': dict,  # jobs : progression structurée
     'priority': list,  # series_groups : ordre des sources
     'formats': list,  # tracked_chapters, tracked_books
+    'meta': dict,  # series_metadata, book_metadata : champs ComicInfo retouchés
 }
 
 
@@ -200,6 +205,8 @@ def delete_series_records(c, url, slug):
     c.execute('DELETE FROM prefs WHERE url=?', (url,))
     c.execute('DELETE FROM jobs WHERE url=?', (url,))
     c.execute('DELETE FROM series WHERE url=?', (url,))
+    c.execute('DELETE FROM series_metadata WHERE url=?', (url,))
+    c.execute('DELETE FROM book_metadata WHERE url=?', (url,))
     if not c.execute('SELECT 1 FROM series WHERE slug=?', (slug,)).fetchone():
         c.execute('DELETE FROM tracked_chapters WHERE slug=?', (slug,))
         c.execute('DELETE FROM tracked_books WHERE slug=?', (slug,))
@@ -241,6 +248,31 @@ def save_chapters(c, url, slug, title, chapters, cover, chapter_urls):
     )
 
 
+# --- Métadonnées ComicInfo ----------------------------------------------------
+def series_metadata(c, url):
+    row = c.execute('SELECT meta FROM series_metadata WHERE url=?', (url,)).fetchone()
+    return row['meta'] if row else {}
+
+
+def books_metadata(c, url):
+    """{nom du livre: champs retouchés}."""
+    return {r['name']: r['meta'] for r in c.execute('SELECT name,meta FROM book_metadata WHERE url=?', (url,))}
+
+
+def save_series_metadata(c, url, meta):
+    if meta:
+        c.execute('INSERT OR REPLACE INTO series_metadata(url,meta) VALUES(?,?)', (url, json.dumps(meta)))
+    else:
+        c.execute('DELETE FROM series_metadata WHERE url=?', (url,))
+
+
+def save_book_metadata(c, url, name, meta):
+    if meta:
+        c.execute('INSERT OR REPLACE INTO book_metadata(url,name,meta) VALUES(?,?,?)', (url, name, json.dumps(meta)))
+    else:
+        c.execute('DELETE FROM book_metadata WHERE url=? AND name=?', (url, name))
+
+
 # --- Bibliothèques ----------------------------------------------------------
 def default_library(c):
     return c.execute('SELECT * FROM libraries WHERE is_default=1').fetchone()
@@ -264,12 +296,29 @@ def get_library(c, lid):
     return c.execute('SELECT * FROM libraries WHERE id=?', (lid,)).fetchone()
 
 
-def create_library(c, name, path):
-    return c.execute('INSERT INTO libraries(name,path,is_default,created) VALUES(?,?,0,?)', (name, path, time.time())).lastrowid
+def create_library(c, name, path, layout):
+    return c.execute(
+        'INSERT INTO libraries(name,path,is_default,created,layout) VALUES(?,?,0,?,?)', (name, path, time.time(), layout)
+    ).lastrowid
 
 
-def update_library(c, lid, name, path):
-    c.execute('UPDATE libraries SET name=?,path=? WHERE id=?', (name, path, lid))
+def update_library(c, lid, name, path, layout):
+    c.execute('UPDATE libraries SET name=?,path=?,layout=? WHERE id=?', (name, path, layout, lid))
+
+
+def library_folders(c, lid, url):
+    """Dossiers de série déjà pris dans une bibliothèque par d'autres séries que `url`."""
+    rows = c.execute('SELECT folder FROM series WHERE library_id=? AND url<>? AND folder IS NOT NULL', (lid, url))
+    return [r['folder'] for r in rows]
+
+
+def series_folder(c, url):
+    row = c.execute('SELECT folder FROM series WHERE url=?', (url,)).fetchone()
+    return row['folder'] if row else None
+
+
+def set_series_folder(c, url, folder):
+    c.execute('UPDATE series SET folder=? WHERE url=?', (folder, url))
 
 
 def delete_library(c, lid):

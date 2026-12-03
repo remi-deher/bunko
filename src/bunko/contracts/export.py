@@ -22,6 +22,7 @@ ENUMS: dict[type[StrEnum], str] = {
     enums.Format: 'Formats de fichier d’un téléchargement.',
     enums.Lecture: 'Sens de lecture des livres créés.',
     enums.Grouping: 'Regroupement des chapitres en livres.',
+    enums.LibraryLayout: 'Rangement des fichiers d’une bibliothèque (nouvelles séries).',
     enums.ReadKind: 'Ce que la visionneuse ouvre : livre, images enregistrées ou aperçu en ligne.',
     enums.BookKind: 'Nature d’un livre présent sur le disque.',
     enums.JobStatus: 'États d’une tâche de téléchargement.',

@@ -7,6 +7,7 @@ import { lowerName } from '../../lib/logic.js';
 import { revision } from '../../lib/store.js';
 import { fmtDate, word } from '../../lib/util.js';
 import { openReader } from '../reader/reader.js';
+import { MetadataDialog } from './MetadataDialog.jsx';
 import { useDeleteSeries, useFollow, useGroupItems, useSeriesLibrary } from './SeriesActions.jsx';
 import { current, curProgress, curReadSet, stateOf } from './store.js';
 import { useRefresh } from './useRefresh.js';
@@ -27,7 +28,7 @@ export function chapterCounts(cur) {
 
 /** En-tête de la fiche : couverture, titre, progression de lecture, actions principales (le reste dans « Plus ») et chiffres clés. */
 export function SeriesHero() {
-  const d = current.value, h1 = useRef(null), [status, setStatus] = useState('');
+  const d = current.value, h1 = useRef(null), [status, setStatus] = useState(''), [meta, setMeta] = useState(null);
   useRouteFocus(h1, d.group ? 'g' + d.id : d.url);
   revision.value;  // progression de lecture
   const prog = curProgress(), rs = curReadSet(), total = d.chapters.length, read = d.chapters.filter(n => rs[n]).length;
@@ -35,6 +36,9 @@ export function SeriesHero() {
   const linkItems = useGroupItems();
   const items = [
     ...linkItems, lib.item,
+    // Les métadonnées appartiennent à une fiche : une entrée par source pour une série rassemblée.
+    ...(d.group ? d.members.map(m => ({ label: `Métadonnées · ${m.source}…`, onSelect: () => setMeta({ url: m.url, source: m.source }) }))
+      : [{ label: 'Métadonnées (ComicInfo)…', onSelect: () => setMeta({ url: d.url }) }]),
     { label: 'Voir sur le site', icon: 'external', onSelect: () => window.open(d.url, '_blank', 'noopener,noreferrer') },
     delSeries.item && { separator: true }, delSeries.item,
   ].filter(Boolean);
@@ -81,6 +85,7 @@ export function SeriesHero() {
       </div>
     </section>
     <FollowStrip follow={follow} />
+    <MetadataDialog target={meta} onClose={() => setMeta(null)} />
     </>
   );
 }

@@ -20,6 +20,11 @@ class Grouping(StrEnum):
     BATCHES = 'lots'
 
 
+class LibraryLayout(StrEnum):
+    BUNKO = 'bunko'
+    READER = 'lecteur'
+
+
 class ReadKind(StrEnum):
     BOOK = 'book'
     IMAGES = 'images'

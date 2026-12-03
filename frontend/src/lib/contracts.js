@@ -21,6 +21,12 @@ export const Grouping = Object.freeze({
   BATCHES: 'lots',
 });
 
+// Rangement des fichiers d’une bibliothèque (nouvelles séries).
+export const LibraryLayout = Object.freeze({
+  BUNKO: 'bunko',
+  READER: 'lecteur',
+});
+
 // Ce que la visionneuse ouvre : livre, images enregistrées ou aperçu en ligne.
 export const ReadKind = Object.freeze({
   BOOK: 'book',
