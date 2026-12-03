@@ -34,6 +34,7 @@ class Registry(unittest.TestCase):
                 'direction',
                 'fit',
                 'cover',
+                'autohide',
                 'view',
                 'library',
                 'preview_height',

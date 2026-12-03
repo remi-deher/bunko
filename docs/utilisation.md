@@ -56,6 +56,8 @@ Dans la visionneuse, le bouton **Affichage** ouvre un tiroir posé au-dessus des
 - **Couverture seule** (Auto et 2 pages) : la première page reste seule. Une planche plus large que haute s'affiche toujours seule.
 - **Par défaut** : « Cette série » enregistre le réglage pour la série (toutes les sources d'une série rassemblée) ; « Toutes » en fait le réglage général et retire celui de la série. Les autres séries qui ont leur propre réglage le gardent. Sans enregistrement, un changement ne dure que jusqu'à la fermeture de la visionneuse.
 
+**Masquer les barres automatiquement** (réglage commun à toutes les séries, enregistré dès qu'il est coché) : les barres du haut et du bas partent après quelques secondes. La souris en haut ou en bas de l'écran, ou un clic ou un toucher au centre, les fait réapparaître ; un balayage ou un changement de page ne le fait pas. Elles restent tant que le tiroir ou un menu est ouvert.
+
 Après la dernière page, « Chapitre terminé » propose le suivant. Le réglage général se change aussi dans **Paramètres**. Les PDF gardent le lecteur du navigateur.
 
 ## Couvertures et visionneuse
