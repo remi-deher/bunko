@@ -8,7 +8,7 @@ from bunko import sources
 from bunko.browser import pool
 from bunko.cache import TTLCache
 from bunko.errors import InvalidInputError, NotFoundError
-from bunko.services import covers
+from bunko.services import covers, settings
 from bunko.services import lookup as lookup_service
 
 SEARCH_TTL = 300
@@ -29,7 +29,8 @@ def search_all(q: str) -> dict[str, Any]:
         data = lookup_service.lookup('search', cleaned)
         data.setdefault('sources', [])
         return data
-    all_sources = sources.all()
+    disabled = set(settings.load_all()['disabled_sources'].split(','))
+    all_sources = [src for src in sources.all() if src.id not in disabled]
     if not all_sources:
         return {'results': [], 'errors': [], 'sources': []}
     with ThreadPoolExecutor(max_workers=len(all_sources)) as pool:
@@ -99,5 +100,6 @@ def search_one(source: str, q: str, fresh: bool = False) -> dict[str, Any]:
 
 def warmup() -> dict[str, bool]:
     """Préchauffe les navigateurs des sources qui en ont besoin pendant que l'utilisateur saisit sa recherche."""
-    pool.warm_all()
+    disabled = set(settings.load_all()['disabled_sources'].split(','))
+    pool.warm_all(exclude=disabled)
     return {'ok': True}

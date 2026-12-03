@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Page } from '../../components/layout/Page.jsx';
-import { Alert, Button, Segmented, Select, SettingRow, SettingsGroup, StatusStrip } from '../../components/ui/index.js';
+import { Alert, Button, Checkbox, Segmented, Select, SettingRow, SettingsGroup, StatusStrip } from '../../components/ui/index.js';
 import { loadSession, logout, session, sessionError } from '../../state/session.js';
-import { sources } from '../../state/app.js';
+import { activeSources, sources } from '../../state/app.js';
 import { THEMES, THEME_LABEL, applyTheme, theme } from '../../state/theme.js';
 import { SETTINGS } from '../../lib/contracts.js';
 import { READER_MODE_OPTIONS } from '../../lib/labels.js';
 import { revision, setSetting, setting } from '../../lib/store.js';
 import { SORTS, VIEWS } from '../library/entries.js';
+import { resetSearch } from '../discover/search.js';
 import { ChangePassword } from './ChangePassword.jsx';
 import './settings.css';
 
@@ -76,15 +77,19 @@ function SourcesGroup() {
   revision.value;
   const list = sources.value;
   return (
-    <SettingsGroup id="h-sources" title="Sources">
+    <SettingsGroup id="h-sources" title="Sources" description="Choisissez les sources utilisées pour les recherches. Les séries déjà ajoutées restent accessibles.">
       {list.some(src => src.id === 'epsilonsoft') &&
         <SettingRow title={<label for="preview-height">Hauteur des aperçus EpsilonSoft</label>}
-          description="Une fenêtre plus haute réduit les défilements et peut utiliser davantage de mémoire. Le réglage s’applique aux nouvelles captures."
+          description="Une fenêtre plus haute réduit les défilements et peut utiliser davantage de mémoire. Avec 48 000 px, elle peut grandir jusqu’à 128 000 px pour les chapitres très longs."
           control={<Select id="preview-height" value={setting('preview_height', '48000')}
             options={SETTINGS.preview_height.map(value => ({ value, label: Number(value).toLocaleString('fr-FR') + ' px' }))}
             onChange={e => setSetting('preview_height', e.currentTarget.value)} />} />}
       {list.length
-        ? list.map(src => <SettingRow key={src.id} title={src.name} description={src.can_preview ? 'Aperçu en ligne' : 'Téléchargement'} control={<span class="settings-badge">Active</span>} />)
+        ? list.map(src => <SettingRow key={src.id} title={src.name} description={src.can_preview ? 'Aperçu en ligne' : 'Téléchargement'} control={<Checkbox label={activeSources().some(s => s.id === src.id) ? 'Active' : 'Inactive'} aria-label={`Activer ${src.name} pour la recherche`} checked={activeSources().some(s => s.id === src.id)} onChange={e => {
+          const disabled = new Set((setting('disabled_sources', '')).split(',').filter(Boolean));
+          if (e.currentTarget.checked) disabled.delete(src.id); else disabled.add(src.id);
+          setSetting('disabled_sources', [...disabled].join(',')); resetSearch();
+        }} />} />)
         : <SettingRow title="Aucune source disponible" />}
     </SettingsGroup>
   );

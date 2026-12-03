@@ -15,6 +15,7 @@ from bunko.sources.contracts import empty_meta
 from bunko.waiting import poll_until
 
 BASE = 'https://epsilonsoft.to'
+SEARCH_POLL_INTERVAL = 0.1
 
 # `run_js` n'attend pas les promesses : on lance le `fetch` dans la page puis on relit son résultat.
 IMAGE_START = r"""window.__bunkoImg = window.__bunkoImg || {};
@@ -144,14 +145,15 @@ class EpsilonSoft(Source):
                 if kind == 'challenge':
                     raise RuntimeError('La vérification Cloudflare empêche l’accès à la bibliothèque EpsilonSoft.')
                 raise RuntimeError('La bibliothèque EpsilonSoft n’a pas chargé ses résultats à temps.')
-            time.sleep(0.2)
+            time.sleep(SEARCH_POLL_INTERVAL)
 
     def search(self, q, timeout=30):
         """Conserve les correspondances par titre, auteur ou artiste renvoyées par la bibliothèque."""
         return self._library(q, timeout)
 
     def warm(self, timeout=45):
-        self._library(None, timeout)
+        # Prépare le processus et Chrome pendant la saisie, sans navigation bloquant une recherche imminente.
+        _session()
 
     def meta(self, url):
         try:
@@ -209,7 +211,7 @@ class EpsilonSoft(Source):
             raise RuntimeError('image hors du domaine d’EpsilonSoft')
         browser = _session().browser
         if browser.evaluate('return location.origin') != BASE:
-            self.warm()  # le `fetch` doit partir d'une page du site (même origine, cookie de la vérification)
+            self._library(None, 45)  # le `fetch` doit partir d'une page du site (même origine, cookie de la vérification)
         browser.evaluate(IMAGE_START % {'url': json.dumps(url), 'max': max_bytes})
         result = poll_until(
             lambda: browser.evaluate(IMAGE_READ % {'url': json.dumps(url)}),

@@ -6,6 +6,7 @@ import re
 import shutil
 import threading
 import time
+import weakref
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import OrderedDict
@@ -33,6 +34,7 @@ from bunko.errors import (
 )
 from bunko.image_fetch import fetch_image
 from bunko.media import IMG_EXT, image_extension
+from bunko.priority_lock import Priority
 from bunko.services import library as library_service
 from bunko.services import settings
 from bunko.services.libraries import series_paths
@@ -47,7 +49,11 @@ PREVIEW_DIR = DATA / 'preview-cache'
 PREVIEW_KEEP = 8  # dossiers conservés
 PREVIEW_MAX_AGE = 2 * 3600
 PREVIEW_CAPTURE_TIMEOUT = 240
-_CAPTURE_LOCK = threading.Lock()
+_CAPTURE_SETUP_LOCK = threading.Lock()
+_CAPTURE_FOLDER_LOCKS = weakref.WeakValueDictionary()
+_ACTIVE_CAPTURE_FOLDERS: set[Path] = set()
+_CAPTURE_JOBS_LOCK = threading.Lock()
+_CAPTURE_JOBS: dict[tuple[str, str], Any] = {}
 _ZIP_POOL: OrderedDict[tuple[str, int, int], tuple[zipfile.ZipFile, threading.Lock]] = OrderedDict()
 _ZIP_POOL_LOCK = threading.Lock()
 _ZIP_POOL_MAX = 8
@@ -132,7 +138,9 @@ def _prune_preview_cache(keep: Path) -> None:
     """Supprime les anciens aperçus capturés (trop vieux, ou au-delà des plus récents)."""
     try:
         dirs = sorted(
-            (d for d in PREVIEW_DIR.iterdir() if d.is_dir() and d != keep), key=lambda d: d.stat().st_mtime, reverse=True
+            (d for d in PREVIEW_DIR.iterdir() if d.is_dir() and d != keep and d not in _ACTIVE_CAPTURE_FOLDERS),
+            key=lambda d: d.stat().st_mtime,
+            reverse=True,
         )
     except OSError:
         return
@@ -140,56 +148,153 @@ def _prune_preview_cache(keep: Path) -> None:
     for i, d in enumerate(dirs):
         if i >= PREVIEW_KEEP - 1 or now - d.stat().st_mtime > PREVIEW_MAX_AGE:
             shutil.rmtree(d, ignore_errors=True)
+            d.with_name(d.name + '.incomplete').unlink(missing_ok=True)
 
 
 def _captured_files(folder: Path) -> list[str]:
-    return (
-        [str(p) for p in sorted((x for x in folder.iterdir() if _is_image(x)), key=lambda x: natural(x.name))]
-        if folder.is_dir()
-        else []
-    )
+    try:
+        return [str(p) for p in sorted((x for x in folder.iterdir() if _is_image(x)), key=lambda x: natural(x.name))]
+    except FileNotFoundError:
+        return []
 
 
 def _collect_text(stats: dict | None) -> str:
     if not stats:
         return 'sans chiffres'
-    return f'{stats.get("seconds")} s, {stats.get("steps")} pas, fenêtre {stats.get("height")} px'
+    return f'navigation {stats.get("navigation_seconds")} s, collecte {stats.get("seconds")} s, {stats.get("steps")} pas, fenêtre {stats.get("height")} px'
 
 
-def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
+def _capture_folder(url: str, chapter: str) -> Path:
+    return PREVIEW_DIR / hashlib.sha1(f'{url}|{chapter}'.encode()).hexdigest()[:20]
+
+
+def _capture_preview(src, url: str, chapter: str, page: str, ready=None, priority=None) -> list[str]:
     """Planches d'un chapitre lues par le navigateur de la source (EpsilonSoft), gardées en cache temporaire."""
-    folder = PREVIEW_DIR / hashlib.sha1(f'{url}|{chapter}'.encode()).hexdigest()[:20]
+    folder = _capture_folder(url, chapter)
+    incomplete = folder.with_name(folder.name + '.incomplete')
     asked = time.monotonic()
-    with _CAPTURE_LOCK:
+    with _CAPTURE_SETUP_LOCK:
+        folder_lock = _CAPTURE_FOLDER_LOCKS.get(folder)
+        if folder_lock is None:
+            folder_lock = threading.Lock()
+            _CAPTURE_FOLDER_LOCKS[folder] = folder_lock
+    with folder_lock:
         waited = time.monotonic() - asked  # une capture (ou un préchargement) passait avant
         files = _captured_files(folder)
-        if files:
+        if files and not incomplete.exists():
             folder.touch()
+            if ready:
+                ready()
             return files
-        PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-        _prune_preview_cache(folder)
-        shutil.rmtree(folder, ignore_errors=True)
+        with _CAPTURE_SETUP_LOCK:
+            PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+            _prune_preview_cache(folder)
+            shutil.rmtree(folder, ignore_errors=True)
+            incomplete.touch()
+            _ACTIVE_CAPTURE_FOLDERS.add(folder)
+        if ready:
+            ready()
         try:
             height = int(settings.load_all()['preview_height'])
-            stats = pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT, height=height)
+            options = {'priority': priority} if priority is not None else {}
+            stats = pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT, height=height, **options)
+            files = _captured_files(folder)
+            if not files:
+                shutil.rmtree(folder, ignore_errors=True)
+            incomplete.unlink(missing_ok=True)
+            logger.info(
+                'Aperçu %s, chapitre %s : %d planches en %.1f s (attente %.1f s ; collecte %s)',
+                src.name,
+                chapter,
+                len(files),
+                time.monotonic() - asked,
+                waited,
+                _collect_text(stats),
+            )
         except RuntimeError as e:
-            shutil.rmtree(folder, ignore_errors=True)
+            if not _captured_files(folder):
+                shutil.rmtree(folder, ignore_errors=True)
+                incomplete.unlink(missing_ok=True)
             raise SourceUnavailableError(str(e))
-        files = _captured_files(folder)
-        if not files:
-            shutil.rmtree(folder, ignore_errors=True)
-        logger.info(
-            'Aperçu %s, chapitre %s : %d planches en %.1f s (attente %.1f s ; collecte %s)',
-            src.name,
-            chapter,
-            len(files),
-            time.monotonic() - asked,
-            waited,
-            _collect_text(stats),
-        )
+        finally:
+            with _CAPTURE_SETUP_LOCK:
+                _ACTIVE_CAPTURE_FOLDERS.discard(folder)
     if not files:
         raise SourceUnavailableError('Aucune image trouvée sur la page du chapitre.')
     return files
+
+
+class _CaptureJob:
+    def __init__(self, src, url: str, chapter: str, page: str, background=False):
+        self.src, self.url, self.chapter, self.page = src, url, chapter, page
+        self.ready = threading.Event()
+        self.done = threading.Event()
+        self.error: str | None = None
+        self.priority = Priority(background)
+
+    def run(self):
+        try:
+            images = _capture_preview(self.src, self.url, self.chapter, self.page, self.ready.set, self.priority)
+            PREVIEW.set((self.url, self.chapter), (self.page, images))
+        except Exception as exc:
+            logger.exception('Échec de la capture de l’aperçu %s', self.chapter)
+            self.error = str(exc)
+        finally:
+            self.done.set()
+            self.ready.set()
+
+    def files(self) -> list[str]:
+        return _captured_files(_capture_folder(self.url, self.chapter)) if self.ready.is_set() else []
+
+
+def _capture_job(src, url: str, chapter: str, page: str, *, restart: bool, background: bool = False) -> _CaptureJob | None:
+    key = (url, chapter)
+    with _CAPTURE_JOBS_LOCK:
+        job = _CAPTURE_JOBS.get(key)
+        if job is None or (restart and job.done.is_set()):
+            if not restart:
+                return job
+            job = _CaptureJob(src, url, chapter, page, background)
+            _CAPTURE_JOBS[key] = job
+            # Les captures terminées sont bornées ; les captures en cours restent partageables.
+            for old_key, old in list(_CAPTURE_JOBS.items()):
+                if len(_CAPTURE_JOBS) <= PREVIEW_KEEP * 2:
+                    break
+                if old_key != key and old.done.is_set():
+                    del _CAPTURE_JOBS[old_key]
+            threading.Thread(target=job.run, daemon=True).start()
+        elif restart and not background:
+            job.priority.promote()
+            worker = pool.worker_for(src.id)
+            if worker is not None:
+                worker.yield_chapters_for_reading()
+        return job
+
+
+def _progressive_preview(
+    url: str, chapter: str, *, restart: bool, background: bool = False
+) -> tuple[str, list[str], bool, str | None]:
+    src = source_of(url)
+    if not src.can_preview:
+        raise UnsupportedCapabilityError(f"L'aperçu n'est pas disponible pour {src.name}.")
+    cached = PREVIEW.get((url, chapter))
+    if cached is not None:
+        return *cached, False, None
+    with connect() as c:
+        row = db.get_series(c, url)
+    page = (row['chapter_urls'] if row else {}).get(chapter)
+    if not page:
+        raise NotFoundError('Adresse du chapitre inconnue : actualisez la liste des chapitres.')
+    job = _capture_job(src, url, chapter, page, restart=restart, background=background)
+    if job is None:
+        raise NotFoundError('Aperçu expiré : rouvrez le chapitre.')
+    # La première réponse attend une planche ou une erreur ; les suivantes ne bloquent pas.
+    while restart and not job.done.is_set() and not job.files():
+        job.done.wait(0.1)
+    files = job.files()
+    if job.error and not files:
+        raise SourceUnavailableError(job.error)
+    return page, files, not job.done.is_set(), job.error
 
 
 def preview_pages(url: str, chapter: str) -> tuple[str, list[str]]:
@@ -236,7 +341,9 @@ def _is_image(p: Path) -> bool:
     return p.suffix.lower() in IMG_EXT and p.is_file() and not p.is_symlink()
 
 
-def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
+def reader_info(
+    url: str, kind: str, name: str, *, progressive: bool = False, progress: bool = False, background: bool = False
+) -> dict[str, Any]:
     u, parsed_kind, name = reader_target(url, kind, name)
     out: dict[str, Any] = {
         'kind': parsed_kind,
@@ -247,6 +354,8 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
         'pdf': None,
         'partial': False,
         'source_url': None,
+        'collecting': False,
+        'capture_error': None,
     }
     if parsed_kind == ReadKind.BOOK:
         formats = book_formats(u, name)
@@ -270,7 +379,12 @@ def reader_info(url: str, kind: str, name: str) -> dict[str, Any]:
         out['pages'] = len([p for p in d.iterdir() if _is_image(p)])
         out['partial'] = True
     else:
-        page, imgs = preview_pages(u, name)
+        if progressive and isinstance(source_of(u), CapturePreviewSource):
+            page, imgs, out['collecting'], out['capture_error'] = _progressive_preview(
+                u, name, restart=not progress, background=background
+            )
+        else:
+            page, imgs = preview_pages(u, name)
         out['pages'] = len(imgs)
         out['source_url'] = page
     if parsed_kind != ReadKind.PREVIEW:
@@ -335,7 +449,13 @@ def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     """Page `i` d'un aperçu, téléchargée depuis la source : (octets, extension)."""
     if i < 0:  # avant de lancer une capture ou d'interroger la source
         raise NotFoundError('Page introuvable.')
-    page, imgs = preview_pages(url, name)
+    started = time.monotonic()
+    with _CAPTURE_JOBS_LOCK:
+        job = _CAPTURE_JOBS.get((url, name))
+    if job is not None and job.ready.is_set():
+        page, imgs = job.page, job.files()
+    else:
+        page, imgs = preview_pages(url, name)
     image = _page(imgs, i)
     if isinstance(source_of(url), CapturePreviewSource):  # fichier capturé, pas une adresse
         try:
@@ -350,6 +470,8 @@ def preview_page(url: str, name: str, i: int) -> tuple[bytes, str]:
     ext = image_extension(data)
     if not ext:
         raise SourceUnavailableError("La source n'a pas renvoyé une image.")
+    if i == 0:
+        logger.info('Aperçu chapitre %s : première planche servie en %.3f s après sa demande', name, time.monotonic() - started)
     return data, ext
 
 

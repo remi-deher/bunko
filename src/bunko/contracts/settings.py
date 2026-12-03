@@ -94,6 +94,12 @@ REGISTRY: dict[str, Setting] = {
             choices=('4800', '9600', '24000', '48000', '96000', '128000'),
             interface=True,
         ),
+        Setting(
+            'disabled_sources',
+            '',
+            check=lambda v: len(v) <= 4096 and all(c.isascii() and (c.isalnum() or c in '-_,') for c in v),
+            interface=True,
+        ),
         Setting('follow_enabled', True, kind=bool),
         Setting('follow_interval', float(FOLLOW_INTERVAL_HOURS.default), kind=float, bounds=FOLLOW_INTERVAL_HOURS),
         Setting('follow_quiet', '', check=lambda v: v == '' or parse_quiet(v) is not None),

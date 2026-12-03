@@ -101,6 +101,33 @@ class DecodedCollect(unittest.TestCase):
             with patch.dict(os.environ, {'BUNKO_CAPTURE_HEIGHT': raw}):
                 self.assertEqual(S.capture_height(), expected, raw)
 
+    def test_publishes_in_order_before_collection_finishes(self):
+        clock = Clock()
+        published = []
+        images, stats = collect(
+            FakeReader(clock, pages=3), clock, on_image=lambda image, index: published.append((clock.t, index, image))
+        )
+        self.assertEqual([item[1:] for item in published], [(i + 1, image) for i, image in enumerate(images)])
+        self.assertLess(published[0][0], stats['seconds'])
+
+    def test_timeout_does_not_report_an_incomplete_capture_as_complete(self):
+        clock = Clock()
+        with self.assertRaisesRegex(RuntimeError, 'délai imparti'):
+            collect(FakeReader(clock, pages=10), clock, timeout=1)
+
+    def test_expands_only_after_multiple_scrolls(self):
+        clock = Clock()
+        short = FakeReader(clock, pages=38)
+        _, stats = collect(short, clock, viewport_height=48000, adaptive_height=128000)
+        self.assertFalse(stats['expanded'])
+        self.assertEqual(short.viewports, [(1280, 48000)])
+        clock = Clock()
+        long = FakeReader(clock, pages=220)
+        images, stats = collect(long, clock, viewport_height=48000, adaptive_height=128000)
+        self.assertTrue(stats['expanded'])
+        self.assertEqual(long.viewports, [(1280, 48000), (1280, 128000)])
+        self.assertEqual(images, [f'planche-{i}'.encode() for i in range(220)])
+
 
 if __name__ == '__main__':
     unittest.main()

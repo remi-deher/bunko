@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { api } from '../lib/api.js';
 import { emit, on } from '../lib/bus.js';
 import { activeLibraryId } from '../lib/logic.js';
-import { S, seedSeen, setSetting } from '../lib/store.js';
+import { S, revision, seedSeen, setSetting } from '../lib/store.js';
 import { titleKey } from '../lib/util.js';
 
 /* ---------- État partagé entre les pages ---------- */
@@ -13,6 +13,11 @@ export const sources = signal([]);
 export async function loadSources() {
   try { sources.value = await api('/api/sources'); } catch { sources.value = []; }
 }
+export const activeSources = () => {
+  revision.value;
+  const disabled = new Set((S.settings.disabled_sources || '').split(','));
+  return sources.value.filter(src => !disabled.has(src.id));
+};
 export const sourceByName = name => sources.value.find(s => s.name === name);
 export const shortOf = name => (sourceByName(name) || {}).short || name;
 

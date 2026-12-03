@@ -22,7 +22,7 @@ export function useRefresh() {
     stop.current = false; phase.current = '';
     patch({ running: true, status: 'Ouverture de la série…' });
     setRetry(null);
-    const before = target.chapters.length, problems = []; let retryAfter = 0;
+    const before = target.chapters.length, problems = []; let retryAfter = 0, latest = target;
     try {
       for (const m of members) {
         if (stop.current) break;
@@ -33,11 +33,11 @@ export function useRefresh() {
         });
         if (st.superseded || st.status === RefreshStatus.CANCELLED) { stop.current = true; break; }
         if (st.status !== RefreshStatus.DONE) { problems.push(prefix + failText(st)); retryAfter = Math.max(retryAfter, st.retry_after || 0); }
+        else latest = await refetch(target); // intégrer chaque source dès qu'elle a terminé
       }
       if (stop.current) { patch({ status: 'Attente annulée. La liste précédente est conservée.' }); return; }
       if (problems.length < members.length) {  // au moins une liste a été actualisée
-        const d = await refetch(target);
-        const diff = d.chapters.length - before;
+        const diff = latest.chapters.length - before;
         const ok = diff > 0 ? `${plural(diff, 'nouveau chapitre trouvé', 'nouveaux chapitres trouvés')}.` : 'Liste à jour, aucun nouveau chapitre.';
         patch({ status: problems.length ? `${ok} Actualisation impossible : ${problems.join(' · ')} La liste précédente de cette source est conservée.` : ok });
       } else patch({ status: 'Actualisation impossible : ' + problems.join(' · ') + ' La liste précédente est conservée.' });

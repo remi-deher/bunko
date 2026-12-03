@@ -10,6 +10,7 @@ from typing import Any
 from bunko import db as database
 from bunko import sources
 from bunko.browser import pool
+from bunko.browser.client import WorkerYielded
 from bunko.browser.commands import WorkerCommand
 from bunko.contracts import EventType, RefreshPhase, RefreshStatus
 from bunko.errors import ConflictError, CooldownError, NotFoundError
@@ -145,7 +146,21 @@ def run_refresh(st: dict[str, Any]) -> None:
             # Même Chrome que la recherche : le cookie Cloudflare est déjà là, pas de second navigateur.
             with rlock:
                 st['worker'] = worker
-            rows = worker.call(WorkerCommand.CHAPTERS, url, timeout=TOTAL_TIMEOUT, on_progress=on_progress)
+            while True:
+                try:
+                    rows = worker.call(
+                        WorkerCommand.CHAPTERS,
+                        url,
+                        timeout=TOTAL_TIMEOUT,
+                        on_progress=on_progress,
+                        should_cancel=lambda: st['cancelled'],
+                    )
+                    break
+                except WorkerYielded:
+                    with rlock:
+                        if st['cancelled']:
+                            return
+                    on_progress({'phase': 'loading'})
             with rlock:
                 if st['cancelled']:
                     return
@@ -265,7 +280,7 @@ def cancel_refresh(rid: int) -> dict[str, Any]:
     return view
 
 
-def _mark_cancelled(st: dict[str, Any]) -> tuple[Any, Any] | None:
+def _mark_cancelled(st: dict[str, Any]) -> tuple[Any, Any, str] | None:
     """Marque une actualisation en cours comme annulée (sous `rlock`) ; renvoie (processus, worker) à arrêter, ou None si
     elle était déjà terminée."""
     if st['status'] != RefreshStatus.RUNNING:
@@ -273,16 +288,16 @@ def _mark_cancelled(st: dict[str, Any]) -> tuple[Any, Any] | None:
     st['cancelled'] = True
     st['status'] = RefreshStatus.CANCELLED
     st['ended'] = time.time()
-    return st['proc'], st.get('worker')
+    return st['proc'], st.get('worker'), st['url']
 
 
-def _stop(stoppers: tuple[Any, Any] | None) -> None:
+def _stop(stoppers: tuple[Any, Any, str] | None) -> None:
     """Arrête, hors du verrou, ce que `_mark_cancelled` a renvoyé."""
     if stoppers is None:
         return
-    proc, worker = stoppers
+    proc, worker, url = stoppers
     if worker is not None:
-        worker.cancel()
+        worker.cancel(url)
     if proc:
         stop_proc(proc)
 

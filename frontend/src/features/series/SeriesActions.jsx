@@ -3,7 +3,7 @@ import { Checkbox, Button, ask } from '../../components/ui/index.js';
 import { del, put, withQuery } from '../../lib/api.js';
 import { followLabel } from '../../lib/logic.js';
 import { forgetSeries } from '../../lib/store.js';
-import { ensureLibrary, invalidateLibrary, libRows, libraries, libraryName, loadLibraries, pending, sources, twinOf } from '../../state/app.js';
+import { ensureLibrary, invalidateLibrary, libRows, libraries, libraryName, loadLibraries, pending, twinOf } from '../../state/app.js';
 import { groupLink, navigate, seriesLink } from '../../state/router.js';
 import { addCandidates, addToGroup, linkCandidates, linkSeries, unlinkSeries } from './groups.js';
 import { current } from './store.js';
@@ -88,9 +88,6 @@ export function useDeleteSeries(setStatus) {
   return { item: d && !d.group && !busy ? { label: 'Retirer de la bibliothèque…', onSelect: remove, danger: true } : null };
 }
 
-// Noms des autres sources (celles qui ne portent pas déjà cette fiche), pour le lien « Chercher sur … ».
-const otherSources = data => sources.value.filter(s => s.name !== data.source).map(s => s.name).join(' · ') || 'une autre source';
-
 /** Liens entre fiches (entrées du menu « Plus ») : fiche unifiée, autre source, rassembler, dissocier. */
 export function useGroupItems() {
   const data = current.value;
@@ -113,7 +110,7 @@ export function useGroupItems() {
   return [
     twin
       ? { label: `Voir la fiche ${twin.source}`, onSelect: () => navigate(seriesLink(twin.url)) }
-      : { label: `Chercher sur ${otherSources(data)}`, onSelect: () => { pending.search = data.title; navigate('#/decouvrir'); } },
+      : { label: 'Chercher sur d’autres sources', onSelect: () => { pending.search = data.title; navigate('#/decouvrir'); } },
     cands.length > 0 && { label: twin ? `Rassembler avec ${twin.source}` : 'Rassembler avec une fiche d’une autre source…', onSelect: () => linkSeries(data, twin, true) },
   ].filter(Boolean);
 }

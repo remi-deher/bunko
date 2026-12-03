@@ -38,8 +38,8 @@ def remote_cover(key: str):
 
 
 @router.get('/reader/info', response_model=ReaderInfoOut)
-def reader_info(url: str, kind: str, name: str):
-    return reader.reader_info(url, kind, name)
+def reader_info(url: str, kind: str, name: str, progressive: bool = False, progress: bool = False, background: bool = False):
+    return reader.reader_info(url, kind, name, progressive=progressive, progress=progress, background=background)
 
 
 def _etag_matches(header: str | None, etag: str) -> bool:

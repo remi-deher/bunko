@@ -7,7 +7,8 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 from bunko.browser.session import BrowserSession, capture_height
-from bunko.readers import save_canvas_pages, save_decoded_images, wait_for_canvas_group
+from bunko.contracts.settings import DEFAULT_PREVIEW_HEIGHT
+from bunko.readers import save_canvas_pages, save_decoded_image, save_decoded_images, wait_for_canvas_group
 from bunko.sources.base import add_unique
 from bunko.waiting import CANCELLED, pause, poll_until
 
@@ -107,6 +108,8 @@ class EpsilonSession:
             pause(interval, stop)
         result, previous = {}, None
         for _ in range(200):
+            if stop():
+                raise RuntimeError(CANCELLED)
             state = self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
               let b=a.at(-1)?.parentElement?.nextElementSibling?.querySelectorAll('button');
               return {links:a.map(x=>x.href),labels:a.map(x=>x.innerText),buttons:b?.length||0,nextDisabled:b?.length?b[b.length-1].disabled:null}""")
@@ -162,9 +165,18 @@ class EpsilonSession:
 
         Le canevas est volontairement marqué illisible. Si aucun fichier n'est intercepté, on revient
         à la capture du canevas."""
+        started = time.perf_counter()
         self.browser.arm_decoded_images()
         self.navigate(url)
-        images = self.browser.collect_decoded_images(limit=limit, viewport_height=viewport_height or capture_height())
+        navigation = time.perf_counter() - started
+        options = {'limit': limit, 'viewport_height': viewport_height or capture_height()}
+        if viewport_height is not None:
+            options['on_image'] = lambda image, index: save_decoded_image(folder, image, index)
+            if viewport_height == DEFAULT_PREVIEW_HEIGHT:
+                options['adaptive_height'] = 128000
+        images = self.browser.collect_decoded_images(**options)
+        if self.browser.last_collect is not None:
+            self.browser.last_collect['navigation_seconds'] = round(navigation, 3)
         if images:
             return save_decoded_images(folder, images, progress)
         # Plus de pauses fixes de 6 s et 3 s : on attend que la page soit chargée et qu'un canevas existe.

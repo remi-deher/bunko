@@ -1,12 +1,12 @@
 import { signal } from '@preact/signals';
 import { api, post, quiet, withQuery } from '../../lib/api.js';
 import { fmtDecimal, plural, titleKey } from '../../lib/util.js';
-import { ensureLibrary, libRows, sources } from '../../state/app.js';
+import { activeSources, ensureLibrary, libRows } from '../../state/app.js';
 
 /* ---------- Recherche : une requête par source, résultats regroupés par titre ---------- */
 // search.value : null (accueil) ou { q, state: {id: 'ok'|'ko'}, errors, info, groups: Map, rev }
 export const search = signal(null);
-let seq = 0, lastQuery = '', lastWarm = 0;
+let seq = 0, lastWarm = 0;
 const sourceCtrls = new Map();
 
 function abortAllSearches() {
@@ -23,7 +23,7 @@ export function readRecent() { try { const v = JSON.parse(localStorage.getItem(R
 export function clearRecent() { try { localStorage.removeItem(RECENT_KEY); } catch { /* stockage indisponible */ } }
 function remember(q) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...readRecent().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6))); } catch { /* stockage indisponible */ } }
 
-const searchSources = () => sources.value.map(s => [s.id, s.name]);
+const searchSources = () => activeSources().map(s => [s.id, s.name]);
 const bump = s => { if (search.value === s) search.value = { ...s }; };
 
 export function resetSearch() { seq++; abortAllSearches(); search.value = null; }
@@ -32,13 +32,12 @@ export function runSearch(q) {
   q = q.trim();
   if (q.length < 2) return;
   abortAllSearches();
-  const key = q.toLowerCase(), mySeq = ++seq;
-  const fresh = key === lastQuery;  // même requête relancée : on contourne la mémoire courte
-  lastQuery = key; warmSearch(); remember(q);
+  const mySeq = ++seq;
+  warmSearch(); remember(q);
   const s = { q, state: {}, errors: {}, info: {}, groups: new Map() };
   search.value = s;
   ensureLibrary().then(() => { if (mySeq === seq) bump(search.value); });  // repère les séries déjà en bibliothèque ou groupées
-  for (const [id, name] of searchSources()) fetchSource(id, name, mySeq, fresh);
+  for (const [id, name] of searchSources()) fetchSource(id, name, mySeq, false);
 }
 
 function fetchSource(id, name, mySeq, fresh) {

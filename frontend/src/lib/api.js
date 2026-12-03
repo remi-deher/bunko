@@ -15,10 +15,10 @@ export function withQuery(path, params) {
 
 // Requête sans redirection : { ok, status, data, detail }. Pour les pages de connexion et l'assistant, qui traitent
 // eux-mêmes chaque statut. `body` est envoyé en JSON ; une requête annulée (AbortError) est relancée telle quelle.
-export async function request(url, { method = 'GET', body, signal, keepalive } = {}) {
+export async function request(url, { method = 'GET', body, signal, keepalive, priority } = {}) {
   let response;
   try {
-    response = await fetch(url, { method, signal, keepalive, ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) });
+    response = await fetch(url, { method, signal, keepalive, ...(priority ? { priority } : {}), ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) });
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
     throw Error('Le serveur local ne répond pas.');
@@ -30,8 +30,8 @@ export async function request(url, { method = 'GET', body, signal, keepalive } =
 }
 
 // Requête de l'application : renvoie les données ; 401 mène à la connexion ; une erreur lève Error(message du serveur).
-export async function api(url, { method, body, signal } = {}) {
-  const r = await request(url, { method, body, signal });
+export async function api(url, { method, body, signal, priority } = {}) {
+  const r = await request(url, { method, body, signal, priority });
   if (r.status === 401) {
     location.assign(loginUrl());
     throw Error('Connexion requise.');

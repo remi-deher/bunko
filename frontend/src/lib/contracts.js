@@ -102,6 +102,7 @@ export const SETTINGS = Object.freeze({
   view: Object.freeze(['grid', 'list', 'compact']),
   library: Object.freeze(['all']),
   preview_height: Object.freeze(['4800', '9600', '24000', '48000', '96000', '128000']),
+  disabled_sources: Object.freeze([]),
 });
 
 // Bornes des formulaires (validées aussi par le serveur).

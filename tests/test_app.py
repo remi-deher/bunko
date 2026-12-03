@@ -516,6 +516,16 @@ class ZSearch(unittest.TestCase):
             },
         )
 
+    def test_disabled_sources_persist_and_are_excluded_from_search(self):
+        ids = ','.join(x['id'] for x in self.c.get('/api/sources').json())
+        try:
+            self.assertEqual(self.c.post('/api/state/settings', json={'key': 'disabled_sources', 'value': ids}).status_code, 200)
+            self.assertEqual(self.c.get('/api/state').json()['settings']['disabled_sources'], ids)
+            with patch.object(lookup_service, 'has_custom_lookup', return_value=False):
+                self.assertEqual(self.c.get('/api/search', params={'q': 'demo'}).json()['sources'], [])
+        finally:
+            self.c.post('/api/state/settings', json={'key': 'disabled_sources', 'value': ''})
+
     def test_validation(self):
         self.assertEqual(self.c.get('/api/search/inconnue', params={'q': 'demo'}).status_code, 404)
         self.assertEqual(self.c.get('/api/search/epsilonsoft', params={'q': 'a'}).status_code, 400)

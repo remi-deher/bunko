@@ -1,6 +1,7 @@
 """Cycle de vie commun d’un navigateur Botasaurus hors écran."""
 
 import base64
+import errno
 import fcntl
 import hashlib
 import json
@@ -12,6 +13,7 @@ import secrets
 import shlex
 import shutil
 import site
+import socket
 import subprocess
 import tempfile
 import threading
@@ -219,9 +221,46 @@ def writable_tree(path: Path) -> bool:
     for folder, dirs, files in os.walk(path):
         if not os.access(folder, os.W_OK | os.X_OK):
             return False
-        if any(not os.access(os.path.join(folder, name), os.W_OK) for name in files + dirs):
+        if any(not os.path.islink(p := os.path.join(folder, name)) and not os.access(p, os.W_OK) for name in files + dirs):
             return False
     return True
+
+
+def _chrome_profile_busy(path: Path) -> bool:
+    """Ne retire les marqueurs que si leur propriétaire local est certainement arrêté."""
+    lock = path / 'SingletonLock'
+    if os.path.lexists(lock):
+        if not lock.is_symlink():
+            return True
+        try:
+            host, pid = os.readlink(lock).rsplit('-', 1)
+            if host != socket.gethostname() or not pid.isdigit() or int(pid) <= 0:
+                return True
+            try:
+                os.kill(int(pid), 0)
+            except ProcessLookupError:
+                pass
+            except OSError:
+                return True
+            else:
+                return True
+        except (OSError, ValueError):
+            return True
+    # Un Chrome extérieur à Bunko peut utiliser le profil sans notre verrou flock.
+    endpoint = path / 'SingletonSocket'
+    if os.path.lexists(endpoint):
+        if not endpoint.is_symlink() and not endpoint.is_socket():
+            return True
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(0.2)
+            try:
+                conn.connect(str(endpoint))
+            except OSError as exc:
+                if exc.errno not in (errno.ENOENT, errno.ECONNREFUSED):
+                    return True
+            else:
+                return True
+    return False
 
 
 def acquire_profile(source_id: str | None = None):
@@ -254,6 +293,10 @@ def acquire_profile(source_id: str | None = None):
     except OSError:
         lock.close()
         return None, None
+    if _chrome_profile_busy(path):
+        log.warning('Profil du navigateur occupé ou état incertain (%s) : profil temporaire utilisé.', path)
+        lock.close()
+        return None, None
     if not writable_tree(path):
         log.warning(
             'Profil du navigateur non inscriptible (%s) : profil temporaire utilisé, le cookie Cloudflare ne sera pas gardé. '
@@ -262,9 +305,13 @@ def acquire_profile(source_id: str | None = None):
         )
         lock.close()
         return None, None
-    # Le verrou est à nous : les marqueurs de Chrome qui restent viennent d'un arrêt brutal (conteneur tué).
-    for name in PROFILE_LOCKS:
-        (path / name).unlink(missing_ok=True)
+    # Le verrou Bunko et les marqueurs Chrome ont été vérifiés indépendamment.
+    try:
+        for name in PROFILE_LOCKS:
+            (path / name).unlink(missing_ok=True)
+    except OSError:
+        lock.close()
+        return None, None
     return path, lock
 
 
@@ -408,7 +455,7 @@ class BrowserSession:
         self.driver.run_cdp_command(cdp.page.add_script_to_evaluate_on_new_document(_DECODED_IMAGE_HOOK))
         self._decoded_armed = True
 
-    def collect_decoded_images(self, limit=None, timeout=180, viewport_height=None):
+    def collect_decoded_images(self, limit=None, timeout=180, viewport_height=None, on_image=None, adaptive_height=None):
         """Fait défiler le document et retourne les images déchiffrées, dans l'ordre de lecture.
 
         À chaque position, la collecte attend QUIET_BEFORE_SCROLL secondes sans nouvelle planche avant de défiler (les
@@ -423,6 +470,26 @@ class BrowserSession:
         last_change = started
         steps = 0
         view = None
+        images = []
+        seen = set()
+        extracted = 0
+        expanded = False
+
+        def take(count):
+            nonlocal extracted
+            while extracted < min(count, limit or count):
+                encoded = self.evaluate(f'return window.__bunkoTake({extracted})')
+                if not encoded:
+                    raise RuntimeError(f'image déchiffrée {extracted + 1} illisible')
+                extracted += 1
+                image = base64.b64decode(encoded)
+                digest = hashlib.sha256(image).digest()
+                if digest not in seen:
+                    seen.add(digest)
+                    images.append(image)
+                    if on_image:
+                        on_image(image, len(images))
+
         while (now := time.monotonic()) < deadline:
             state = (
                 self.evaluate(
@@ -435,6 +502,7 @@ class BrowserSession:
             if not state.get('hooked'):
                 return []
             count = state.get('count') or 0
+            take(count)
             view = state.get('view')
             at_bottom = state.get('top', 0) + state.get('view', 0) + 2 >= state.get('height', 0)
             if count != previous:
@@ -447,6 +515,9 @@ class BrowserSession:
                 if quiet >= QUIET_AT_BOTTOM:
                     break
             elif quiet >= QUIET_BEFORE_SCROLL:
+                if adaptive_height and not expanded and steps >= 2 and adaptive_height > (view or 0):
+                    self.set_viewport(1280, adaptive_height)
+                    expanded = True
                 self.evaluate(
                     'const root=document.scrollingElement||document.documentElement;'
                     'root.scrollTop=Math.min(root.scrollTop+Math.round(innerHeight*0.8), root.scrollHeight)'
@@ -454,23 +525,18 @@ class BrowserSession:
                 steps += 1
                 last_change = now  # attendre de nouveau à la nouvelle position
             time.sleep(DECODE_POLL)
+        else:
+            raise RuntimeError('la collecte des planches a dépassé le délai imparti')
         count = self.evaluate('return (window.__bunkoBlobs||[]).length') or 0
-        if limit:
-            count = min(count, limit)
-        images = []
-        for index in range(count):
-            encoded = self.evaluate(f'return window.__bunkoTake({index})')
-            if not encoded:
-                raise RuntimeError(f'image déchiffrée {index + 1} illisible')
-            images.append(base64.b64decode(encoded))
-        result = unique_payloads(images)
+        take(count)
         self.last_collect = {
-            'pages': len(result),
+            'pages': len(images),
             'seconds': round(time.monotonic() - started, 1),
             'steps': steps,
             'height': view,
+            'expanded': expanded,
         }
-        return result
+        return images
 
     def hide_fixed_overlays(self):
         self.evaluate(
