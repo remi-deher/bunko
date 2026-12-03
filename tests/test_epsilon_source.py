@@ -178,6 +178,40 @@ class TestEpsilonSource(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'explicitement refusé l’accès'):
             adapter.discover('https://epsilonsoft.to/serie/a')
 
+    def test_discovery_uses_chapter_label_for_ambiguous_slugs(self):
+        adapter = source.EpsilonSession.__new__(source.EpsilonSession)
+        adapter.navigate = lambda url: None
+        links = [
+            'https://epsilonsoft.to/serie/a/chapter/RKyrztcQZ1Yw-vol1-ch51',
+            'https://epsilonsoft.to/serie/a/chapter/Vem1iueI63jp-vol02-ch61',
+        ]
+
+        class Browser:
+            def evaluate(self, script):
+                if 'count:' in script:
+                    return {'count': 2}
+                return {'links': links, 'labels': ['5.1\nChapter 5.1', '61\nChapter 61'], 'buttons': 0}
+
+        adapter.browser = Browser()
+        result = adapter.discover('https://epsilonsoft.to/serie/a')
+        self.assertEqual({str(number): url for number, url in result.items()}, {'5.1': links[0], '61': links[1]})
+
+    def test_unrecognized_chapter_reports_its_url(self):
+        adapter = source.EpsilonSession.__new__(source.EpsilonSession)
+        adapter.navigate = lambda url: None
+        link = 'https://epsilonsoft.to/serie/a/chapter/unknown'
+
+        class Browser:
+            def evaluate(self, script):
+                if 'count:' in script:
+                    return {'count': 2}
+                return {'links': [link], 'labels': ['Prologue'], 'buttons': 0}
+
+        adapter.browser = Browser()
+        with self.assertRaises(RuntimeError) as error:
+            adapter.discover('https://epsilonsoft.to/serie/a')
+        self.assertIn(link, str(error.exception))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -109,7 +109,7 @@ class EpsilonSession:
         for _ in range(200):
             state = self.browser.evaluate("""let a=[...document.querySelectorAll('a')].filter(x=>x.href.includes('/chapter/'));
               let b=a.at(-1)?.parentElement?.nextElementSibling?.querySelectorAll('button');
-              return {links:a.map(x=>x.href),buttons:b?.length||0,nextDisabled:b?.length?b[b.length-1].disabled:null}""")
+              return {links:a.map(x=>x.href),labels:a.map(x=>x.innerText),buttons:b?.length||0,nextDisabled:b?.length?b[b.length-1].disabled:null}""")
             links = state.get('links', [])
             if not links:
                 if self.browser.evaluate(
@@ -123,16 +123,19 @@ class EpsilonSession:
                 raise RuntimeError('pagination bloquée : liste incomplète')
             previous = tuple(links)
             progress(phase='pages', found=len(links))
-            for link in links:
+            labels = state.get('labels', [])
+            for index, link in enumerate(links):
                 parsed = urlparse(link)
                 if parsed.hostname != 'epsilonsoft.to' or not parsed.path.startswith(
                     urlparse(url).path.rstrip('/') + '/chapter/'
                 ):
                     continue
                 match = re.search(r'(?:chapitre|chapter)-(\d+(?:[.-]\d+)?)(?=$|[^0-9])', parsed.path, re.I)
+                if not match and index < len(labels):
+                    match = re.search(r'\b(?:chapitre|chapter|ch\.)\s*(\d+(?:[.,]\d+)?)(?![\d.,])', labels[index], re.I)
                 if not match:
-                    raise RuntimeError('numéro de chapitre EpsilonSoft non reconnu')
-                add_unique(result, Decimal(match.group(1).replace('-', '.')), link, 'le chapitre')
+                    raise RuntimeError(f'numéro de chapitre EpsilonSoft non reconnu : {link}')
+                add_unique(result, Decimal(match.group(1).replace('-', '.').replace(',', '.')), link, 'le chapitre')
             if not state.get('buttons') or state.get('nextDisabled'):
                 if not result:
                     raise RuntimeError('aucun chapitre trouvé pour cette série EpsilonSoft')
