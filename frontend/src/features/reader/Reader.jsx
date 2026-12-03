@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button, Icon, Menu } from '../../components/ui/index.js';
 import { ReadKind } from '../../lib/contracts.js';
 import { spreadPages, spreadStep } from '../../lib/logic.js';
+import { revision, setting } from '../../lib/store.js';
 import { useMedia } from '../../lib/useMedia.js';
 import { current } from '../series/store.js';
 import { closeReader, neighbour, openNeighbour, pageUrl, reader, saveProgress, setPage } from './reader.js';
 import { ReaderSettings } from './ReaderSettings.jsx';
+import { useAutoHide } from './useAutoHide.js';
 import './reader.css';
 
 const KIND_LABEL = { book: 'Livre téléchargé', images: 'Images enregistrées', preview: 'Aperçu en ligne (non téléchargé)' };
@@ -85,7 +87,8 @@ function PagedView({ r, bodyRef, double, rtl, wide, onSize }) {
 
 /** Lecteur plein écran (fenêtre modale native), clavier et balayage tactile. */
 export function Reader() {
-  const r = reader.value, dlg = useRef(null), surface = useRef(null), body = useRef(null), touchX = useRef(null), tick = useRef(false);
+  revision.value;  // un réglage général a changé
+  const r = reader.value, dlg = useRef(null), surface = useRef(null), body = useRef(null), touchX = useRef(null), tick = useRef(false), swiped = useRef(0);
   useEffect(() => {
     const d = dlg.current;
     if (r && !d.open) d.showModal();
@@ -118,6 +121,8 @@ export function Reader() {
   const step = d => turn(rtl ? -d : d);
   const [fullscreenError, setFullscreenError] = useState(''), [chrome, setChrome] = useState(true);
   useEffect(() => { setChrome(true); }, [r?.req]);
+  const autoHide = setting('autohide', 'off') === 'on';
+  const reveal = useAutoHide({ enabled: autoHide && Boolean(r?.info?.pages), chrome, setChrome, keep: settings, surface, req: r?.req });
   async function toggleFull() {
     try {
       if (document.fullscreenElement === surface.current) await document.exitFullscreen();
@@ -165,6 +170,7 @@ export function Reader() {
   // Un toucher ou un clic au centre masque ou affiche les commandes ; en page par page, les bords tournent les pages.
   function onTap(e) {
     if (!r?.info?.pages || e.target.closest('button, a, select, input, iframe')) return;
+    if (Date.now() - swiped.current < 400) return;
     if (settings) { setSettings(false); return; }
     const b = e.currentTarget.getBoundingClientRect(), x = (e.clientX - b.left) / b.width;
     if (paged && x < .3) step(-1);
@@ -197,7 +203,7 @@ export function Reader() {
   return (
     <dialog ref={dlg} class="reader" aria-labelledby="reader-title" onClose={closeReader} onKeyDown={onKey}
       onCancel={e => { if (settings) { e.preventDefault(); setSettings(false); } }}>
-      {r && <div ref={surface} class={'reader__surface' + (chrome ? '' : ' reader__surface--immersive')}>
+      {r && <div ref={surface} class={'reader__surface' + (chrome ? '' : ' reader__surface--immersive')} {...reveal}>
         <div class="reader__bar">
           <Button variant="secondary" size="sm" icon="close" onClick={closeReader}>Fermer</Button>
           <div class="reader__titles"><strong id="reader-title">{title}</strong><small>{KIND_LABEL[req.kind]}</small></div>
@@ -215,7 +221,7 @@ export function Reader() {
         {note && <p class="reader__note" role="status">{note}</p>}
         <div ref={body} class={'reader__body' + (paged ? ' reader__body--paged' : ' reader__body--scroll') + ` reader__body--fit-${view.fit}`} tabIndex={0} onScroll={onScroll} onClick={onTap}
           onTouchStart={e => { touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
-          onTouchEnd={e => { if (touchX.current === null || !paged || e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 4) return; const dx = e.changedTouches[0].clientX - touchX.current; touchX.current = null; if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1); }}>
+          onTouchEnd={e => { if (touchX.current === null || !paged || e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 4) return; const dx = e.changedTouches[0].clientX - touchX.current; touchX.current = null; if (Math.abs(dx) > 60) { swiped.current = Date.now(); step(dx < 0 ? 1 : -1); } }}>
           {r.error && <p class="reader__missing" role="alert">{r.error}</p>}
           {r.info && !r.info.pages && (r.info.pdf ? <iframe class="reader__pdf" src={r.info.pdf} title="Lecteur PDF" /> : <p class="reader__note">Aucune page à afficher.</p>)}
           {r.info?.pages > 0 && (paged ? (ended

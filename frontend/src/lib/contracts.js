@@ -108,6 +108,7 @@ export const SETTINGS = Object.freeze({
   direction: Object.freeze(['', 'ltr', 'rtl']),
   fit: Object.freeze(['screen', 'width', 'height', 'real']),
   cover: Object.freeze(['on', 'off']),
+  autohide: Object.freeze(['on', 'off']),
   view: Object.freeze(['grid', 'list', 'compact']),
   library: Object.freeze(['all']),
   preview_height: Object.freeze(['4800', '9600', '24000', '48000', '96000', '128000']),
