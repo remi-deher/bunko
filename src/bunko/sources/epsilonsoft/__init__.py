@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from bunko.contracts.settings import DEFAULT_PREVIEW_HEIGHT
 from bunko.http import AccessDenied, FetchError, RemoteNotFound
 from bunko.sources import register
 from bunko.sources.base import Source, safe_cover, squash
@@ -174,12 +175,14 @@ class EpsilonSoft(Source):
 
     last_capture: dict | None = None  # chiffres de la dernière capture (planches, durée, pas, hauteur de fenêtre)
 
-    def _capture(self, page, folder, progress=None):
+    def _capture(self, page, folder, progress=None, *, preview_height=None):
         session = _session()
         try:
-            return session.capture(page, folder, progress=progress)
+            return session.capture(page, folder, progress=progress, viewport_height=preview_height)
         finally:
             self.last_capture = session.browser.last_collect
+            if preview_height is not None:
+                session.browser.reset_viewport()
 
     def download_chapter(self, label, page, root, pause, ignore_error=False, progress=None):
         try:
@@ -190,11 +193,12 @@ class EpsilonSoft(Source):
             print(f'  {capture_summary(self.last_capture)}', flush=True)  # journal de la tâche
         return result
 
-    def preview_capture(self, page, folder):
+    def preview_capture(self, page, folder, *, height=DEFAULT_PREVIEW_HEIGHT):
         """Aperçu par capture (`CapturePreviewSource`) : le site ne donne pas d'adresses d'images lisibles. Enregistre les
         planches du chapitre (fichiers déchiffrés) dans `folder` ; renvoie leur nombre."""
         try:
-            return len(self._capture(page, Path(folder)))
+            files, _ = self._capture(page, Path(folder), preview_height=height)
+            return len(files)
         except Exception as exc:
             raise RuntimeError(f'aperçu EpsilonSoft impossible : {exc}') from exc
 

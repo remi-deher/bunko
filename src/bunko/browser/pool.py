@@ -12,6 +12,7 @@ from typing import Any
 from bunko import sources
 from bunko.browser.client import BrowserWorker
 from bunko.browser.commands import WorkerCommand
+from bunko.contracts.settings import DEFAULT_PREVIEW_HEIGHT
 
 WORKERS: dict[str, BrowserWorker] = {x.id: BrowserWorker(x) for x in sources.all() if x.needs_browser}
 
@@ -40,10 +41,12 @@ def search(source_id: str, q: str) -> list[dict[str, Any]]:
     return _require(source_id).call(WorkerCommand.SEARCH, q)
 
 
-def capture(source_id: str, page: str, folder: Path, timeout: float) -> dict | None:
+def capture(source_id: str, page: str, folder: Path, timeout: float, *, height: int = DEFAULT_PREVIEW_HEIGHT) -> dict | None:
     """Planches d'un chapitre capturées par le navigateur de la source, écrites dans `folder` (aperçu) ; renvoie les
     chiffres de la capture (planches, durée, pas de défilement, hauteur de fenêtre) si la source les donne."""
-    results = _require(source_id).call(WorkerCommand.CAPTURE, json.dumps({'page': page, 'folder': str(folder)}), timeout=timeout)
+    results = _require(source_id).call(
+        WorkerCommand.CAPTURE, json.dumps({'page': page, 'folder': str(folder), 'height': height}), timeout=timeout
+    )
     return (results[0] if results else {}).get('stats')
 
 

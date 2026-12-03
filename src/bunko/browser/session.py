@@ -14,6 +14,7 @@ import shutil
 import site
 import subprocess
 import tempfile
+import threading
 import time
 from io import BytesIO
 from pathlib import Path
@@ -24,6 +25,7 @@ from bunko.config import DATA, env
 from bunko.waiting import poll_until
 
 log = logging.getLogger(__name__)
+_startup_lock = threading.Lock()
 
 
 def find_chrome() -> str:
@@ -300,6 +302,11 @@ class BrowserSession:
         self.cdp, self.driver, self.weston = cdp, None, None
         self.last_collect: dict | None = None  # chiffres de la dernière collecte d'images déchiffrées
         self.profile_lock = None
+        # Le pilote lit l’affichage dans l’environnement global du processus.
+        with _startup_lock:
+            self._start(chrome, Driver)
+
+    def _start(self, chrome, driver_class):
         runtime = os.environ.get('XDG_RUNTIME_DIR')
         self.runtime_dir = None
         if not runtime:
@@ -329,15 +336,9 @@ class BrowserSession:
                 return (Path(runtime) / self.socket).exists()
 
             poll_until(weston_ready, 10, 'Weston hors écran ne répond pas', interval=0.1)
-            old_wayland, old_display = os.environ.get('WAYLAND_DISPLAY'), os.environ.pop('DISPLAY', None)
-            old_runtime = os.environ.get('XDG_RUNTIME_DIR')
-            os.environ['XDG_RUNTIME_DIR'] = runtime
-            os.environ['WAYLAND_DISPLAY'] = self.socket
-            _use_wayland_display()
-            profile, self.profile_lock = acquire_profile(source_id)
 
             def start(profile_dir: Path | None):
-                return Driver(
+                return driver_class(
                     profile=str(profile_dir) if profile_dir else None,
                     headless=False,
                     chrome_executable_path=chrome,
@@ -345,7 +346,13 @@ class BrowserSession:
                     arguments=chrome_arguments(),
                 )
 
+            old_wayland, old_display = os.environ.get('WAYLAND_DISPLAY'), os.environ.pop('DISPLAY', None)
+            old_runtime = os.environ.get('XDG_RUNTIME_DIR')
+            os.environ['XDG_RUNTIME_DIR'] = runtime
+            os.environ['WAYLAND_DISPLAY'] = self.socket
             try:
+                _use_wayland_display()
+                profile, self.profile_lock = acquire_profile(self.source_id)
                 self.driver = start_with_fallback(start, profile, self._release_profile)
             finally:
                 if old_wayland is None:
@@ -381,6 +388,9 @@ class BrowserSession:
         self.driver.run_cdp_command(
             self.cdp.emulation.set_device_metrics_override(width=width, height=height, device_scale_factor=1, mobile=False)
         )
+
+    def reset_viewport(self):
+        self.driver.run_cdp_command(self.cdp.emulation.clear_device_metrics_override())
 
     def arm_decoded_images(self):
         """À appeler avant la navigation : les prochains documents exposent les images passées à createImageBitmap.

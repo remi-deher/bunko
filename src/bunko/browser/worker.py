@@ -13,6 +13,7 @@ from typing import Any
 from bunko import sources
 from bunko.browser.commands import WorkerCommand
 from bunko.config import env_int
+from bunko.contracts.settings import DEFAULT_PREVIEW_HEIGHT
 from bunko.naming import canon_chapter
 from bunko.processes import PROGRESS_PREFIX, RESULT_PREFIX, emit_ipc
 from bunko.sources.contracts import CapturePreviewSource, SeriesMeta, StopCallback, empty_meta
@@ -117,7 +118,7 @@ def serve(source_id: str) -> None:
                     args = json.loads(req['q'])
                     if not isinstance(owner, CapturePreviewSource):
                         raise RuntimeError('cette source ne capture pas d’aperçu')
-                    pages = owner.preview_capture(args['page'], args['folder'])
+                    pages = owner.preview_capture(args['page'], args['folder'], height=args.get('height', DEFAULT_PREVIEW_HEIGHT))
                     out = {'results': [{'pages': pages, 'stats': getattr(owner, 'last_capture', None)}]}
                 elif cmd == WorkerCommand.IMAGE:
                     out = {'results': [save_image(owner, req['q'])]}

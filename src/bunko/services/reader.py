@@ -34,6 +34,7 @@ from bunko.errors import (
 from bunko.image_fetch import fetch_image
 from bunko.media import IMG_EXT, image_extension
 from bunko.services import library as library_service
+from bunko.services import settings
 from bunko.services.libraries import series_paths
 from bunko.services.library import book_formats, canon, source_of
 from bunko.sources.contracts import CapturePreviewSource
@@ -169,7 +170,8 @@ def _capture_preview(src, url: str, chapter: str, page: str) -> list[str]:
         _prune_preview_cache(folder)
         shutil.rmtree(folder, ignore_errors=True)
         try:
-            stats = pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT)  # navigateur partagé avec la recherche
+            height = int(settings.load_all()['preview_height'])
+            stats = pool.capture(src.id, page, folder, timeout=PREVIEW_CAPTURE_TIMEOUT, height=height)
         except RuntimeError as e:
             shutil.rmtree(folder, ignore_errors=True)
             raise SourceUnavailableError(str(e))
