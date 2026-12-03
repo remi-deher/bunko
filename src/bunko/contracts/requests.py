@@ -1,8 +1,10 @@
 """Contrats d'entrée (corps de requêtes HTTP) validés par Pydantic."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
-from bunko.contracts.enums import Format, Grouping, Lecture, ReadKind
+from bunko.contracts.enums import Format, Grouping, Lecture, LibraryLayout, ReadKind
 from bunko.contracts.limits import (
     BATCH_SIZE,
     FOLLOW_INTERVAL_HOURS,
@@ -29,11 +31,58 @@ class SeriesLibraryIn(BaseModel):
 class LibraryIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     path: str = Field(min_length=1, max_length=4096)
+    layout: LibraryLayout = LibraryLayout.BUNKO
 
 
 class LibraryPatchIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     path: str | None = Field(default=None, min_length=1, max_length=4096)
+    layout: LibraryLayout | None = None
+
+
+class SeriesMetadataFields(BaseModel):
+    """Retouches `ComicInfo.xml` d'une série ; un champ vide garde la valeur automatique."""
+
+    Series: str = Field(default='', max_length=200)
+    Writer: str = Field(default='', max_length=200)
+    Penciller: str = Field(default='', max_length=200)
+    Publisher: str = Field(default='', max_length=200)
+    Genre: str = Field(default='', max_length=500)
+    Summary: str = Field(default='', max_length=5000)
+    LanguageISO: str = Field(default='', pattern=r'^([A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?)?$')
+    Manga: Literal['', 'No', 'YesAndRightToLeft'] = ''
+
+
+class BookMetadataFields(BaseModel):
+    """Retouches d'un livre, prioritaires sur celles de la série."""
+
+    Title: str = Field(default='', max_length=200)
+    Number: str = Field(default='', pattern=r'^(\d{1,6}(\.\d{1,3})?)?$')
+    Year: str = Field(default='', pattern=r'^(\d{4})?$')
+    Writer: str = Field(default='', max_length=200)
+    Summary: str = Field(default='', max_length=5000)
+
+
+class SeriesMetadataIn(BaseModel):
+    url: str
+    fields: SeriesMetadataFields
+
+
+class BookMetadataIn(BaseModel):
+    url: str
+    name: str = Field(min_length=1, max_length=300)
+    fields: BookMetadataFields
+
+
+class MetadataPreviewIn(BaseModel):
+    url: str
+    name: str = Field(min_length=1, max_length=300)
+    series: SeriesMetadataFields
+    book: BookMetadataFields
+
+
+class MetadataApplyIn(BaseModel):
+    url: str
 
 
 class MkdirIn(BaseModel):

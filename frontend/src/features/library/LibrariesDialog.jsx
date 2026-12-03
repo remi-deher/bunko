@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
-import { Button, Dialog, Field, Input, StatusText, Tag, ask } from '../../components/ui/index.js';
+import { Button, Dialog, Field, Input, Select, StatusText, Tag, ask } from '../../components/ui/index.js';
 import { del, patch, post } from '../../lib/api.js';
+import { LibraryLayout } from '../../lib/contracts.js';
+import { LAYOUT_OPTIONS } from '../../lib/labels.js';
 import { folderName } from '../../lib/logic.js';
 import { plural } from '../../lib/util.js';
 import { invalidateLibrary, libraries, loadLibraries } from '../../state/app.js';
@@ -32,6 +34,8 @@ function LibraryRow({ lib: l, change }) {
         <span class="libs__name"><b>{l.name}</b>{l.is_default && <Tag>par défaut</Tag>}</span>
         <small>{l.path}</small>
         <small>{plural(l.series_count, 'série', 'séries')}</small>
+        <Select size="sm" class="select--full" aria-label={`Rangement des nouvelles séries de ${l.name}`} value={l.layout} options={LAYOUT_OPTIONS}
+          onChange={e => { const layout = e.currentTarget.value; change(() => patch('/api/libraries/' + l.id, { layout })); }} />
       </div>
       <div class="libs__actions">
         <Button variant="secondary" size="sm" aria-label={`Renommer la bibliothèque ${l.name}`} onClick={() => setEditing(true)}>Renommer</Button>
@@ -44,7 +48,7 @@ function LibraryRow({ lib: l, change }) {
 
 /** Gestion des bibliothèques : chaque bibliothèque range ses séries dans son propre dossier. */
 export function LibrariesDialog({ open, onClose }) {
-  const [status, setStatus] = useState(''), [name, setName] = useState(''), [path, setPath] = useState(''), [picking, setPicking] = useState(false);
+  const [status, setStatus] = useState(''), [name, setName] = useState(''), [path, setPath] = useState(''), [layout, setLayout] = useState(LibraryLayout.BUNKO), [picking, setPicking] = useState(false);
   async function change(action) {
     setStatus('');
     try { await action(); } catch (err) { setStatus(err.message); return false; }
@@ -56,7 +60,7 @@ export function LibrariesDialog({ open, onClose }) {
         footer={<Button variant="secondary" onClick={onClose}>Fermer</Button>}>
         <p>Chaque bibliothèque range ses séries dans son propre dossier. Une série garde sa bibliothèque : ses fichiers ne sont jamais déplacés.</p>
         <ul class="libs__list">{libraries.value.map(l => <LibraryRow key={l.id} lib={l} change={change} />)}</ul>
-        <form class="libs__add" onSubmit={async e => { e.preventDefault(); if (await change(() => post('/api/libraries', { name, path: path.trim() }))) { setName(''); setPath(''); } }}>
+        <form class="libs__add" onSubmit={async e => { e.preventDefault(); if (await change(() => post('/api/libraries', { name, path: path.trim(), layout }))) { setName(''); setPath(''); setLayout(LibraryLayout.BUNKO); } }}>
           <h3>Ajouter une bibliothèque</h3>
           <Field label="Nom" for="libs-name">
             <Input id="libs-name" maxLength={100} required placeholder="Mangas, BD, Livres…" value={name} onInput={e => setName(e.currentTarget.value)} />
@@ -66,6 +70,9 @@ export function LibrariesDialog({ open, onClose }) {
               <Input id="libs-path" required spellcheck={false} placeholder="/library/mangas" value={path} onInput={e => setPath(e.currentTarget.value)} />
               <Button variant="secondary" icon="folder" onClick={() => setPicking(true)}>Parcourir…</Button>
             </div>
+          </Field>
+          <Field label="Rangement des fichiers" for="libs-layout" hint="Concerne les nouvelles séries : aucun fichier existant n’est déplacé.">
+            <Select id="libs-layout" class="select--full" value={layout} options={LAYOUT_OPTIONS} onChange={e => setLayout(e.currentTarget.value)} />
           </Field>
           <div class="libs__submit"><Button type="submit">Ajouter la bibliothèque</Button></div>
         </form>

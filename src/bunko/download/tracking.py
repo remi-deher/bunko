@@ -38,3 +38,11 @@ def save_library(library):
     with connect() as c:
         for slug, entry in library.items():
             db.save_tracking_entry(c, slug, entry.get('completed', {}), entry.get('books', {}), entry.pop('removed_books', ()))
+
+
+def load_metadata(series_url: str):
+    """(titre de la série, retouches de la série, {nom du livre: retouches}) pour écrire les `ComicInfo.xml`."""
+    with connect() as c:
+        db.ensure_schema(c)
+        row = db.get_series(c, series_url)
+        return row['title'] if row else None, db.series_metadata(c, series_url), db.books_metadata(c, series_url)

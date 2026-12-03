@@ -7,14 +7,15 @@ from typing import Any
 
 from PIL import Image
 
+from bunko import comicinfo
 from bunko.contracts.enums import Grouping
 from bunko.download.books import make_cbz, make_pdf
 from bunko.download.chapters import download_chapter
 from bunko.download.images import atomic_target
 from bunko.download.options import DownloadOptions
 from bunko.download.progress import noop
-from bunko.download.selection import chapter_label, grouped_name
-from bunko.download.tracking import save_library
+from bunko.download.selection import book_stem, chapter_label, grouped_name
+from bunko.download.tracking import load_metadata, save_library
 from bunko.http import AccessDenied, RemoteNotFound, caused_by
 from bunko.naming import unit_title
 
@@ -46,6 +47,7 @@ def _write_book_formats(
     opts: DownloadOptions,
     bookmarks: list[tuple[int, str]] | None = None,
     *,
+    fields: dict[str, str] | None = None,
     unit: str = 'images',
     kept_hint: str = '',
 ) -> tuple[list[str], list[str]]:
@@ -61,7 +63,8 @@ def _write_book_formats(
             kept.append(target.name)
             continue
         print(f'  {target.name} : création ({len(images)} {unit})...', flush=True)
-        atomic_target(target, lambda temp, w=writer: w(temp, images, opts.lecture, bookmarks))
+        extra = (fields,) if fmt == 'cbz' else ()  # seuls les CBZ portent un ComicInfo.xml
+        atomic_target(target, lambda temp, w=writer, e=extra: w(temp, images, opts.lecture, bookmarks, *e))
         if unit == 'images':
             print(f'  {target.name} : créé.', flush=True)
         produced.append(fmt)
@@ -72,6 +75,12 @@ def _merge_formats(previous: dict[str, Any], produced: list[str], opts: Download
     if previous.get('lecture') == opts.lecture and previous.get('destination') == str(destination):
         return sorted(set(produced) | set(previous.get('formats', [])))
     return produced
+
+
+def _book_fields(metadata, stem: str, chapters) -> dict[str, str]:
+    """Champs `ComicInfo.xml` d'un livre : valeurs automatiques, puis retouches enregistrées de la série et du livre."""
+    title, series, books = metadata
+    return comicinfo.merge(comicinfo.defaults(title, list(map(str, chapters))), series, books.get(stem))
 
 
 def _print_summary(rows: Sequence[tuple[str, list[str]]], destination: Path, *, untried: int = 0) -> None:
@@ -99,8 +108,19 @@ def _download_with_rediscover(label, chapter, found, source, opts, progress, sta
 
 
 def run_per_chapter(
-    opts: DownloadOptions, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None
+    opts: DownloadOptions,
+    chapters,
+    found,
+    source,
+    destination,
+    slug,
+    series_url,
+    library,
+    progress=noop,
+    rediscover=None,
+    prefix=None,
 ) -> int:
+    metadata = load_metadata(series_url)
     failures: list[str] = []
     successes: list[str] = []
     incomplete: list[str] = []
@@ -111,8 +131,15 @@ def run_per_chapter(
         label = chapter_label(chapter)
         try:
             images, skipped = _download_with_rediscover(label, chapter, found, source, opts, progress, state)
+            stem = book_stem(label, prefix)
             produced, kept = _write_book_formats(
-                label, images, destination, opts, unit='images', kept_hint=' (utilisez --remplacer pour le recréer)'
+                stem,
+                images,
+                destination,
+                opts,
+                fields=_book_fields(metadata, stem, [chapter]),
+                unit='images',
+                kept_hint=' (utilisez --remplacer pour le recréer)',
             )
             if skipped:
                 incomplete.append(str(chapter))
@@ -146,8 +173,19 @@ def run_per_chapter(
 
 
 def run_grouped(
-    opts: DownloadOptions, chapters, found, source, destination, slug, series_url, library, progress=noop, rediscover=None
+    opts: DownloadOptions,
+    chapters,
+    found,
+    source,
+    destination,
+    slug,
+    series_url,
+    library,
+    progress=noop,
+    rediscover=None,
+    prefix=None,
 ) -> int:
+    metadata = load_metadata(series_url)
     size = opts.batch_size if opts.grouping == Grouping.BATCHES else len(chapters)
     groups = [chapters[i : i + size] for i in range(0, len(chapters), size)]
     state = {'rediscover': rediscover}
@@ -158,7 +196,7 @@ def run_grouped(
     kept: list[str] = []
     failures: list[str] = []
     for group in groups:
-        name = grouped_name(group)
+        name = grouped_name(group, prefix)
         print(f'\nLivre {name} : chapitres ' + ', '.join(map(str, group)), flush=True)
         images: list[Path] = []
         bookmarks: list[tuple[int, str]] = []
@@ -171,7 +209,8 @@ def run_grouped(
                 bookmarks.append((len(images), unit_title(chapter)))
                 images.extend(chapter_images)
                 skipped_total += skipped
-            produced, kept_files = _write_book_formats(name, images, destination, opts, bookmarks, unit='pages')
+            fields = _book_fields(metadata, name, group)
+            produced, kept_files = _write_book_formats(name, images, destination, opts, bookmarks, fields=fields, unit='pages')
             kept.extend(kept_files)
             created.extend(f'{name}.{fmt}' for fmt in produced)
             if skipped_total:

@@ -19,7 +19,7 @@ from bunko.contracts import (
     JobStatus,
 )
 from bunko.db import connect
-from bunko.download.selection import chapter_label, label_key
+from bunko.download.selection import book_stem, chapter_label, is_grouped_stem, stem_key
 from bunko.errors import ConflictError, InvalidInputError, NotFoundError
 from bunko.events import bus
 from bunko.media import IMG_EXT
@@ -28,7 +28,7 @@ from bunko.services import covers as covers_service
 from bunko.services import libraries
 from bunko.services import lookup as lookup_service
 from bunko.services.covers import cache_cover, remove_cached_cover
-from bunko.services.libraries import series_paths
+from bunko.services.libraries import Location, series_paths
 from bunko.sources import canon, canon_with_slug, source_name, source_of
 
 __all__ = ['canon', 'canon_with_slug', 'source_name', 'source_of']
@@ -44,17 +44,18 @@ removal_checks: list[Callable[[str], None]] = []
 series_removing: list[Callable[[str, bool], None]] = []
 
 
-def _row_root(d: dict[str, Any]) -> Path | None:
-    """Extrait le dossier racine de bibliothèque s'il a été joint à la ligne SQLite (`lib_path` / `lib_is_default`)."""
+def _row_root(d: dict[str, Any]) -> Location | None:
+    """Extrait l'emplacement de la série s'il a été joint à la ligne SQLite (`lib_path` / `lib_is_default`)."""
     has_join = 'lib_path' in d or 'lib_is_default' in d
     lib_path = d.pop('lib_path', None)
     lib_is_default = d.pop('lib_is_default', None)
+    folder = d.pop('folder', None)
     if not has_join:
         return None
-    return library_root() if (lib_is_default or not lib_path) else Path(lib_path)
+    return Location(library_root() if (lib_is_default or not lib_path) else Path(lib_path), folder)
 
 
-def book_dir(url: str, root: Path | None = None) -> Path:
+def book_dir(url: str, root: Path | Location | None = None) -> Path:
     return series_paths(url, root).books
 
 
@@ -156,13 +157,14 @@ def chapter_states(
     chapters: list[str],
     tracked_data=None,
     *,
-    root: Path | None = None,
+    root: Path | Location | None = None,
     jobs_rows: list[Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """État de chaque chapitre : telecharge | en-cours | en-attente | erreur | interrompu | incertain | aucun.
     Un fichier seul ne suffit pas : il faut une trace de suivi qui le confirme."""
     _, slug = sources.series_url_and_slug(url)
-    directory = book_dir(url, root=root)
+    paths = series_paths(url, root)
+    directory, prefix = paths.books, paths.prefix
     done, books = tracking(slug, tracked_data)
     scanned = _cached_book_scan(directory)
     present_files = {fname for _, _, _, files in scanned for fname, _, _ in files}
@@ -184,7 +186,7 @@ def chapter_states(
         for ch in j['selection'].split(','):
             last[ch] = j['status']
     for ch in chapters:
-        label = chapter_label(num(ch))
+        label = book_stem(chapter_label(num(ch)), prefix)
         if ch in done:
             fmts = done[ch].get('formats', [])
             ok = all(f'{label}.{f}' in present_files for f in fmts) and bool(fmts)
@@ -226,9 +228,10 @@ def chapter_states(
     return states
 
 
-def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[dict[str, Any]]:
+def list_books(url: str, tracked_data=None, root: Path | Location | None = None) -> list[dict[str, Any]]:
     """Livres regroupés par nom de base (CBZ et PDF ensemble)."""
-    directory = book_dir(url, root=root)
+    paths = series_paths(url, root)
+    directory, prefix = paths.books, paths.prefix
     _, slug = sources.series_url_and_slug(url)
     scanned = _cached_book_scan(directory)
     if not scanned:
@@ -242,7 +245,7 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
             'size': size,
             'modified': modified,
         }
-        number = label_key(stem)
+        number = stem_key(stem, prefix)
         if number is not None:
             g.update(kind=BookKind.CHAPTER, chapters=[number])
             cbz = next((directory / n for n, fmt, _ in files if fmt == 'cbz'), None)
@@ -251,7 +254,7 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
                 g['pages'] = _cbz_page_count(str(cbz), st.st_mtime_ns, st.st_size)
         elif stem in tracked:
             g.update(kind=BookKind.GROUPED, chapters=tracked[stem].get('chapters', []))
-        elif stem.startswith('livre-chapitres-'):
+        elif is_grouped_stem(stem, prefix):
             g.update(kind=BookKind.GROUPED, chapters=[])
         else:
             g.update(kind=BookKind.OTHER, chapters=[])
@@ -259,7 +262,7 @@ def list_books(url: str, tracked_data=None, root: Path | None = None) -> list[di
     return out
 
 
-def series_row(row, tracked_data=None, with_books: bool = False, root: Path | None = None) -> dict[str, Any]:
+def series_row(row, tracked_data=None, with_books: bool = False, root: Path | Location | None = None) -> dict[str, Any]:
     d = dict(row)
     row_root = _row_root(d)
     effective_root = root if root is not None else row_root
@@ -373,6 +376,8 @@ def save_series(url: str, slug: str, title_in: str | None, data: dict[str, Any])
         db.save_chapters(c, url, slug, title, chapters, cover, data.get('urls'))
         if added:
             db.mark_new_chapters(c, url)
+    if old is None:
+        libraries.apply_layout(url)
     bus.publish(EventType.LIBRARY_UPDATED, {'reason': 'series', 'url': url})
     if added:
         bus.publish(EventType.SERIES_NEW_CHAPTERS, {'url': url, 'title': title, 'chapters': added})
@@ -415,7 +420,7 @@ def delete_series(raw_url: str, delete_files: bool = False) -> dict[str, bool]:
                 shutil.rmtree(folder, ignore_errors=True)
         series_folder = paths.books.parent
         try:
-            if series_folder.is_dir() and not any(series_folder.iterdir()):
+            if series_folder != paths.root and series_folder.is_dir() and not any(series_folder.iterdir()):
                 series_folder.rmdir()
         except OSError:
             pass
