@@ -26,7 +26,7 @@
 .recent__item:hover { background: var(--secondary-hover); }
 .tips { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-5); color: var(--muted); font-size: var(--text-md); }
 
-.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: var(--space-4); }
+.results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .result { animation: result-in var(--dur) both; }
 @keyframes result-in { from { opacity: 0; transform: translateY(8px); } }
 .skeleton { height: 150px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: linear-gradient(90deg, var(--surface), var(--surface-3), var(--surface)); background-size: 200% 100%; animation: skeleton 1.3s infinite; }
@@ -40,12 +40,23 @@
   .finder__hint { display: none; }
 }
 
-.result__srcs { display: grid; margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+/* Résultat en pleine largeur : couverture à gauche, une ligne par source */
+.result .cover { --cover-w: 128px; align-self: flex-start; }  /* jamais étirée : elle reste au format 2:3 */
+.result__summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--muted); }
+.result__srcs { display: grid; margin: 0; padding: 0; list-style: none; }
 .result__src { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--line); }
-.result__src-name { font-weight: var(--weight-semibold); }
-.result__src-count { color: var(--muted); font-size: var(--text-sm); }
+.result__src-info { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-width: 0; }
+.result__src-name { flex: 0 0 11rem; font-weight: var(--weight-semibold); }
+.result__src-meta { color: var(--muted); font-size: var(--text-sm); }
+.result__src-meta--ok { color: var(--ok); }
 .result__src-actions { display: flex; gap: var(--space-2); margin-left: auto; }
 .result__src-error { flex-basis: 100%; color: var(--err); font-size: var(--text-xs); }
+
+@media (max-width: 520px) {
+  .result .cover { --cover-w: 72px; }
+  .result__src { gap: var(--space-2); }
+  .result__src-name { flex-basis: 100%; }
+}
 
 .disc-start__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .disc-start--wide { grid-column: 1 / -1; }
