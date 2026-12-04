@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Button, Checkbox, Icon, StatusText } from '../../components/ui/index.js';
 import { READER_DIRECTION_OPTIONS, READER_FIT_OPTIONS, READER_LAYOUT_OPTIONS } from '../../lib/labels.js';
-import { revision, setSetting, setting } from '../../lib/store.js';
 import { saveForAll, saveForSeries, setOption } from './reader.js';
 import './ReaderSettings.css';
 
@@ -24,7 +23,6 @@ function Choice({ label, name, value, options }) {
 
 /** Tiroir d’affichage, posé au-dessus des planches sans les déplacer. */
 export function ReaderSettings({ view }) {
-  revision.value;
   const [status, setStatus] = useState('');
   const save = (action, message) => () => { action(); setStatus(message); };
   return (
@@ -35,8 +33,6 @@ export function ReaderSettings({ view }) {
         <Choice label="Ajuster" name="fit" value={view.fit} options={READER_FIT_OPTIONS} />
       </div>
       <div class="rset__foot">
-        <Checkbox label="Masquer les barres automatiquement" checked={setting('autohide', 'off') === 'on'}
-          onChange={e => setSetting('autohide', e.currentTarget.checked ? 'on' : 'off')} />
         {(view.layout === 'double' || view.layout === 'auto') &&
           <Checkbox label="Couverture seule" checked={view.cover} onChange={e => setOption('cover', e.currentTarget.checked ? 'on' : 'off')} />}
         <span class="rset__default">Par défaut :</span>

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button, Icon, Menu } from '../../components/ui/index.js';
 import { ReadKind } from '../../lib/contracts.js';
 import { spreadPages, spreadStep } from '../../lib/logic.js';
-import { revision, setting } from '../../lib/store.js';
 import { useMedia } from '../../lib/useMedia.js';
 import { current } from '../series/store.js';
 import { closeReader, neighbour, openNeighbour, pageUrl, reader, saveProgress, setPage } from './reader.js';
@@ -87,7 +86,6 @@ function PagedView({ r, bodyRef, double, rtl, wide, onSize }) {
 
 /** Lecteur plein écran (fenêtre modale native), clavier et balayage tactile. */
 export function Reader() {
-  revision.value;  // un réglage général a changé
   const r = reader.value, dlg = useRef(null), surface = useRef(null), body = useRef(null), touchX = useRef(null), tick = useRef(false), swiped = useRef(0);
   useEffect(() => {
     const d = dlg.current;
@@ -121,8 +119,7 @@ export function Reader() {
   const step = d => turn(rtl ? -d : d);
   const [fullscreenError, setFullscreenError] = useState(''), [chrome, setChrome] = useState(true);
   useEffect(() => { setChrome(true); }, [r?.req]);
-  const autoHide = setting('autohide', 'off') === 'on';
-  const reveal = useAutoHide({ enabled: autoHide && Boolean(r?.info?.pages), chrome, setChrome, keep: settings, surface, req: r?.req });
+  const reveal = useAutoHide({ enabled: Boolean(r?.info?.pages), chrome, setChrome, keep: settings, surface, req: r?.req });
   async function toggleFull() {
     try {
       if (document.fullscreenElement === surface.current) await document.exitFullscreen();

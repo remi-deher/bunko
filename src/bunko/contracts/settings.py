@@ -95,7 +95,6 @@ REGISTRY: dict[str, Setting] = {
         Setting('direction', '', choices=('', *READER_DIRECTIONS), interface=True),
         Setting('fit', 'screen', choices=READER_FITS, interface=True),
         Setting('cover', 'on', choices=('on', 'off'), interface=True),  # double page : la couverture reste seule
-        Setting('autohide', 'off', choices=('on', 'off'), interface=True),  # barres de la visionneuse masquées seules
         Setting('view', 'grid', choices=('grid', 'list', 'compact'), interface=True),
         # « all » ou l'identifiant d'une bibliothèque existante : l'identifiant est vérifié par `services.state`.
         Setting('library', 'all', choices=('all',), interface=True),

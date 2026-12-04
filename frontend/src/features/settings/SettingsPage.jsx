@@ -36,8 +36,6 @@ function DisplayGroup() {
       <ReadingRow title="Lecture · affichage" setting_="layout" options={READER_LAYOUT_OPTIONS} auto="D’après le livre" />
       <ReadingRow title="Lecture · sens" setting_="direction" options={READER_DIRECTION_OPTIONS} auto="D’après le livre" />
       <ReadingRow title="Lecture · ajustement" setting_="fit" options={READER_FIT_OPTIONS} />
-      <SettingRow title="Lecture · barres" description="La souris en haut ou en bas, ou un clic au centre, les fait réapparaître."
-        control={<Checkbox label="Masquer automatiquement" checked={setting('autohide', 'off') === 'on'} onChange={e => setSetting('autohide', e.currentTarget.checked ? 'on' : 'off')} />} />
     </SettingsGroup>
   );
 }
