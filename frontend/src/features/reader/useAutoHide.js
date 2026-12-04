@@ -5,7 +5,7 @@ const DELAY = 2500;
 const BARS = '.reader__bar, .reader__dock';
 
 /**
- * Barres de la visionneuse qui se masquent seules (`enabled`) : la souris en haut ou en bas, ou le clavier dans une barre,
+ * Barres de la visionneuse, qui se masquent seules dès qu’il y a des pages (`enabled`) : la souris en haut ou en bas, ou le clavier dans une barre,
  * les fait apparaître et les garde ; sinon elles partent après un court délai (aussi après un clic ou un toucher). Les
  * touchers et balayages ne comptent pas comme un survol. `keep` : un panneau ouvert les garde. Renvoie les gestionnaires
  * à poser sur la surface.
